@@ -131,6 +131,22 @@ private:
     std::uint32_t height = 0;
   };
 
+  // Pushes a target on the stack for its lifetime and pops it again, also when an exception unwinds. The
+  // surface constructor additionally records the surface the layers belong to, restoring the previous one.
+  class TargetScope {
+  public:
+    TargetScope(RenderContext& context, TargetState state);
+    TargetScope(RenderContext& context, TargetState state, const RenderTarget* surface);
+    ~TargetScope();
+    TargetScope(const TargetScope&) = delete;
+    TargetScope& operator=(const TargetScope&) = delete;
+
+  private:
+    RenderContext& m_context;
+    std::size_t m_depth;
+    const RenderTarget* m_previousSurface;
+  };
+
   std::unique_ptr<RenderBackend> m_backend;
   CairoTextRenderer m_textRenderer;
   CairoGlyphRenderer m_glyphRenderer;

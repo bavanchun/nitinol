@@ -194,6 +194,21 @@ void RenderContext::notifyFontConfigChanged() {
   ++m_textMetricsGeneration;
 }
 
+RenderContext::TargetScope::TargetScope(RenderContext& context, TargetState state)
+    : m_context(context), m_depth(context.m_targetStack.size()), m_previousSurface(context.m_layerSurface) {
+  m_context.m_targetStack.push_back(state);
+}
+
+RenderContext::TargetScope::TargetScope(RenderContext& context, TargetState state, const RenderTarget* surface)
+    : TargetScope(context, state) {
+  m_context.m_layerSurface = surface;
+}
+
+RenderContext::TargetScope::~TargetScope() {
+  m_context.m_targetStack.resize(m_depth);
+  m_context.m_layerSurface = m_previousSurface;
+}
+
 void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay) {
   if (m_backend == nullptr || m_graphicsResetPending) {
     return;
@@ -225,15 +240,12 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
     const auto sh = static_cast<float>(target.logicalHeight());
     const auto bw = static_cast<float>(target.bufferWidth());
     const auto bh = static_cast<float>(target.bufferHeight());
-    m_layerSurface = &target;
-    m_targetStack.push_back({nullptr, target.bufferWidth(), target.bufferHeight()});
+    const TargetScope scope(*this, {nullptr, target.bufferWidth(), target.bufferHeight()}, &target);
     for (const Node* root : {sceneRoot, overlay}) {
       if (root != nullptr) {
         renderNode(renderScale, root, Mat3::identity(), 1.0F, sw, sh, bw, bh, 0.0F, 0.0F, sw, sh, false, false, false);
       }
     }
-    m_targetStack.pop_back();
-    m_layerSurface = nullptr;
   }
   float ms = elapsedSince(drawStart);
   logSlowRenderOperation(
@@ -282,7 +294,7 @@ bool RenderContext::renderSceneToFramebuffer(
   const auto bw = static_cast<float>(framebuffer.width());
   const auto bh = static_cast<float>(framebuffer.height());
   UiPhaseScope renderPhase(UiPhase::Render);
-  m_targetStack.push_back({&framebuffer, framebuffer.width(), framebuffer.height()});
+  const TargetScope scope(*this, {&framebuffer, framebuffer.width(), framebuffer.height()});
   bindTarget(&framebuffer, framebuffer.width(), framebuffer.height());
   m_backend->setBlendMode(RenderBlendMode::PremultipliedAlpha);
   m_backend->disableScissor();
@@ -293,7 +305,6 @@ bool RenderContext::renderSceneToFramebuffer(
         logicalHeight, false, false, false
     );
   }
-  m_targetStack.pop_back();
   return true;
 }
 
@@ -812,13 +823,12 @@ void RenderContext::renderLayer(
 
     const TargetState previous = m_targetStack.empty() ? TargetState{} : m_targetStack.back();
     const auto drawInto = [&](RenderFramebuffer& fb, const auto& draw) {
-      m_targetStack.push_back({&fb, w, h});
+      const TargetScope scope(*this, {&fb, w, h});
       bindTarget(&fb, w, h);
       m_backend->setBlendMode(RenderBlendMode::PremultipliedAlpha);
       m_backend->disableScissor();
       m_backend->clear(rgba(0.0F, 0.0F, 0.0F, 0.0F));
       draw();
-      m_targetStack.pop_back();
     };
 
     drawInto(*entry.content, [&] {

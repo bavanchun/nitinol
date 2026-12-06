@@ -4,6 +4,7 @@
 #include "render/backend/render_backend.h"
 #include "render/gl_shared_context.h"
 #include "render/render_context.h"
+#include "render/scene/custom_draw_node.h"
 #include "render/scene/layer_node.h"
 #include "render/scene/rect_node.h"
 #include "render/spike/layer_spike_scenes.h"
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -457,6 +459,38 @@ namespace {
     TEST_CHECK(!layerOf(*plain)->targetFailureReported());
   }
 
+  struct ThrowingNode final : CustomDrawNode {
+    void draw(RenderBackend&, const CustomDrawContext&) const override { throw std::runtime_error("draw failed"); }
+  };
+
+  void exceptionCase(Harness& h) {
+    // A throw while drawing inside nested layers must not leave the render context in a layer's state.
+    Node root;
+    root.setSize(40, 20);
+    auto outer = std::make_unique<LayerNode>();
+    outer->setSize(40, 20);
+    auto inner = std::make_unique<LayerNode>();
+    inner->setSize(40, 20);
+    inner->addChild(std::make_unique<ThrowingNode>());
+    outer->addChild(std::move(inner));
+    Node* outerNode = root.addChild(std::move(outer));
+    bool threw = false;
+    try {
+      h.render(root, 40, 20, 1.0F);
+    } catch (const std::runtime_error&) {
+      threw = true;
+    }
+    TEST_CHECK(threw);
+    (void)root.removeChild(outerNode);
+    root.addChild(rect(5, 5, 20, 10, kRed));
+    TEST_CHECK(near(h.render(root, 40, 20, 1.0F).at(15, 10).r, 1.0F));
+    auto layer = std::make_unique<LayerNode>();
+    layer->setSize(40, 20);
+    layer->addChild(rect(0, 0, 40, 20, kGreen));
+    root.addChild(std::move(layer));
+    TEST_CHECK(near(h.render(root, 40, 20, 1.0F).at(15, 10).g, 1.0F));
+  }
+
   void nonLayerUnchangedCase(Harness& h) {
     // No LayerNode: the output equals a direct rect draw and no layer resources exist.
     Node root;
@@ -492,6 +526,7 @@ int main() {
   blurCase(h);
   lifetimeCase(h);
   oversizedLayerCase(h);
+  exceptionCase(h);
   nonLayerUnchangedCase(h);
   contextCleanupCase(h);
   return 0;
