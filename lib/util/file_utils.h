@@ -12,7 +12,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <system_error>
+#include <unistd.h>
 #include <unordered_set>
 #include <vector>
 
@@ -402,9 +404,52 @@ namespace FileUtils {
 
   inline std::string configDir() { return applicationXdgDir("CONFIG_HOME", "XDG_CONFIG_HOME", ".config"); }
 
+  inline std::string cacheDir() { return applicationXdgDir("CACHE_HOME", "XDG_CACHE_HOME", ".cache"); }
+
   inline std::string stateDir() { return applicationXdgDir("STATE_HOME", "XDG_STATE_HOME", ".local/state"); }
 
   inline std::string dataDir() { return applicationXdgDir("DATA_HOME", "XDG_DATA_HOME", ".local/share"); }
+
+  enum class ScratchBase {
+    Runtime, // $XDG_RUNTIME_DIR: per-login, removed at logout
+    Cache,   // $XDG_CACHE_HOME (or ~/.cache): survives logout
+  };
+
+  // Creates <base>/<application name>/<sub> with mode 0700 and returns it. Every directory the helper
+  // creates or reuses must be a real directory (not a symlink) owned by the effective user. When no
+  // base is available or a check fails, the result is a path under /dev/null, so every file operation
+  // on it fails instead of falling back to a location other users can reach.
+  inline std::filesystem::path privateScratchDir(ScratchBase base, std::string_view sub) {
+    const std::filesystem::path unusable = std::filesystem::path("/dev/null") / applicationIdentity().name / sub;
+
+    std::filesystem::path root;
+    if (base == ScratchBase::Runtime) {
+      const char* runtime = std::getenv("XDG_RUNTIME_DIR");
+      if (runtime == nullptr || runtime[0] != '/') {
+        return unusable;
+      }
+      root = std::filesystem::path(runtime) / applicationIdentity().name;
+    } else {
+      const std::string cache = cacheDir();
+      if (cache.empty() || cache.front() != '/') {
+        return unusable;
+      }
+      root = cache;
+    }
+
+    const auto ensureOwned = [](const std::filesystem::path& dir) {
+      std::error_code ec;
+      std::filesystem::create_directories(dir, ec);
+      struct stat st{};
+      if (ec || ::lstat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != ::geteuid()) {
+        return false;
+      }
+      return setPrivateDirectoryPermissions(dir, ec);
+    };
+
+    const std::filesystem::path dir = root / sub;
+    return ensureOwned(root) && ensureOwned(dir) ? dir : unusable;
+  }
 
   inline std::vector<std::uint8_t> readBinaryFile(const std::string& path) {
     if (path.empty()) {

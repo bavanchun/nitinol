@@ -1,6 +1,6 @@
 #include "shell/control_center/tabs/notifications_tab.h"
-#include "app/shell_identity.h"
 
+#include "app/shell_identity.h"
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
 #include "core/input/keybind_matcher.h"
@@ -25,6 +25,7 @@
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "util/file_utils.h"
 #include "util/string_utils.h"
 
 #include <algorithm>
@@ -120,8 +121,7 @@ namespace {
   constexpr int kExpandedMaxLines = 500;
 
   std::filesystem::path remoteNotificationIconCachePath(std::string_view url) {
-    return std::filesystem::path("/tmp")
-        / NITINOL_NAME "-notification-icons"
+    return FileUtils::privateScratchDir(FileUtils::ScratchBase::Runtime, "notification-icons")
         / (std::to_string(std::hash<std::string_view>{}(url)) + ".img");
   }
 

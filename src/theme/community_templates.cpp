@@ -1,6 +1,6 @@
 #include "theme/community_templates.h"
-#include "app/shell_identity.h"
 
+#include "app/shell_identity.h"
 #include "config/toml.h" // IWYU pragma: keep
 #include "core/log.h"
 #include "theme/checksum.h"
@@ -397,7 +397,7 @@ namespace noctalia::theme {
     if (!state.empty()) {
       return std::filesystem::path(state) / "community-templates";
     }
-    return std::filesystem::path("/tmp") / NITINOL_NAME / "community-templates";
+    return FileUtils::privateScratchDir(FileUtils::ScratchBase::Cache, "community-templates");
   }
 
   std::filesystem::path communityTemplateDir(std::string_view id) {

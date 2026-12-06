@@ -1,6 +1,6 @@
 #include "shell/notification/notification_toast.h"
-#include "app/shell_identity.h"
 
+#include "app/shell_identity.h"
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
 #include "config/config_types.h"
@@ -24,6 +24,7 @@
 #include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "util/file_utils.h"
 #include "util/string_utils.h"
 #include "wayland/surface.h"
 #include "wayland/wayland_connection.h"
@@ -544,7 +545,8 @@ namespace {
   }
 
   std::filesystem::path remoteIconCachePath(std::string_view url) {
-    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / NITINOL_NAME "-notification-icons";
+    const std::filesystem::path cacheDir =
+        FileUtils::privateScratchDir(FileUtils::ScratchBase::Runtime, "notification-icons");
     const std::size_t hash = std::hash<std::string_view>{}(url);
     return cacheDir / (std::to_string(hash) + ".img");
   }

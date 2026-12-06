@@ -1,9 +1,10 @@
 #include "system/location_service.h"
-#include "app/shell_identity.h"
 
+#include "app/shell_identity.h"
 #include "config/config_service.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
+#include "util/file_utils.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -50,7 +51,9 @@ void LocationService::initialize() {
   m_configService.addReloadCallback([this] { onConfigReload(); });
   loadCache();
   if (networkResolutionConfigured() && !m_resolved) {
-    m_error = i18n::tr(m_config.autoLocate ? "location.errors.ip-geolocation-failed" : "location.errors.address-lookup-failed");
+    m_error = i18n::tr(
+        m_config.autoLocate ? "location.errors.ip-geolocation-failed" : "location.errors.address-lookup-failed"
+    );
   }
 }
 
@@ -101,7 +104,9 @@ void LocationService::onConfigReload() {
     if (networkResolutionConfigured()) {
       loadCache();
       if (!m_resolved) {
-        m_error = i18n::tr(m_config.autoLocate ? "location.errors.ip-geolocation-failed" : "location.errors.address-lookup-failed");
+        m_error = i18n::tr(
+            m_config.autoLocate ? "location.errors.ip-geolocation-failed" : "location.errors.address-lookup-failed"
+        );
       }
     }
     notifyChanged();
@@ -148,7 +153,7 @@ std::filesystem::path LocationService::stateCacheFilePath() {
   if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
     return std::filesystem::path(home) / ".cache" / NITINOL_NAME / "location.json";
   }
-  return std::filesystem::path("/tmp") / NITINOL_NAME "-location-cache.json";
+  return FileUtils::privateScratchDir(FileUtils::ScratchBase::Runtime, "location-state") / "location.json";
 }
 
 void LocationService::loadCache() {

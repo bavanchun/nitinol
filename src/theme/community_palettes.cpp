@@ -1,6 +1,6 @@
 #include "theme/community_palettes.h"
-#include "app/shell_identity.h"
 
+#include "app/shell_identity.h"
 #include "core/log.h"
 #include "theme/fixed_palette_json.h"
 #include "util/file_utils.h"
@@ -136,7 +136,7 @@ namespace noctalia::theme {
     if (!state.empty()) {
       return std::filesystem::path(state) / "community-palettes";
     }
-    return std::filesystem::path("/tmp") / NITINOL_NAME / "community-palettes";
+    return FileUtils::privateScratchDir(FileUtils::ScratchBase::Cache, "community-palettes");
   }
 
   std::filesystem::path communityPaletteCachePath(std::string_view name) {
