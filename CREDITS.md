@@ -1,5 +1,14 @@
 # Credits
 
+## nitinol
+
+nitinol is a derivative of two projects:
+
+- **[Noctalia](https://github.com/noctalia-dev/noctalia)** (MIT, see `licenses/NOCTALIA-MIT.txt`): forked once at tag `v5.6.0` (commit `a5444b9a2c2bc7c1aed5c59298a268e45de14055`). It provides the rendering engine, Wayland layer and system services.
+- **[end-4/dots-hyprland](https://github.com/end-4/dots-hyprland)** "illogical-impulse" (GPL-3.0): the visual design and behaviour being re-implemented. A frozen copy of its Quickshell sources at commit `21733c3ca7f4edc20faafedea844dc96002c6f7f` lives in `reference/end4/` as the porting reference.
+
+The credits below are those of upstream Noctalia.
+
 Noctalia is made possible by the incredible work of many open-source projects and contributors.
 
 ## Design & Branding
