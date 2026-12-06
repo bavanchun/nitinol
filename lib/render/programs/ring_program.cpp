@@ -43,14 +43,55 @@ uniform vec4 u_track;
 uniform float u_thickness;
 uniform float u_progress;
 uniform float u_aa;
+uniform float u_pie;
+uniform float u_start_angle;
+uniform float u_direction;
 varying vec2 v_pixel;
 
 const float TWO_PI = 6.28318530718;
+
+// Mirrors ring_coverage.h (unit-tested there); keep the two in sync.
+float segment_distance(vec2 p, vec2 b) {
+    float t = clamp(dot(p, b) / max(dot(b, b), 1e-6), 0.0, 1.0);
+    return length(p - b * t);
+}
+
+float sector_distance(vec2 p, float radius, float sweep) {
+    float rho = length(p);
+    if (sweep >= TWO_PI) {
+        return max(0.0, rho - radius);
+    }
+    float theta = (atan(p.y, p.x) - u_start_angle) * u_direction;
+    theta = theta - TWO_PI * floor(theta / TWO_PI);
+    if (theta <= sweep) {
+        return max(0.0, rho - radius);
+    }
+    float end_angle = u_start_angle + sweep * u_direction;
+    vec2 start_tip = vec2(cos(u_start_angle), sin(u_start_angle)) * radius;
+    vec2 end_tip = vec2(cos(end_angle), sin(end_angle)) * radius;
+    return min(segment_distance(p, start_tip), segment_distance(p, end_tip));
+}
 
 void main() {
     vec2 p = v_pixel - u_rect_size * 0.5;
     float radius = min(u_rect_size.x, u_rect_size.y) * 0.5 - u_thickness * 0.5;
     float halfStroke = u_thickness * 0.5;
+    if (u_pie > 0.5) {
+        // Track: filled disc out to the bounds. Fill: sector of the stroke-path radius, dilated by halfStroke.
+        float discCov = 1.0 - smoothstep(-u_aa, u_aa, length(p) - (radius + halfStroke));
+        float pieCov = 0.0;
+        if (u_progress > 0.0) {
+            pieCov = 1.0 - smoothstep(-u_aa, u_aa, sector_distance(p, radius, TWO_PI * u_progress) - halfStroke);
+        }
+        float pieFillA = pieCov * u_fill.a;
+        float pieTrackA = discCov * u_track.a * (1.0 - pieFillA);
+        float pieAlpha = pieFillA + pieTrackA;
+        if (pieAlpha <= 0.0) {
+            discard;
+        }
+        gl_FragColor = vec4(u_fill.rgb * pieFillA + u_track.rgb * pieTrackA, pieAlpha);
+        return;
+    }
     float ringDist = abs(length(p) - radius);
 
     float trackCov = 1.0 - smoothstep(-u_aa, u_aa, ringDist - halfStroke);
@@ -103,6 +144,9 @@ void RingProgram::ensureInitialized() {
   m_progressLocation = glGetUniformLocation(m_program.id(), "u_progress");
   m_aaLocation = glGetUniformLocation(m_program.id(), "u_aa");
   m_transformLocation = glGetUniformLocation(m_program.id(), "u_transform");
+  m_pieLocation = glGetUniformLocation(m_program.id(), "u_pie");
+  m_startAngleLocation = glGetUniformLocation(m_program.id(), "u_start_angle");
+  m_directionLocation = glGetUniformLocation(m_program.id(), "u_direction");
 
   if (m_positionLocation < 0
       || m_surfaceSizeLocation < 0
@@ -114,7 +158,10 @@ void RingProgram::ensureInitialized() {
       || m_thicknessLocation < 0
       || m_progressLocation < 0
       || m_aaLocation < 0
-      || m_transformLocation < 0) {
+      || m_transformLocation < 0
+      || m_pieLocation < 0
+      || m_startAngleLocation < 0
+      || m_directionLocation < 0) {
     throw std::runtime_error("failed to query ring shader locations");
   }
 }
@@ -132,6 +179,9 @@ void RingProgram::destroy() {
   m_progressLocation = -1;
   m_aaLocation = -1;
   m_transformLocation = -1;
+  m_pieLocation = -1;
+  m_startAngleLocation = -1;
+  m_directionLocation = -1;
 }
 
 void RingProgram::abandon() noexcept { m_program.abandon(); }
@@ -167,6 +217,9 @@ void RingProgram::draw(
   glUniform1f(m_thicknessLocation, thickness);
   glUniform1f(m_progressLocation, std::clamp(style.progress, 0.0F, 1.0F));
   glUniform1f(m_aaLocation, aa);
+  glUniform1f(m_pieLocation, style.pie ? 1.0F : 0.0F);
+  glUniform1f(m_startAngleLocation, style.startAngle);
+  glUniform1f(m_directionLocation, style.clockwise ? 1.0F : -1.0F);
   glUniformMatrix3fv(m_transformLocation, 1, GL_FALSE, quadTransform.m.data());
   const auto posAttr = static_cast<GLuint>(m_positionLocation);
   glVertexAttribPointer(posAttr, 2, GL_FLOAT, GL_FALSE, 0, vertices.data());

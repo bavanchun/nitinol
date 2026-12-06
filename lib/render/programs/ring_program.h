@@ -8,7 +8,7 @@
 
 struct RingStyle;
 
-// Draws RingStyle: a track circle plus a round-capped clockwise arc, centred in the given bounds.
+// Draws RingStyle: a track circle plus a round-capped arc (or, in pie mode, a filled disc plus a filled sector), centred in the given bounds.
 class RingProgram final : public RenderExtension {
 public:
   void ensureInitialized();
@@ -33,5 +33,8 @@ private:
   GLint m_thicknessLocation = -1;
   GLint m_progressLocation = -1;
   GLint m_aaLocation = -1;
+  GLint m_pieLocation = -1;
+  GLint m_startAngleLocation = -1;
+  GLint m_directionLocation = -1;
   GLint m_transformLocation = -1;
 };
