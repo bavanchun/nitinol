@@ -1,4 +1,4 @@
-#include "render/spike/layer_spike_scenes.h"
+#include "tests/layer_spike_scenes.h"
 
 #include "render/scene/rect_node.h"
 #include "render/scene/text_node.h"

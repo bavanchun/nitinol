@@ -1,7 +1,7 @@
 #pragma once
 
-// SPIKE (plan phase 0, offscreen-layer go/no-go): minimal scenes that exercise LayerNode the way the
-// end-4 bar does. They are test fixtures and reference controls, not shipped UI.
+// Test fixtures: minimal scenes that exercise LayerNode the way the end-4 bar does (rounded clip, knockout
+// progress). Linked into the layer_node test only, never into the shipped library.
 
 #include "render/core/color.h"
 #include "render/scene/layer_node.h"

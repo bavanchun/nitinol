@@ -2,15 +2,15 @@
 // Exits 77 (meson: skipped) when no surfaceless EGL/GLES context can be created.
 
 #include "render/backend/render_backend.h"
+#include "render/core/texture_manager.h"
 #include "render/gl_shared_context.h"
 #include "render/render_context.h"
-#include "render/core/texture_manager.h"
 #include "render/scene/custom_draw_node.h"
 #include "render/scene/image_node.h"
 #include "render/scene/layer_node.h"
 #include "render/scene/rect_node.h"
 #include "render/scene/text_node.h"
-#include "render/spike/layer_spike_scenes.h"
+#include "tests/layer_spike_scenes.h"
 #include "tests/test_check.h"
 
 #include <GLES2/gl2.h>

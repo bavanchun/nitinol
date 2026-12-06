@@ -155,7 +155,6 @@ _noctalia_ui_sources = files(
   'render/scene/layer_node.cpp',
   'render/scene/node.cpp',
   'render/scene/ring_node.cpp',
-  'render/spike/layer_spike_scenes.cpp',
   'render/text/cairo_glyph_renderer.cpp',
   'render/text/cairo_text_renderer.cpp',
   'render/text/font_registry.cpp',

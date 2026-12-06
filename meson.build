@@ -1421,7 +1421,7 @@ if build_tests
         _test_sources += files('tests/layer_spike_scenes.cpp')
       endif
       test_exe = executable(test_name + '_test',
-        sources: files('tests' / (test_name + '_test.cpp')),
+        sources: _test_sources,
         dependencies: _test_dep,
         override_options: ['b_ndebug=false'],
       )
