@@ -594,6 +594,7 @@ void Application::initStyleThemeAndWayland() {
     m_panelManager.refresh();
   });
   m_httpClient.setOfflineMode(m_configService.config().shell.offlineMode);
+  m_httpClient.setAllowedHttpsHosts(m_configService.config().shell.allowedHttpsHosts.value_or(std::vector<std::string>{}));
   m_scriptApi.setConfigSnapshot(m_configService.configTable());
   m_configService.addReloadCallback(applyMotionConfig);
   m_configService.addReloadCallback(applyStyleConfig);
@@ -601,43 +602,11 @@ void Application::initStyleThemeAndWayland() {
   m_configService.addReloadCallback(applyInputConfig);
   m_configService.addReloadCallback([this] {
     m_httpClient.setOfflineMode(m_configService.config().shell.offlineMode);
+    m_httpClient.setAllowedHttpsHosts(m_configService.config().shell.allowedHttpsHosts.value_or(std::vector<std::string>{}));
     m_scriptApi.setConfigSnapshot(m_configService.configTable());
   });
   m_configService.addReloadCallback([this] { syncClipboardService(); });
   m_configService.addReloadCallback([this] { syncScreenTimeService(); });
-  m_communityPaletteService.setReadyCallback([this] {
-    // A refreshed catalog may carry a new md5 for the selected palette; re-resolve
-    // so a stale cached palette gets re-downloaded and faded in.
-    m_themeService.onConfigReload();
-    m_settingsWindow.onExternalOptionsChanged();
-  });
-  if (m_configService.config().theme.enableCommunityPalettes) {
-    m_communityPaletteService.sync();
-  }
-  m_configService.addReloadCallback(
-      [this] {
-        if (m_configService.lastChange().theme && m_configService.config().theme.enableCommunityPalettes) {
-          m_communityPaletteService.sync();
-        }
-      },
-      "community-palette-sync"
-  );
-  m_communityTemplateService.setReadyCallback([this] {
-    if (m_configService.config().theme.templates.enableCommunityTemplates) {
-      m_themeService.onConfigReload();
-      m_settingsWindow.onExternalOptionsChanged();
-    }
-  });
-  m_communityTemplateService.sync(m_configService.config().theme.templates);
-  m_configService.addReloadCallback(
-      [this] {
-        if (m_configService.lastChange().theme) {
-          m_communityTemplateService.sync(m_configService.config().theme.templates);
-        }
-      },
-      "community-template-sync"
-  );
-
   // i18n has no dependencies on other services and must be ready before any
   // UI construction reads a translated string.
   i18n::Service::instance().init(m_configService.config().shell.lang);
@@ -1449,7 +1418,6 @@ void Application::initSystemBusServices() {
             if (m_networkService->available()) {
               onNetworkStateChangedForEvents(state, origin);
             }
-            m_externalIpService.onNetworkChanged();
             m_bar.refresh();
             if (shouldRefreshControlCenter()) {
               m_panelManager.refresh();
@@ -1459,16 +1427,7 @@ void Application::initSystemBusServices() {
       if (m_networkService->hasStateSnapshot()) {
         m_prevWirelessEnabledForEvents = m_networkService->state().wirelessEnabled;
       }
-      m_externalIpService.setNetworkService(m_networkService.get());
-      m_externalIpService.setChangeCallback([this, shouldRefreshControlCenter] {
-        m_bar.refresh();
-        if (shouldRefreshControlCenter()) {
-          m_panelManager.refresh();
-        }
-      });
-      m_externalIpService.onNetworkChanged();
     }
-    m_configService.addReloadCallback([this] { m_externalIpService.onConfigReload(); });
 
     if (m_configService.config().shell.integration.networkAgents) {
       try {

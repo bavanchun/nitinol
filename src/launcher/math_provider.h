@@ -45,11 +45,9 @@ private:
 
   // Download fresh exchange rates over the async HTTP client, gated on
   // shell.launcher.fetch_exchange_rates and shell.offline_mode.
-  void refreshExchangeRates();
 
   ClipboardService* m_clipboard = nullptr;
   ConfigService* m_config = nullptr;
-  HttpClient* m_httpClient = nullptr;
   std::unique_ptr<Calculator> m_calc;
   std::filesystem::path m_definitionsDir;
   Inotify m_inotify;

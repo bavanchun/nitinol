@@ -16,7 +16,6 @@
 #include "core/files/file_watcher.h"
 #include "core/timer_manager.h"
 #include "core_bridge/rust_poll_source.h"
-#include "dbus/network/external_ip_service.h"
 #include "dbus/notification/notification_poll_source.h"
 #include "dbus/secret/secret_collection_probe.h"
 #include "hooks/battery_hook_state.h"
@@ -85,7 +84,6 @@
 #include "system/lock_keys_poll_source.h"
 #include "system/lock_keys_service.h"
 #include "system/screen_time_service.h"
-#include "system/telemetry_service.h"
 #include "system/weather_poll_source.h"
 #include "system/weather_service.h"
 #include "theme/community_palettes.h"
@@ -258,8 +256,6 @@ private:
   ConfigService m_configService;
   HttpClient m_httpClient;
   FileWatcher m_fileWatcher;
-  noctalia::theme::CommunityPaletteService m_communityPaletteService{m_httpClient};
-  noctalia::theme::CommunityTemplateService m_communityTemplateService{m_httpClient};
   noctalia::theme::ThemeService m_themeService{m_configService, m_httpClient};
   noctalia::theme::TemplateApplyService m_templateApplyService{m_configService};
   scripting::ScriptApiContext m_scriptApi;
@@ -301,7 +297,6 @@ private:
   std::unique_ptr<PowerProfilesService> m_powerProfilesService;
   std::unique_ptr<INetworkService> m_networkService;
   std::unique_ptr<NetworkSecretAgent> m_networkSecretAgent;
-  ExternalIpService m_externalIpService{&m_httpClient, &m_configService};
   std::unique_ptr<IwdSecretAgent> m_iwdSecretAgent;
   // Declared before m_bluetoothService so it outlives the raw pointer in that service.
   std::unique_ptr<UPowerService> m_upowerService;
@@ -343,7 +338,6 @@ private:
   std::uint64_t m_umbrielAudioListener = 0;
   std::shared_ptr<SoundPlayer> m_soundPlayer;
 
-  TelemetryService m_telemetryService;
   ScreenTimeService m_screenTimeService;
 
   GlSharedContext m_glShared;

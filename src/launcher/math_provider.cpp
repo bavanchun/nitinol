@@ -43,12 +43,11 @@ namespace {
     return std::string(text.substr(begin, end - begin));
   }
 
-  bool shouldRefreshExchangeRateSource(std::string_view url) { return !url.contains("nbrb.by"); }
 
 } // namespace
 
-MathProvider::MathProvider(ClipboardService* clipboard, ConfigService* config, HttpClient* httpClient)
-    : m_clipboard(clipboard), m_config(config), m_httpClient(httpClient) {}
+MathProvider::MathProvider(ClipboardService* clipboard, ConfigService* config, HttpClient*)
+    : m_clipboard(clipboard), m_config(config) {}
 
 MathProvider::~MathProvider() = default;
 
@@ -58,7 +57,6 @@ void MathProvider::initialize() {
   m_definitionsDir = std::filesystem::path(getLocalDataDir()) / "definitions";
   watchDefinitionsDir();
   rebuildCalculator();
-  refreshExchangeRates();
 }
 
 void MathProvider::onLauncherOpened() {
@@ -116,45 +114,6 @@ bool MathProvider::watchDefinitionsDir() {
   }
   m_definitionsWatcher = m_inotify.watch(m_definitionsDir, kDefinitionsWatchMask);
   return m_definitionsWatcher.has_value();
-}
-
-void MathProvider::refreshExchangeRates() {
-  if (m_httpClient == nullptr || m_config == nullptr || !m_calc) {
-    return;
-  }
-  if (m_config->config().shell.offlineMode
-      || !m_config->config().shell.launcher.fetchExchangeRates
-      || !m_calc->canFetch()) {
-    return;
-  }
-
-  std::vector<std::pair<std::string, std::filesystem::path>> sources;
-  for (int i = 1;; ++i) {
-    std::string url = m_calc->getExchangeRatesUrl(i);
-    std::string file = m_calc->getExchangeRatesFileName(i);
-    if (url.empty() || file.empty()) {
-      break;
-    }
-    if (!shouldRefreshExchangeRateSource(url)) {
-      continue;
-    }
-    sources.emplace_back(std::move(url), std::filesystem::path(std::move(file)));
-  }
-  if (sources.empty()) {
-    return;
-  }
-
-  auto remaining = std::make_shared<int>(static_cast<int>(sources.size()));
-  for (auto& [url, path] : sources) {
-    std::error_code ec;
-    std::filesystem::create_directories(path.parent_path(), ec);
-    m_httpClient->download(url, path, [this, remaining](bool) {
-      if (--(*remaining) == 0) {
-        // All sources settled; reload whatever landed on disc.
-        m_calc->loadExchangeRates();
-      }
-    });
-  }
 }
 
 std::vector<LauncherResult> MathProvider::query(std::string_view text) const {

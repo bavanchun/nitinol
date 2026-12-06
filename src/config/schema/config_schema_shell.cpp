@@ -456,6 +456,7 @@ namespace noctalia::config::schema {
         field(&ShellConfig::dateFormat, "date_format"),
         subTable(&ShellConfig::integration, "integration", integrationSchema()),
         field(&ShellConfig::offlineMode, "offline_mode"),
+        optionalStringVectorField(&ShellConfig::allowedHttpsHosts, "allowed_https_hosts"),
         stringIfNonEmptyField(&ShellConfig::panelAnchorBar, "panel_anchor_bar"),
         field(&ShellConfig::externalIpEnabled, "external_ip_enabled"),
         field(&ShellConfig::telemetryEnabled, "telemetry_enabled"),

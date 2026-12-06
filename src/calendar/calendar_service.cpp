@@ -620,7 +620,6 @@ void CalendarService::startRefresh() {
   m_refreshing = true;
   m_runningRefreshGeneration = m_refreshGeneration;
   m_pendingAccounts = m_activeConfig.accounts.size();
-  // CalDAV finds its calendars and Google authorizes before downloading; the others download at once.
   for (const CalendarConfig::Account& account : m_activeConfig.accounts) {
     m_syncPhases[account.id] = account.type == "caldav" || account.type == "google" ? AccountStatus::Phase::Connecting
                                                                                     : AccountStatus::Phase::Downloading;
@@ -628,10 +627,8 @@ void CalendarService::startRefresh() {
   ++m_syncStatusRevision;
   notifyChanged();
   for (const CalendarConfig::Account& account : m_activeConfig.accounts) {
-    if (account.type == "caldav") {
-      fetchCalDav(account);
-    } else if (account.type == "google") {
-      fetchGoogle(account);
+    if (account.type == "caldav" || account.type == "google") {
+      accountDone(account.id, calendar::SyncFailure::Configuration, {});
     } else if (account.type == "ics") {
       fetchIcs(account);
     } else if (account.type == "vdir") {

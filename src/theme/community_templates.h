@@ -16,24 +16,8 @@ namespace noctalia::theme {
 
   class CommunityTemplateService {
   public:
-    using ReadyCallback = std::function<void()>;
-
-    explicit CommunityTemplateService(HttpClient& httpClient);
-
-    void setReadyCallback(ReadyCallback callback);
-    void sync(const ThemeConfig::TemplatesConfig& templates);
-
     static std::vector<AvailableTemplate> availableTemplates();
 
-  private:
-    void syncSelectedFromCatalog(
-        const std::vector<std::string>& selectedIds, std::uint64_t generation, bool notifyWhenReady
-    );
-
-    void syncCatalogManifests(const std::vector<std::string>& selectedIds, std::uint64_t generation);
-    HttpClient& m_httpClient;
-    ReadyCallback m_readyCallback;
-    std::uint64_t m_generation = 0;
   };
 
   std::filesystem::path communityTemplatesCacheDir();

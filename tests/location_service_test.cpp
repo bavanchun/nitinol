@@ -81,7 +81,8 @@ int main() {
     writeConfig(configPath, "auto_locate = true\naddress = \"\"\nlatitude = 51.5072\nlongitude = -0.1276\n");
     config.forceReload();
     TEST_CHECK(changes == 3);
-    TEST_CHECK(location.resolving());
+    TEST_CHECK(!location.resolving());
+    TEST_CHECK(!location.error().empty());
     TEST_CHECK(!location.resolvedLocation().has_value());
 
     writeConfig(configPath, "auto_locate = false\naddress = \"\"\nlatitude = 51.5072\nlongitude = -0.1276\n");

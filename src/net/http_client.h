@@ -23,8 +23,9 @@ struct HttpRequest {
   std::string url;
   std::vector<std::string> headers; // e.g. "Authorization: Bearer …", "Depth: 1"
   std::string body;                 // sent as the request body when non-empty
+  // Historical request options. HttpClient refuses to follow redirects.
   bool followRedirects = false;
-  bool allowRedirectAuth = false; // continue auth across redirect hosts; use only for trusted provider redirects
+  bool allowRedirectAuth = false;
   bool allowInsecureTls = false;  // disable origin certificate and hostname verification; use only for trusted hosts
   bool freshConnection = false;   // bypass curl's connection cache; needed when the route may have changed
                                   // (e.g. probing the external IP after a VPN toggle), otherwise a reused
@@ -64,6 +65,7 @@ public:
   HttpClient& operator=(const HttpClient&) = delete;
 
   void setOfflineMode(bool offline) { m_offlineMode = offline; }
+  void setAllowedHttpsHosts(std::vector<std::string> hosts);
 
   // Start an async download of url to destPath.
   // cb is always invoked on the main loop thread on a later iteration — never
@@ -168,12 +170,14 @@ private:
   // Applies the client certificate and key of cert; no-op when cert is null.
   static void applyTlsClientCert(CURL* easy, const std::shared_ptr<const HttpTlsClientCert>& cert);
   bool hasActiveTransfers() const;
+  bool allowsUrl(std::string_view url) const;
 
   CURLM* m_multi = nullptr;
   std::filesystem::path m_caBundlePath;
   int m_running = 0;
   std::chrono::steady_clock::time_point m_lastServiceAt;
   bool m_offlineMode = false;
+  std::vector<std::string> m_allowedHttpsHosts;
   std::unordered_map<CURL*, Transfer> m_transfers;
   std::unordered_map<CURL*, PostTransfer> m_postTransfers;
   std::unordered_map<CURL*, RequestTransfer> m_requestTransfers;

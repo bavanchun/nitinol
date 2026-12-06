@@ -1,12 +1,13 @@
-# nitinol built-in defaults. This is the lowest config layer: system config dirs and the user's
-# config dir are merged on top of it, so any key below can be turned back on there.
+# Nitinol merges system and user configuration over these built-in defaults.
+# Plugin execution and upstream service downloads are disabled in the shell.
 #
 # With no user config nitinol creates no layer surface, claims no well-known bus name that
 # another shell could own, registers no agent and does not react to logind Lock or
 # PrepareForSleep. Quickshell keeps notifications, lock, polkit, wallpaper, OSD and the tray.
 
 [shell]
-offline_mode = true
+offline_mode = false
+allowed_https_hosts = []
 telemetry_enabled = false
 external_ip_enabled = false
 setup_wizard_enabled = false

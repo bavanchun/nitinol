@@ -82,7 +82,7 @@ polkit_gobject_dep  = dependency('polkit-gobject-1')
 # mark as system so the compiler suppresses those warnings.
 pipewire_dep        = dependency('libpipewire-0.3', include_type: 'system')
 wireplumber_dep     = dependency('wireplumber-0.5', include_type: 'system')
-curl_dep            = dependency('libcurl')
+curl_dep            = dependency('libcurl', version: '>=7.85')
 libqalculate_dep    = dependency('libqalculate')
 libxml2_dep         = dependency('libxml-2.0')
 md4c_dep            = dependency('md4c')
@@ -496,7 +496,6 @@ _noctalia_sources = files(
   'src/dbus/modem/modem_manager_service.cpp',
   'src/dbus/mpris/mpris_art.cpp',
   'src/dbus/mpris/mpris_service.cpp',
-  'src/dbus/network/external_ip_service.cpp',
   'src/dbus/network/inetwork_service.cpp',
   'src/dbus/network/iwd_diagnostics.cpp',
   'src/dbus/network/iwd_secret_agent.cpp',
@@ -708,7 +707,6 @@ _noctalia_sources = files(
   'src/shell/session/session_ipc.cpp',
   'src/shell/session/session_panel.cpp',
   'src/shell/setup_wizard/setup_wizard_panel.cpp',
-  'src/system/telemetry_service.cpp',
   'src/shell/settings/bar_widget_editor.cpp',
   'src/shell/settings/color_spec_picker.cpp',
   'src/shell/settings/config_export_dialog_modal.cpp',
@@ -1307,6 +1305,7 @@ if build_tests
     'greeter_appearance_sync',
     'gtk_extensions',
     'hook_manager',
+    'http_client_allowlist',
     'hyprland_workspace_backend',
     'i18n_supported_languages',
     'ical_parser',
@@ -1427,17 +1426,6 @@ if build_tests
         test_args = [meson.project_source_root() / 'assets']
       endif
       test(test_name, test_exe, args: test_args)
-      if test_name == 'plugin_recommendations' and git_program.found()
-        recommendations_python = find_program('python3', required: false)
-        recommendations_openssl = find_program('openssl', required: false)
-        if recommendations_python.found() and recommendations_openssl.found()
-          test('plugin_recommendations_http', recommendations_python,
-            args: [files('tests/plugin_recommendations_http_test.py'), test_exe],
-            workdir: meson.project_source_root(),
-            timeout: 90,
-          )
-        endif
-      endif
     endforeach
   endforeach
 
@@ -1597,6 +1585,7 @@ if build_tests
   config_validate_env.set('NITINOL_DATA_HOME', meson.current_source_dir() / 'tests/config_validate/data-home')
 
   sh_program = find_program('sh')
+  test('no_upstream_hosts', sh_program, args: [files('tools/check-no-upstream-hosts.sh')])
   test('config_validate_cli',
     sh_program,
     args: ['tests/config_validate_cli_test.sh', noctalia_exe.full_path()],

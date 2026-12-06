@@ -29,21 +29,6 @@ namespace noctalia::theme {
     Preview preview = {};
   };
 
-  class CommunityPaletteService {
-  public:
-    using ReadyCallback = std::function<void()>;
-
-    explicit CommunityPaletteService(HttpClient& httpClient);
-
-    void setReadyCallback(ReadyCallback callback);
-    void sync();
-
-  private:
-    HttpClient& m_httpClient;
-    ReadyCallback m_readyCallback;
-    std::uint64_t m_generation = 0;
-  };
-
   std::vector<AvailablePalette> availableCommunityPalettes();
 
   // Catalog-declared MD5 of the named palette's downloaded JSON, or empty if the
@@ -52,6 +37,5 @@ namespace noctalia::theme {
 
   std::filesystem::path communityPaletteCacheDir();
   std::filesystem::path communityPaletteCachePath(std::string_view name);
-  std::string communityPaletteDownloadUrl(std::string_view name);
 
 } // namespace noctalia::theme

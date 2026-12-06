@@ -1365,6 +1365,7 @@ struct ShellConfig {
   std::string lang;       // empty = auto-detect from $LC_ALL/$LC_MESSAGES/$LANG
   std::string timeFormat = "{:%H:%M}";
   std::string dateFormat = "%A, %x";
+  std::optional<std::vector<std::string>> allowedHttpsHosts;
   bool offlineMode = false;
   /// Bar name panels attach to when opened without a source bar (IPC, shortcuts, dock).
   /// Empty keeps per-source resolution (widget click bar, else first enabled bar).

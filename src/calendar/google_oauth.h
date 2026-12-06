@@ -14,8 +14,6 @@ namespace calendar {
     std::chrono::system_clock::time_point expiry;
   };
 
-  // Client for the api.noctalia.dev Google OAuth broker. The broker holds the OAuth client_secret
-  // and performs the code/token exchange; this client never sees it. See the broker hand-off spec.
   class GoogleOAuthBroker {
   public:
     struct StartResult {
@@ -38,9 +36,6 @@ namespace calendar {
     // Exchange a refresh token for a fresh access token. invalidGrant=true means the refresh token
     // is revoked/expired and the account must reconnect.
     void refresh(const std::string& refreshToken, std::function<void(bool ok, bool invalidGrant, OAuthTokens)> cb);
-
-  private:
-    HttpClient& m_http;
   };
 
 } // namespace calendar
