@@ -1193,6 +1193,7 @@ if build_tests
   _ui_test_names = [
     'cairo_text_renderer',
     'context_menu_control',
+    'easing_curve',
     'stepper_input',
     'grid_item_cursor',
     'i18n_language_tag',

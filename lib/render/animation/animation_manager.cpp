@@ -13,21 +13,21 @@ AnimationManager::AnimationManager() { MotionService::instance().registerManager
 AnimationManager::~AnimationManager() { MotionService::instance().unregisterManager(this); }
 
 AnimationManager::Id AnimationManager::animate(
-    float from, float to, float durationMs, Easing easing, std::function<void(float)> setter,
+    float from, float to, float durationMs, EasingCurve easing, std::function<void(float)> setter,
     std::function<void()> onComplete, const void* owner
 ) {
-  return animateInternal(from, to, durationMs, easing, std::move(setter), std::move(onComplete), owner, true, true);
+  return animateInternal(from, to, durationMs, std::move(easing), std::move(setter), std::move(onComplete), owner, true, true);
 }
 
 AnimationManager::Id AnimationManager::animateTimer(
-    float from, float to, float durationMs, Easing easing, std::function<void(float)> setter,
+    float from, float to, float durationMs, EasingCurve easing, std::function<void(float)> setter,
     std::function<void()> onComplete, const void* owner
 ) {
-  return animateInternal(from, to, durationMs, easing, std::move(setter), std::move(onComplete), owner, false, false);
+  return animateInternal(from, to, durationMs, std::move(easing), std::move(setter), std::move(onComplete), owner, false, false);
 }
 
 AnimationManager::Id AnimationManager::animateInternal(
-    float from, float to, float durationMs, Easing easing, std::function<void(float)> setter,
+    float from, float to, float durationMs, EasingCurve easing, std::function<void(float)> setter,
     std::function<void()> onComplete, const void* owner, bool scaleDuration, bool respectMotionEnabled
 ) {
   const auto& motion = MotionService::instance();
@@ -72,7 +72,7 @@ AnimationManager::Id AnimationManager::animateInternal(
                                               std::chrono::duration<float, std::milli>(kReducedMotionDurationMs)
                       )
                                         : now,
-              .easing = easing,
+              .easing = std::move(easing),
               .setter = std::move(setter),
               .onComplete = std::move(onComplete),
           },
