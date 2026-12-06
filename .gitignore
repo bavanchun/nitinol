@@ -27,3 +27,9 @@ result-*
 
 # Docs formatter dependencies
 node_modules/
+
+# nitinol: never publish
+reference/golden/
+core/target/
+plans/**/reports/
+*.local.*

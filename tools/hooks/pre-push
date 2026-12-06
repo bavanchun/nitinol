@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# stdin: <local ref> <local sha> <remote ref> <remote sha>
+root="$(git rev-parse --show-toplevel)"
+zero=0000000000000000000000000000000000000000
+while read -r _ lsha _ rsha; do
+  [ "$lsha" = "$zero" ] && continue
+  if [ "$rsha" = "$zero" ]; then range="v5.6.0..$lsha"; else range="$rsha..$lsha"; fi
+  "$root/tools/pii-check.sh" --range "$range" || exit 1
+done
