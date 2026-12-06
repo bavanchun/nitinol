@@ -10,7 +10,10 @@ public:
     if (m_style.fill == style.fill
         && m_style.track == style.track
         && m_style.thickness == style.thickness
-        && m_style.progress == style.progress) {
+        && m_style.progress == style.progress
+        && m_style.pie == style.pie
+        && m_style.startAngle == style.startAngle
+        && m_style.clockwise == style.clockwise) {
       return;
     }
     m_style = style;

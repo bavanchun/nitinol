@@ -11,6 +11,7 @@
 #include <cairo.h>
 #include <cmath>
 #include <cstring>
+#include <format>
 #include <fontconfig/fontconfig.h>
 #include <functional>
 #include <hb-ot.h>
@@ -80,7 +81,56 @@ namespace {
     std::size_t seed = std::hash<std::string>{}(font.family);
     hashCombine(seed, std::hash<int>{}(static_cast<int>(font.weight)));
     hashCombine(seed, std::hash<std::string>{}(font.features));
+    for (const auto& variation : font.variations) {
+      hashCombine(seed, std::hash<std::string>{}(variation.tag));
+      hashCombine(seed, std::hash<std::uint32_t>{}(std::bit_cast<std::uint32_t>(quantizeFontVariation(variation.value))));
+    }
     return seed;
+  }
+
+  // Font equality as the caches see it: variation values compare after quantization, matching
+  // what newFontDescription() hands to Pango, so sub-step animation frames share one entry.
+  bool sameFont(const TextFont& lhs, const TextFont& rhs) {
+    if (lhs.weight != rhs.weight
+        || lhs.family != rhs.family
+        || lhs.features != rhs.features
+        || lhs.variations.size() != rhs.variations.size()) {
+      return false;
+    }
+    for (std::size_t i = 0; i < lhs.variations.size(); ++i) {
+      if (lhs.variations[i].tag != rhs.variations[i].tag
+          || quantizeFontVariation(lhs.variations[i].value) != quantizeFontVariation(rhs.variations[i].value)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool isValidAxisTag(std::string_view tag) {
+    return tag.size() == 4 && std::ranges::all_of(tag, [](char c) { return c >= 0x20 && c <= 0x7E && c != ',' && c != '='; });
+  }
+
+  // Pango font-variations string ("wght=450,FILL=1") from quantized values. Invalid tags are skipped;
+  // for a repeated tag only the last setting is emitted.
+  std::string variationsString(const std::vector<FontVariation>& variations) {
+    std::string out;
+    for (std::size_t i = 0; i < variations.size(); ++i) {
+      const auto& variation = variations[i];
+      if (!isValidAxisTag(variation.tag) || !std::isfinite(variation.value)) {
+        continue;
+      }
+      const bool overridden = std::any_of(variations.begin() + static_cast<std::ptrdiff_t>(i) + 1, variations.end(), [&](const FontVariation& later) {
+        return later.tag == variation.tag;
+      });
+      if (overridden) {
+        continue;
+      }
+      if (!out.empty()) {
+        out += ',';
+      }
+      out += std::format("{}={}", variation.tag, quantizeFontVariation(variation.value));
+    }
+    return out;
   }
 
   // Pack rgb into the top 24 bits; alpha is always forced to 0xFF so that
@@ -198,7 +248,7 @@ bool CairoTextRenderer::CacheKey::operator==(const CacheKey& other) const noexce
       && colorRgba == other.colorRgba
       && useMarkup == other.useMarkup
       && text == other.text
-      && font == other.font;
+      && sameFont(font, other.font);
 }
 
 std::size_t CairoTextRenderer::CacheKeyHash::operator()(const CacheKey& k) const noexcept {
@@ -225,7 +275,7 @@ bool CairoTextRenderer::MetricsKey::operator==(const MetricsKey& other) const no
       && ellipsize == other.ellipsize
       && useMarkup == other.useMarkup
       && text == other.text
-      && font == other.font;
+      && sameFont(font, other.font);
 }
 
 std::size_t CairoTextRenderer::MetricsKeyHash::operator()(const MetricsKey& k) const noexcept {
@@ -242,7 +292,7 @@ std::size_t CairoTextRenderer::MetricsKeyHash::operator()(const MetricsKey& k) c
 }
 
 bool CairoTextRenderer::FontMetricsKey::operator==(const FontMetricsKey& other) const noexcept {
-  return sizeBits == other.sizeBits && scaleBits == other.scaleBits && font == other.font;
+  return sizeBits == other.sizeBits && scaleBits == other.scaleBits && sameFont(font, other.font);
 }
 
 std::size_t CairoTextRenderer::FontMetricsKeyHash::operator()(const FontMetricsKey& k) const noexcept {
@@ -403,6 +453,12 @@ PangoFontDescription* CairoTextRenderer::newFontDescription(const TextFont& font
   pango_font_description_set_family(desc, font.family.empty() ? m_fontFamily.c_str() : font.family.c_str());
   pango_font_description_set_weight(desc, static_cast<PangoWeight>(font.weight));
   pango_font_description_set_absolute_size(desc, static_cast<double>(rasterSize) * PANGO_SCALE);
+  if (!font.variations.empty()) {
+    const std::string variations = variationsString(font.variations);
+    if (!variations.empty()) {
+      pango_font_description_set_variations(desc, variations.c_str());
+    }
+  }
   return desc;
 }
 

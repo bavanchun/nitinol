@@ -146,4 +146,10 @@ struct RingStyle {
   Color track{};
   float thickness = 2.0F;
   float progress = 0.0F; // clamped 0-1
+  // Pie mode: the fill is a filled sector (apex at the centre) and the track a filled disc, as in
+  // end-4's ClippedFilledCircularProgress. The sector is dilated by half of `thickness`, which
+  // plays the role of that widget's lineWidth stroke.
+  bool pie = false;
+  float startAngle = -1.5707964F; // radians, 0 = 3 o'clock, positive = clockwise on screen; default 12 o'clock
+  bool clockwise = true;
 };

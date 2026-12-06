@@ -84,6 +84,14 @@ void Label::setFontFeatures(std::string features) {
   m_measureCached = false;
 }
 
+void Label::setFontVariations(std::vector<FontVariation> variations) {
+  if (m_textNode->fontVariations() == variations) {
+    return;
+  }
+  m_textNode->setFontVariations(std::move(variations));
+  m_measureCached = false;
+}
+
 void Label::setColor(const ColorSpec& color) {
   m_color = color;
   applyPalette();
