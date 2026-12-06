@@ -156,8 +156,8 @@ namespace noctalia::theme {
 
   } // namespace
 
-  ThemeService::ThemeService(ConfigService& config, HttpClient& httpClient)
-      : m_config(config), m_httpClient(httpClient) {
+  ThemeService::ThemeService(ConfigService& config, HttpClient&)
+      : m_config(config) {
     // Shown until the configured theme resolves.
     setPalette(mapGeneratedPaletteMode(expandBuiltinPalette(*findBuiltinPalette("Noctalia")).dark));
   }
@@ -274,35 +274,6 @@ namespace noctalia::theme {
     }
 
     m_resolvedCallback(generated, mode);
-  }
-
-  void ThemeService::startCommunityDownload(const std::string& name) {
-    if (m_inflightCommunityName == name) {
-      return;
-    }
-    m_inflightCommunityName = name;
-    const auto cachePath = communityPaletteCachePath(name);
-    std::error_code ec;
-    std::filesystem::create_directories(cachePath.parent_path(), ec);
-    const std::string url = communityPaletteDownloadUrl(name);
-    kLog.info("fetching community palette '{}' from {}", name, url);
-    m_httpClient.download(url, cachePath, [this, name, cachePath](bool success) {
-      if (m_inflightCommunityName == name) {
-        m_inflightCommunityName.clear();
-      }
-      if (!success) {
-        kLog.warn("community palette download failed for '{}'", name);
-        return;
-      }
-      // Validate the just-downloaded file. If it parses, trigger a re-resolve.
-      if (!parsePaletteFile(cachePath).has_value()) {
-        kLog.warn("community palette '{}' downloaded but failed to parse; removing cache", name);
-        std::error_code rmEc;
-        std::filesystem::remove(cachePath, rmEc);
-        return;
-      }
-      resolveAndSet(/*animate=*/true);
-    });
   }
 
   std::optional<ThemeService::WallpaperPaletteKey>
@@ -482,26 +453,15 @@ namespace noctalia::theme {
             .shellMode = shellMode,
         };
       }
-    } else if (cfg.source == PaletteSource::Community && !cfg.communityPalette.empty()) {
+    } else if (cfg.source == PaletteSource::Community && cfg.enableCommunityPalettes && !cfg.communityPalette.empty()) {
       const auto cachePath = communityPaletteCachePath(cfg.communityPalette);
-      bool stale = true;
       if (std::filesystem::exists(cachePath)) {
         if (auto parsed = parsePaletteFile(cachePath)) {
           resolved = makeResolvedFromParsed(*parsed, mode, shellMode);
-          // Re-fetch when the catalog advertises a different checksum than the
-          // cached copy. An empty catalog md5 means "freshness unknown": keep
-          // the cached palette rather than re-downloading on every resolve.
-          const std::string expectedMd5 = communityPaletteCatalogMd5(cfg.communityPalette);
-          stale = !expectedMd5.empty() && util::fileMd5Hex(cachePath) != StringUtils::toLower(expectedMd5);
         } else {
           std::error_code rmEc;
           std::filesystem::remove(cachePath, rmEc);
         }
-      }
-      // A stale-but-valid cache still resolves above, so the fresh copy fades in
-      // via the download callback instead of flashing the builtin palette.
-      if (stale) {
-        startCommunityDownload(cfg.communityPalette);
       }
     }
     if (!resolved.has_value()) {

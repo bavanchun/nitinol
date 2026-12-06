@@ -25,7 +25,7 @@ void ClipboardGlobals::onGlobal(
     return;
   }
 
-  if (interface == ext_data_control_manager_v1_interface.name) {
+  if (m_dataControlEnabled && interface == ext_data_control_manager_v1_interface.name) {
     if (m_dataControlManager != nullptr && m_dataControlOps != extDataControlOps()) {
       m_dataControlOps->destroyManager(m_dataControlManager);
       m_dataControlManager = nullptr;
@@ -38,7 +38,7 @@ void ClipboardGlobals::onGlobal(
     return;
   }
 
-  if (interface == zwlr_data_control_manager_v1_interface.name) {
+  if (m_dataControlEnabled && interface == zwlr_data_control_manager_v1_interface.name) {
     if (m_dataControlManager == nullptr) {
       m_dataControlManager = wlrDataControlOps()->bindManager(registry, name, version);
       m_dataControlOps = wlrDataControlOps();

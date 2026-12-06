@@ -261,14 +261,12 @@ namespace calendar {
 
   void CalDavClient::fetchEvents(
       const CalDavAccount& account, std::chrono::system_clock::time_point start,
-      std::chrono::system_clock::time_point end, bool allowRedirectAuth, EventCallback cb
+      std::chrono::system_clock::time_point end, EventCallback cb
   ) {
     HttpRequest req;
     req.method = "REPORT";
     req.url = account.url;
     req.body = buildReportBody(start, end);
-    req.followRedirects = true;
-    req.allowRedirectAuth = allowRedirectAuth;
     req.basicUsername = account.username;
     req.basicPassword = secretString(account.password);
     req.tlsClientCert = account.tls;

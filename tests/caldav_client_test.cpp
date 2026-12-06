@@ -88,7 +88,7 @@ int main() {
   }};
 
   client.fetchEvents(
-      account, utc(2024, 1, 1), utc(2024, 2, 1), false,
+      account, utc(2024, 1, 1), utc(2024, 2, 1),
       [&](calendar::SyncFailure failure, const std::vector<CalendarEvent>& events) {
         completionOk = failure == calendar::SyncFailure::None;
         completionOnMainThread = std::this_thread::get_id() == mainThread;
@@ -111,7 +111,7 @@ int main() {
     callback(HttpResponse{.transportOk = true, .status = 207, .body = mixedBody});
   }};
   mixedClient.fetchEvents(
-      account, utc(2024, 1, 1), utc(2024, 2, 1), false, [&](calendar::SyncFailure failure, const auto& events) {
+      account, utc(2024, 1, 1), utc(2024, 2, 1), [&](calendar::SyncFailure failure, const auto& events) {
         mixedOk = failure == calendar::SyncFailure::None;
         mixedCount = events.size();
         mixedCompleted = true;
@@ -128,7 +128,7 @@ int main() {
     callback(HttpResponse{.transportOk = true, .status = 207, .body = allInvalidBody});
   }};
   allInvalidClient.fetchEvents(
-      account, utc(2024, 1, 1), utc(2024, 2, 1), false, [&](calendar::SyncFailure failure, const auto&) {
+      account, utc(2024, 1, 1), utc(2024, 2, 1), [&](calendar::SyncFailure failure, const auto&) {
         allInvalidOk = failure == calendar::SyncFailure::None;
         allInvalidCompleted = true;
       }
@@ -143,12 +143,10 @@ int main() {
     callback(HttpResponse{.transportOk = true, .status = 207, .body = expensiveBody});
   }};
   const auto beforeLimitedFetch = steady_clock::now();
-  limitedClient.fetchEvents(
-      account, utc(2024, 1, 1), utc(2026, 1, 1), false, [&](calendar::SyncFailure failure, const auto&) {
-        expensiveOk = failure == calendar::SyncFailure::None;
-        expensiveCompleted = true;
-      }
-  );
+  limitedClient.fetchEvents(account, utc(2024, 1, 1), utc(2026, 1, 1), [&](calendar::SyncFailure failure, const auto&) {
+    expensiveOk = failure == calendar::SyncFailure::None;
+    expensiveCompleted = true;
+  });
   TEST_CHECK(drainUntil([&] { return expensiveCompleted; }));
   TEST_CHECK(steady_clock::now() - beforeLimitedFetch < seconds{2});
   TEST_CHECK(!expensiveOk);
@@ -159,9 +157,9 @@ int main() {
     calendar::CalDavClient failingClient{
         [&](const HttpRequest&, const calendar::CalDavClient::ResponseCallback& callback) { callback(response); }
     };
-    failingClient.fetchEvents(
-        account, utc(2024, 1, 1), utc(2024, 2, 1), false, [&](calendar::SyncFailure f, const auto&) { reported = f; }
-    );
+    failingClient.fetchEvents(account, utc(2024, 1, 1), utc(2024, 2, 1), [&](calendar::SyncFailure f, const auto&) {
+      reported = f;
+    });
     drainUntil([&] { return reported.has_value(); });
     return reported;
   };
@@ -180,9 +178,7 @@ int main() {
                                               const calendar::CalDavClient::ResponseCallback& callback) {
       callback(HttpResponse{.transportOk = true, .status = 207, .body = expensiveBody});
     }};
-    stoppingClient.fetchEvents(
-        account, utc(2024, 1, 1), utc(2026, 1, 1), false, [](calendar::SyncFailure, const auto&) {}
-    );
+    stoppingClient.fetchEvents(account, utc(2024, 1, 1), utc(2026, 1, 1), [](calendar::SyncFailure, const auto&) {});
     std::this_thread::sleep_for(milliseconds{20});
   }
   TEST_CHECK(steady_clock::now() - beforeDestroy < milliseconds{500});

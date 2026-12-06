@@ -1,12 +1,15 @@
 #include "app/single_instance_lock.h"
 
+#include "app/shell_identity.h"
 #include "core/log.h"
+#include "ipc/unix_socket.h"
 
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -17,13 +20,26 @@ SingleInstanceLock::~SingleInstanceLock() { release(); }
 
 bool SingleInstanceLock::tryAcquire() {
   m_path = resolveLockPath();
+  if (m_path.empty()) {
+    kLog.warn("{}; running without single-instance guard", noctalia::ipc::runtimeDirectoryError());
+    return true;
+  }
 
-  const int fd = ::open(m_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  const int fd = ::open(m_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   if (fd < 0) {
     // The lock file is unusable (e.g. read-only runtime dir). Degrade to running
     // unguarded rather than refusing to start — losing the single-instance
     // guarantee is better than a shell that won't launch.
     kLog.warn("could not open lock file {}: {}; running without single-instance guard", m_path, std::strerror(errno));
+    return true;
+  }
+
+  if (struct stat st{}; ::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != ::geteuid()) {
+    // Someone else owns the file at our lock path. Treat it like an unusable lock file.
+    kLog.warn(
+        "lock file {} is not a regular file owned by the current user; running without single-instance guard", m_path
+    );
+    ::close(fd);
     return true;
   }
 
@@ -54,13 +70,13 @@ void SingleInstanceLock::release() noexcept {
 }
 
 std::string SingleInstanceLock::resolveLockPath() {
-  const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-  if (runtime == nullptr || runtime[0] == '\0') {
-    runtime = "/tmp";
+  const char* runtime = noctalia::ipc::runtimeDirectory();
+  if (runtime == nullptr) {
+    return {};
   }
   const char* display = std::getenv("WAYLAND_DISPLAY");
   if (display == nullptr || display[0] == '\0') {
     display = "wayland-0";
   }
-  return std::string(runtime) + "/noctalia-" + display + ".lock";
+  return std::string(runtime) + "/" NITINOL_NAME "-" + display + ".lock";
 }

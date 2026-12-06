@@ -40,7 +40,7 @@ namespace calendar {
     // SyncFailure::None, or why the transfer, the HTTP status, or the parse failed.
     void fetchEvents(
         const CalDavAccount& account, std::chrono::system_clock::time_point start,
-        std::chrono::system_clock::time_point end, bool allowRedirectAuth, EventCallback cb
+        std::chrono::system_clock::time_point end, EventCallback cb
     );
 
   private:

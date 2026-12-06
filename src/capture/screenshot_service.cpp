@@ -1,6 +1,7 @@
 #include "capture/screenshot_service.h"
 
 #include "capture/screenshot_region_overlay.h"
+#include "app/shell_identity.h"
 #include "cli/help.h"
 #include "cli/parse.h"
 #include "cli/schema.h"
@@ -58,7 +59,7 @@
 namespace {
 
   constexpr Logger kLog("screenshot");
-  constexpr const char* kScreenshotPathEnv = "NOCTALIA_SCREENSHOT_PATH";
+  constexpr const char* kScreenshotPathEnv = "NITINOL_SCREENSHOT_PATH";
   constexpr const char* kStateOwner = "screenshot";
   constexpr const char* kLastRegionKey = "last_region";
   constexpr const char* kAnnotateStateOwner = "annotate";
@@ -738,7 +739,7 @@ std::expected<ScreenshotIpcRequest, std::string> parseScreenshotIpcRequest(
     return std::unexpected(parsed.error() + "\n");
   }
   if (parsed->helpRequested) {
-    return std::unexpected(noctalia::cli::renderHelp(command, "noctalia msg " + std::string(command.name)));
+    return std::unexpected(noctalia::cli::renderHelp(command, NITINOL_NAME " msg " + std::string(command.name)));
   }
 
   for (const ScreenshotBoolFlag& flag : kScreenshotBoolFlags) {
@@ -2344,7 +2345,7 @@ ScreenshotService::makeScreenshotPath(const OutputOptions& options, const std::s
 void ScreenshotService::notifySaved(const std::filesystem::path& path) {
   m_notifications.addOrReplace(
       NotificationRequest{
-          .appName = "Noctalia",
+          .appName = "Nitinol",
           .summary = "Screenshot saved",
           .body = path.string(),
           .origin = NotificationOrigin::Internal,
@@ -2363,7 +2364,7 @@ void ScreenshotService::notifySaved(const std::filesystem::path& path) {
 }
 
 void ScreenshotService::notifyError(const std::string& message) {
-  m_notifications.addInternal("Noctalia", "Screenshot failed", message, Urgency::Critical);
+  m_notifications.addInternal("Nitinol", "Screenshot failed", message, Urgency::Critical);
 }
 
 void ScreenshotService::setSoundPlayer(SoundPlayer* soundPlayer) { m_soundPlayer = soundPlayer; }

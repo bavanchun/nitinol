@@ -1,4 +1,4 @@
-project('noctalia', ['c', 'cpp'],
+project('nitinol', ['c', 'cpp'],
   version: files('VERSION'),
   meson_version: '>=1.1',
   default_options: [
@@ -82,7 +82,7 @@ polkit_gobject_dep  = dependency('polkit-gobject-1')
 # mark as system so the compiler suppresses those warnings.
 pipewire_dep        = dependency('libpipewire-0.3', include_type: 'system')
 wireplumber_dep     = dependency('wireplumber-0.5', include_type: 'system')
-curl_dep            = dependency('libcurl')
+curl_dep            = dependency('libcurl', version: '>=7.85')
 libqalculate_dep    = dependency('libqalculate')
 libxml2_dep         = dependency('libxml-2.0')
 md4c_dep            = dependency('md4c')
@@ -307,9 +307,17 @@ endif
 _noctalia_compile_definitions = [
   '-DNOCTALIA_INSTALL_PREFIX="' + get_option('prefix') + '"',
   '-DNOCTALIA_INSTALL_DATADIR="' + get_option('datadir') + '"',
-  '-DNOCTALIA_PAM_HELPER="' + (get_option('prefix') / get_option('libexecdir') / 'noctalia' / 'noctalia-pam-helper') + '"',
+  '-DNOCTALIA_PAM_HELPER="' + (get_option('prefix') / get_option('libexecdir') / 'nitinol' / 'nitinol-pam-helper') + '"',
   '-DNOCTALIA_VERSION="' + meson.project_version() + '"',
 ] + jemalloc_cpp_args
+
+# Debug builds remember their build directory so a binary run from it can use the PAM helper
+# built beside it (src/auth/pam_authenticator.cpp). Installed binaries never match it and use only
+# the libexec path above. Every other build type (release, plain, debugoptimized, ...) omits it, so
+# no build path or helper override is embedded in packaged binaries.
+if get_option('buildtype') == 'debug'
+  _noctalia_compile_definitions += ['-DNITINOL_BUILD_DIR="' + meson.current_build_dir() + '"']
+endif
 
 # PipeWire's pkg-config adds -fno-strict-aliasing and -fno-strict-overflow to
 # every target that uses it. lib/ does not depend on PipeWire, so both trees set
@@ -489,7 +497,6 @@ _noctalia_sources = files(
   'src/dbus/modem/modem_manager_service.cpp',
   'src/dbus/mpris/mpris_art.cpp',
   'src/dbus/mpris/mpris_service.cpp',
-  'src/dbus/network/external_ip_service.cpp',
   'src/dbus/network/inetwork_service.cpp',
   'src/dbus/network/iwd_diagnostics.cpp',
   'src/dbus/network/iwd_secret_agent.cpp',
@@ -701,7 +708,6 @@ _noctalia_sources = files(
   'src/shell/session/session_ipc.cpp',
   'src/shell/session/session_panel.cpp',
   'src/shell/setup_wizard/setup_wizard_panel.cpp',
-  'src/system/telemetry_service.cpp',
   'src/shell/settings/bar_widget_editor.cpp',
   'src/shell/settings/color_spec_picker.cpp',
   'src/shell/settings/config_export_dialog_modal.cpp',
@@ -1092,7 +1098,15 @@ noctalia_core_dep = declare_dependency(
   sources: _protocol_headers,
 )
 
-noctalia_exe = executable('noctalia',
+nitinol_defaults = configuration_data()
+nitinol_defaults.set('NITINOL_DEFAULT_TOML', import('fs').read('assets/nitinol-default.toml'))
+configure_file(
+  input: 'src/config/nitinol_defaults.h.in',
+  output: 'nitinol_defaults.h',
+  configuration: nitinol_defaults,
+)
+
+noctalia_exe = executable('nitinol',
   sources: files('src/main.cpp') + _protocol_headers,
   dependencies: _noctalia_dependencies + [noctalia_ui_codecs_dep],
   include_directories: _noctalia_inc,
@@ -1107,25 +1121,25 @@ noctalia_exe = executable('noctalia',
 
 noctalia_session_config = configuration_data()
 noctalia_session_config.set(
-  'NOCTALIA_EXECUTABLE',
-  get_option('prefix') / get_option('bindir') / 'noctalia',
+  'NITINOL_EXECUTABLE',
+  get_option('prefix') / get_option('bindir') / 'nitinol',
 )
 configure_file(
-  input: 'assets/noctalia.service.in',
-  output: 'noctalia.service',
+  input: 'assets/nitinol.service.in',
+  output: 'nitinol.service',
   configuration: noctalia_session_config,
-  install_dir: get_option('datadir') / 'noctalia' / 'assets',
+  install_dir: get_option('datadir') / 'nitinol' / 'assets',
 )
 
 # The library's own assets (glyph font) install beside the shell's.
 install_subdir('lib/assets',
-  install_dir: get_option('datadir') / 'noctalia',
+  install_dir: get_option('datadir') / 'nitinol',
 )
 
 # PAM runs in its own small executable so distributions can grant it the
 # privileges their PAM stack needs (e.g. setgid for a password-check helper)
 # without extending them to the shell. Keep its dependencies to libpam.
-executable('noctalia-pam-helper',
+executable('nitinol-pam-helper',
   sources: files('src/auth/pam_helper_main.cpp'),
   dependencies: [pam_dep],
   include_directories: include_directories('src'),
@@ -1134,22 +1148,22 @@ executable('noctalia-pam-helper',
     '-DNOCTALIA_PAM_SERVICE="' + pam_service + '"',
   ],
   install: true,
-  install_dir: get_option('libexecdir') / 'noctalia',
+  install_dir: get_option('libexecdir') / 'nitinol',
 )
 
 install_subdir('assets',
-  install_dir: get_option('datadir') / 'noctalia',
-  exclude_files: ['dev.noctalia.Noctalia.desktop', 'dev.noctalia.Noctalia.Annotator.desktop', 'noctalia.service.in'],
+  install_dir: get_option('datadir') / 'nitinol',
+  exclude_files: ['dev.nitinol.Nitinol.desktop', 'dev.nitinol.Nitinol.Annotator.desktop', 'nitinol.service.in'],
 )
 
 install_data(
-  'assets/dev.noctalia.Noctalia.desktop',
-  'assets/dev.noctalia.Noctalia.Annotator.desktop',
+  'assets/dev.nitinol.Nitinol.desktop',
+  'assets/dev.nitinol.Nitinol.Annotator.desktop',
   install_dir: get_option('datadir') / 'applications',
 )
 
 install_data(
-  'assets/noctalia.svg',
+  'assets/nitinol.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps',
 )
 
@@ -1294,6 +1308,7 @@ if build_tests
     'greeter_appearance_sync',
     'gtk_extensions',
     'hook_manager',
+    'http_client_allowlist',
     'hyprland_workspace_backend',
     'i18n_supported_languages',
     'ical_parser',
@@ -1414,17 +1429,6 @@ if build_tests
         test_args = [meson.project_source_root() / 'assets']
       endif
       test(test_name, test_exe, args: test_args)
-      if test_name == 'plugin_recommendations' and git_program.found()
-        recommendations_python = find_program('python3', required: false)
-        recommendations_openssl = find_program('openssl', required: false)
-        if recommendations_python.found() and recommendations_openssl.found()
-          test('plugin_recommendations_http', recommendations_python,
-            args: [files('tests/plugin_recommendations_http_test.py'), test_exe],
-            workdir: meson.project_source_root(),
-            timeout: 90,
-          )
-        endif
-      endif
     endforeach
   endforeach
 
@@ -1579,11 +1583,12 @@ if build_tests
   endif
 
   config_validate_env = environment()
-  config_validate_env.set('NOCTALIA_CONFIG_HOME', meson.current_source_dir() / 'tests/config_validate/config-home')
-  config_validate_env.set('NOCTALIA_STATE_HOME', meson.current_source_dir() / 'tests/config_validate/state-home')
-  config_validate_env.set('NOCTALIA_DATA_HOME', meson.current_source_dir() / 'tests/config_validate/data-home')
+  config_validate_env.set('NITINOL_CONFIG_HOME', meson.current_source_dir() / 'tests/config_validate/config-home')
+  config_validate_env.set('NITINOL_STATE_HOME', meson.current_source_dir() / 'tests/config_validate/state-home')
+  config_validate_env.set('NITINOL_DATA_HOME', meson.current_source_dir() / 'tests/config_validate/data-home')
 
   sh_program = find_program('sh')
+  test('no_upstream_hosts', sh_program, args: [files('tools/check-no-upstream-hosts.sh')])
   test('config_validate_cli',
     sh_program,
     args: ['tests/config_validate_cli_test.sh', noctalia_exe.full_path()],

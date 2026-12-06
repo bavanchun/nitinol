@@ -2,6 +2,7 @@
 
 #include "core/deferred_call.h"
 #include "core/log.h"
+#include "ipc/unix_socket.h"
 #include "launcher/dmenu_socket_path.h"
 #include "launcher/dmenu_stdin_provider.h"
 #include "shell/launcher/launcher_panel.h"
@@ -38,9 +39,11 @@ DmenuIpcService::~DmenuIpcService() {
 }
 
 bool DmenuIpcService::start() {
+  if (m_listenFd >= 0) {
+    return true;
+  }
   const auto socketPath = noctalia::launcher::resolveDmenuSocketPath();
-  m_socketPath = socketPath.path;
-  if (m_socketPath.empty()) {
+  if (socketPath.path.empty()) {
     kLog.warn("disabled: {}", socketPath.error);
     return false;
   }
@@ -51,18 +54,22 @@ bool DmenuIpcService::start() {
     return false;
   }
 
-  ::unlink(m_socketPath.c_str());
+  ::unlink(socketPath.path.c_str());
 
   sockaddr_un addr{};
   addr.sun_family = AF_UNIX;
-  if (m_socketPath.size() >= sizeof(addr.sun_path)) {
+  if (socketPath.path.size() >= sizeof(addr.sun_path)) {
     kLog.warn("disabled: socket path too long");
     ::close(fd);
     return false;
   }
-  std::memcpy(addr.sun_path, m_socketPath.c_str(), m_socketPath.size() + 1);
+  std::memcpy(addr.sun_path, socketPath.path.c_str(), socketPath.path.size() + 1);
 
-  if (::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
+  const int bindResult = [&] {
+    const noctalia::ipc::ScopedOwnerOnlyUmask ownerOnly;
+    return ::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
+  }();
+  if (bindResult < 0) {
     kLog.warn("disabled: bind() failed: {}", std::strerror(errno));
     ::close(fd);
     return false;
@@ -70,11 +77,12 @@ bool DmenuIpcService::start() {
   if (::listen(fd, 8) < 0) {
     kLog.warn("disabled: listen() failed: {}", std::strerror(errno));
     ::close(fd);
-    ::unlink(m_socketPath.c_str());
+    ::unlink(socketPath.path.c_str());
     return false;
   }
 
   m_listenFd = fd;
+  m_socketPath = socketPath.path;
   kLog.info("listening on {}", m_socketPath);
   return true;
 }
@@ -146,6 +154,10 @@ void DmenuIpcService::acceptConnections() {
     const int connFd = ::accept4(m_listenFd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
     if (connFd < 0) {
       break;
+    }
+    if (!noctalia::ipc::peerHasUid(connFd, ::geteuid())) {
+      ::close(connFd);
+      continue;
     }
     auto session = std::make_unique<Session>();
     session->connFd = connFd;

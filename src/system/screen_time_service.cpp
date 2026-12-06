@@ -1,4 +1,5 @@
 #include "system/screen_time_service.h"
+#include "app/shell_identity.h"
 
 #include "compositors/compositor_platform.h"
 #include "core/log.h"
@@ -103,7 +104,7 @@ namespace {
     }
 
     const std::string lower = StringUtils::toLower(baseKey);
-    if (lower.starts_with("dev.noctalia.")) {
+    if (lower.starts_with(NITINOL_DBUS_PREFIX ".")) {
       return true;
     }
 

@@ -1,5 +1,8 @@
 #include "config/config_service.h"
 
+#include "nitinol_defaults.h"
+#include "app/shell_identity.h"
+
 #include "app/build_info.h"
 #include "compositors/compositor_detect.h"
 #include "config/atomic_file.h"
@@ -534,6 +537,22 @@ namespace {
     return compositor;
   }
 
+  const toml::table& nitinolDefaults() {
+    static const auto defaults = toml::parse(kNitinolDefaults, std::string_view{"nitinol-default.toml"});
+    return defaults;
+  }
+
+  toml::table applyNitinolDefaults(const toml::table& overrides) {
+    auto layered = nitinolDefaults();
+    if (const auto* bars = overrides["bar"].as_table();
+        bars != nullptr && std::ranges::any_of(*bars, [](const auto& entry) { return entry.second.is_table(); })) {
+      // The disabled default bar is a fallback when no bars are defined.
+      layered.erase("bar");
+    }
+    ConfigService::deepMerge(layered, overrides);
+    return layered;
+  }
+
   struct MergedUserConfigSources {
     toml::table merged;
     toml::table sidecar; // migrated settings.toml overlay already merged into `merged`
@@ -780,7 +799,7 @@ std::string ConfigService::buildSupportReport() const {
 
   toml::table report;
   report.insert_or_assign("format_version", std::int64_t{1});
-  report.insert_or_assign("generated_by", "noctalia");
+  report.insert_or_assign("generated_by", NITINOL_NAME);
   report.insert_or_assign("generated_at_utc", utcTimestamp());
   report.insert_or_assign("noctalia_version", std::string(noctalia::build_info::version()));
   report.insert_or_assign("git_revision", std::string(noctalia::build_info::revision()));
@@ -932,7 +951,7 @@ std::string ConfigService::buildEffectiveConfigFromSources(
     config = makeDefaultConfig();
   } else {
     try {
-      parseConfigTable(normalized, config, false, false);
+      parseConfigTable(applyNitinolDefaults(normalized), config, false, false);
     } catch (const std::exception& e) {
       if (error != nullptr) {
         *error = e.what();
@@ -952,11 +971,7 @@ std::string ConfigService::buildEffectiveConfigFromSources(
 Config ConfigService::makeDefaultConfig() {
   Config config;
   noctalia::config::seedBuiltinWidgets(config);
-  config.idle.behaviors = defaultIdleBehaviors();
-  config.bars.push_back(BarConfig{});
-  config.controlCenter.shortcuts = defaultControlCenterShortcuts();
-  config.shell.session.actions = defaultSessionPanelActions();
-  config.plugins.sources = defaultPluginSources();
+  parseConfigTable(nitinolDefaults(), config, false);
   return config;
 }
 
@@ -1436,7 +1451,7 @@ void ConfigService::setConfigParseError(ConfigProblem problem) {
   std::string title = located ? problem.origin.shortFormat(m_configDir) : std::string("Config error");
   std::string body = located ? "Error: " + problem.message : std::move(problem.message);
   m_configErrorNotificationId =
-      m_notificationManager->addInternal("Noctalia", std::move(title), std::move(body), Urgency::Critical, 0);
+      m_notificationManager->addInternal("Nitinol", std::move(title), std::move(body), Urgency::Critical, 0);
 }
 
 void ConfigService::updateLegacyConfigIssues(noctalia::config::LegacyConfigIssues issues) {
@@ -1502,7 +1517,7 @@ void ConfigService::notifyLegacyConfigIssues() {
   std::string title = issue.origin.valid() ? issue.origin.shortFormat(m_configDir)
                                            : i18n::tr("notifications.internal.config-migration-title");
   m_notificationManager->addInternal(
-      "Noctalia", std::move(title),
+      "Nitinol", std::move(title),
       i18n::tr("notifications.internal.config-migration-body", "path", issue.path + ": " + issue.message),
       Urgency::Normal
   );
@@ -1708,6 +1723,8 @@ void ConfigService::loadAll() {
     refreshIncludeWatches();
     return;
   }
+
+  merged = applyNitinolDefaults(merged);
 
   ConfigProblem semanticError = !firstError.empty() ? ConfigProblem{firstErrorOrigin, std::move(firstError)}
       : !m_overridesParseError.empty()              ? m_overridesParseError

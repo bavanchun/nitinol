@@ -1,4 +1,5 @@
 #include "security/storage_key_provider.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 
@@ -62,6 +63,10 @@ namespace security {
     m_configured = true;
     setState(StorageKeyState::Opening);
 
+    if (m_source == StorageKeySource::None) {
+      setState(StorageKeyState::Unavailable);
+      return;
+    }
     if (!securityPrimitivesReady()) {
       setState(StorageKeyState::BackendError);
       return;
@@ -78,6 +83,10 @@ namespace security {
     finishReset(false);
     m_masterKey.reset();
     setState(StorageKeyState::Opening);
+    if (m_source == StorageKeySource::None) {
+      setState(StorageKeyState::Unavailable);
+      return;
+    }
     if (!securityPrimitivesReady()) {
       setState(StorageKeyState::BackendError);
       return;
@@ -103,6 +112,11 @@ namespace security {
     m_encryptedDataExists = false;
     setState(StorageKeyState::Opening);
 
+    if (m_source == StorageKeySource::None) {
+      setState(StorageKeyState::Unavailable);
+      finishReset(false);
+      return;
+    }
     if (!securityPrimitivesReady()) {
       setState(StorageKeyState::BackendError);
       finishReset(false);
@@ -252,7 +266,7 @@ namespace security {
     auto key = std::make_shared<SecureKey>(std::move(*generated));
     SecureBuffer storedValue(key->bytes());
     m_operation = m_secretStore.store(
-        kStorageMasterKeyId, std::move(storedValue), "Noctalia encrypted storage key",
+        kStorageMasterKeyId, std::move(storedValue), NITINOL_DISPLAY_NAME " encrypted storage key",
         [this, key = std::move(key)](SecretStoreStatus status) mutable {
           if (status == SecretStoreStatus::Success) {
             activateKey(std::move(*key));

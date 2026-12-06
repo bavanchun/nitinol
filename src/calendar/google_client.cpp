@@ -189,7 +189,6 @@ namespace calendar {
     HttpRequest listReq;
     listReq.method = "GET";
     listReq.url = "https://www.googleapis.com/calendar/v3/users/me/calendarList";
-    listReq.followRedirects = true;
     listReq.headers = {bearer};
 
     auto onList = [this, bearer, selectedCalendars, start, end, cb = std::move(cb)](HttpResponse resp) mutable {
@@ -246,7 +245,6 @@ namespace calendar {
       for (const CalendarMeta& meta : calendars) {
         HttpRequest req;
         req.method = "GET";
-        req.followRedirects = true;
         req.url = "https://www.googleapis.com/calendar/v3/calendars/"
             + uri::encodeComponent(meta.id)
             + "/events?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin="

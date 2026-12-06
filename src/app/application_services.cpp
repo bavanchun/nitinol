@@ -1,4 +1,5 @@
 #include "app/main_loop.h"
+#include "app/shell_identity.h"
 #include "application.h"
 #include "application_internal.h"
 #include "compositors/compositor_detect.h"
@@ -216,7 +217,7 @@ void Application::syncNotificationDaemon() {
         m_notificationPollSource.setDbusService(nullptr);
         m_notificationDaemonInitFailed = true;
         m_notificationManager.addInternal(
-            "Noctalia", i18n::tr("notifications.internal.dbus-disabled"), kdeError.what(), Urgency::Low
+            "Nitinol", i18n::tr("notifications.internal.dbus-disabled"), kdeError.what(), Urgency::Low
         );
         return;
       }
@@ -227,7 +228,7 @@ void Application::syncNotificationDaemon() {
     m_notificationPollSource.setDbusService(nullptr);
     m_notificationDaemonInitFailed = true;
     m_notificationManager.addInternal(
-        "Noctalia", i18n::tr("notifications.internal.dbus-disabled"), ownerError.what(), Urgency::Low
+        "Nitinol", i18n::tr("notifications.internal.dbus-disabled"), ownerError.what(), Urgency::Low
     );
   }
 }
@@ -426,7 +427,7 @@ void Application::syncPolkitAgent() {
       DeferredCall::callLater([this, error] {
         if (polkit_session::isNoSessionForPidError(error)) {
           notify::error(
-              "Noctalia", i18n::tr("notifications.internal.polkit-agent"),
+              "Nitinol", i18n::tr("notifications.internal.polkit-agent"),
               i18n::tr("notifications.internal.polkit-no-session")
           );
         }
@@ -476,15 +477,13 @@ void Application::syncScreenTimeService() {
 }
 
 void Application::syncClipboardService() {
-  const bool enabled = m_configService.config().shell.clipboardEnabled;
+  auto& clipboardGlobals = m_wayland.extension<ClipboardGlobals>();
+  const bool transportEnabled = clipboardGlobals.dataControlEnabled();
+  const bool enabled = transportEnabled && m_configService.config().shell.clipboardEnabled;
   const auto shouldRefreshControlCenter = [this] { return m_panelManager.isOpenPanel("control-center"); };
 
-  // The live clipboard transport (read current selection + set selection)
-  // stays active regardless of config so basic copy/paste keeps working in
-  // every text field. The toggle only controls history retention/persistence
-  // and the history UI.
-  m_wayland.extension<ClipboardGlobals>().setClipboardService(&m_clipboardService);
-  Input::setTextClipboard(&m_clipboardService);
+  clipboardGlobals.setClipboardService(transportEnabled ? &m_clipboardService : nullptr);
+  Input::setTextClipboard(transportEnabled ? &m_clipboardService : nullptr);
   m_clipboardService.setHistoryRetentionEnabled(enabled);
   // Taking the selection over when its owner exits belongs to that same live
   // transport, so it follows its own setting rather than history retention.
@@ -497,7 +496,7 @@ void Application::syncClipboardService() {
     if (m_panelManager.isOpenPanel("clipboard")) {
       m_panelManager.close();
     }
-    kLog.info("clipboard history disabled by config (live copy/paste still active)");
+    kLog.info("clipboard history disabled by config");
   }
 
   m_bar.refresh();
@@ -534,13 +533,15 @@ void Application::initServices() {
       },
       "storage-key"
   );
-  m_secretStore.retryAvailabilityCheck();
+  if (m_configService.config().storage.keySource == StorageKeySource::SecretService) {
+    m_secretStore.retryAvailabilityCheck();
+  }
   initStyleThemeAndWayland();
   // initStyleThemeAndWayland() initialized i18n, so the early session bus failure
   // can now be reported with a translated message.
   if (m_earlySessionBusError.has_value()) {
     m_notificationManager.addInternal(
-        "Noctalia", i18n::tr("notifications.internal.session-bus-unavailable"), *m_earlySessionBusError, Urgency::Low
+        "Nitinol", i18n::tr("notifications.internal.session-bus-unavailable"), *m_earlySessionBusError, Urgency::Low
     );
     m_earlySessionBusError.reset();
   }
@@ -593,6 +594,7 @@ void Application::initStyleThemeAndWayland() {
     m_panelManager.refresh();
   });
   m_httpClient.setOfflineMode(m_configService.config().shell.offlineMode);
+  m_httpClient.setAllowedHttpsHosts(m_configService.config().shell.allowedHttpsHosts.value_or(std::vector<std::string>{}));
   m_scriptApi.setConfigSnapshot(m_configService.configTable());
   m_configService.addReloadCallback(applyMotionConfig);
   m_configService.addReloadCallback(applyStyleConfig);
@@ -600,41 +602,11 @@ void Application::initStyleThemeAndWayland() {
   m_configService.addReloadCallback(applyInputConfig);
   m_configService.addReloadCallback([this] {
     m_httpClient.setOfflineMode(m_configService.config().shell.offlineMode);
+    m_httpClient.setAllowedHttpsHosts(m_configService.config().shell.allowedHttpsHosts.value_or(std::vector<std::string>{}));
     m_scriptApi.setConfigSnapshot(m_configService.configTable());
   });
   m_configService.addReloadCallback([this] { syncClipboardService(); });
   m_configService.addReloadCallback([this] { syncScreenTimeService(); });
-  m_communityPaletteService.setReadyCallback([this] {
-    // A refreshed catalog may carry a new md5 for the selected palette; re-resolve
-    // so a stale cached palette gets re-downloaded and faded in.
-    m_themeService.onConfigReload();
-    m_settingsWindow.onExternalOptionsChanged();
-  });
-  m_communityPaletteService.sync();
-  m_configService.addReloadCallback(
-      [this] {
-        if (m_configService.lastChange().theme) {
-          m_communityPaletteService.sync();
-        }
-      },
-      "community-palette-sync"
-  );
-  m_communityTemplateService.setReadyCallback([this] {
-    if (m_configService.config().theme.templates.enableCommunityTemplates) {
-      m_themeService.onConfigReload();
-      m_settingsWindow.onExternalOptionsChanged();
-    }
-  });
-  m_communityTemplateService.sync(m_configService.config().theme.templates);
-  m_configService.addReloadCallback(
-      [this] {
-        if (m_configService.lastChange().theme) {
-          m_communityTemplateService.sync(m_configService.config().theme.templates);
-        }
-      },
-      "community-template-sync"
-  );
-
   // i18n has no dependencies on other services and must be ready before any
   // UI construction reads a translated string.
   i18n::Service::instance().init(m_configService.config().shell.lang);
@@ -782,9 +754,9 @@ void Application::initStyleThemeAndWayland() {
     if (previousMode.has_value() && *previousMode != resolvedMode) {
       m_hookManager.fire(
           HookKind::ThemeModeChanged,
-          {{"NOCTALIA_THEME_MODE", resolvedMode},
-           {"NOCTALIA_THEME_MODE_PREVIOUS", *previousMode},
-           {"NOCTALIA_THEME_MODE_CONFIGURED", configuredMode}}
+          {{"NITINOL_THEME_MODE", resolvedMode},
+           {"NITINOL_THEME_MODE_PREVIOUS", *previousMode},
+           {"NITINOL_THEME_MODE_CONFIGURED", configuredMode}}
       );
     }
   });
@@ -833,7 +805,9 @@ void Application::initStyleThemeAndWayland() {
   // configured scale.
   m_wayland.extension<LayerShell>();
   m_wayland.extension<BackgroundEffectGlobals>();
-  m_wayland.extension<ClipboardGlobals>();
+  m_wayland.extension<ClipboardGlobals>().setDataControlEnabled(
+      m_configService.config().shell.integration.clipboardTransport
+  );
   m_wayland.extension<OutputManagementGlobals>();
   if (!m_wayland.connect()) {
     throw std::runtime_error("failed to connect to Wayland display");
@@ -1082,7 +1056,7 @@ void Application::initAuxServicesAndHooks() {
     scheduleGreeterAutoSync();
     const auto fireWallpaperChangedHook = [this](const std::string& path, const std::string& connector) {
       m_hookManager.fire(
-          HookKind::WallpaperChanged, {{"NOCTALIA_WALLPAPER_PATH", path}, {"NOCTALIA_WALLPAPER_CONNECTOR", connector}}
+          HookKind::WallpaperChanged, {{"NITINOL_WALLPAPER_PATH", path}, {"NITINOL_WALLPAPER_CONNECTOR", connector}}
       );
     };
     if (wallpaperChanges.empty()) {
@@ -1201,6 +1175,9 @@ void Application::initSystemBusServices() {
       try {
         m_logindService = std::make_unique<LogindService>(*m_systemBus);
         m_logindService->setPrepareForSleepCallback([this](bool sleeping) {
+          if (!m_configService.isLockScreenEnabled()) {
+            return;
+          }
           // Idle grace overlay must not survive suspend; hide on both edges as a fallback when
           // fade-complete cleanup races with process freeze.
           m_idleGraceOverlay.hide();
@@ -1441,7 +1418,6 @@ void Application::initSystemBusServices() {
             if (m_networkService->available()) {
               onNetworkStateChangedForEvents(state, origin);
             }
-            m_externalIpService.onNetworkChanged();
             m_bar.refresh();
             if (shouldRefreshControlCenter()) {
               m_panelManager.refresh();
@@ -1451,32 +1427,25 @@ void Application::initSystemBusServices() {
       if (m_networkService->hasStateSnapshot()) {
         m_prevWirelessEnabledForEvents = m_networkService->state().wirelessEnabled;
       }
-      m_externalIpService.setNetworkService(m_networkService.get());
-      m_externalIpService.setChangeCallback([this, shouldRefreshControlCenter] {
-        m_bar.refresh();
-        if (shouldRefreshControlCenter()) {
-          m_panelManager.refresh();
-        }
-      });
-      m_externalIpService.onNetworkChanged();
-    }
-    m_configService.addReloadCallback([this] { m_externalIpService.onConfigReload(); });
-
-    try {
-      m_networkSecretAgent = std::make_unique<NetworkSecretAgent>(*m_systemBus);
-    } catch (const std::exception& e) {
-      kLog.warn("network secret agent disabled: {}", e.what());
-      m_networkSecretAgent.reset();
     }
 
-    // Initialize iwd secret agent if iwd is the active network service
-    if (auto* iwdService = dynamic_cast<IwdService*>(m_networkService.get())) {
+    if (m_configService.config().shell.integration.networkAgents) {
       try {
-        m_iwdSecretAgent = std::make_unique<IwdSecretAgent>(*m_systemBus);
-        iwdService->setSecretAgent(m_iwdSecretAgent.get());
+        m_networkSecretAgent = std::make_unique<NetworkSecretAgent>(*m_systemBus);
       } catch (const std::exception& e) {
-        kLog.warn("iwd secret agent disabled: {}", e.what());
-        m_iwdSecretAgent.reset();
+        kLog.warn("network secret agent disabled: {}", e.what());
+        m_networkSecretAgent.reset();
+      }
+
+      // Initialize iwd secret agent if iwd is the active network service
+      if (auto* iwdService = dynamic_cast<IwdService*>(m_networkService.get())) {
+        try {
+          m_iwdSecretAgent = std::make_unique<IwdSecretAgent>(*m_systemBus);
+          iwdService->setSecretAgent(m_iwdSecretAgent.get());
+        } catch (const std::exception& e) {
+          kLog.warn("iwd secret agent disabled: {}", e.what());
+          m_iwdSecretAgent.reset();
+        }
       }
     }
 
@@ -1508,7 +1477,7 @@ void Application::initSystemBusServices() {
       m_bluetoothService.reset();
     }
 
-    if (m_bluetoothService != nullptr) {
+    if (m_bluetoothService != nullptr && m_configService.config().shell.integration.bluetoothAgent) {
       try {
         m_bluetoothAgent = std::make_unique<BluetoothAgent>(*m_systemBus);
         m_bluetoothAgent->setRequestCallback([this](const BluetoothPairingRequest& /*request*/) {
@@ -1718,6 +1687,9 @@ void Application::initEarlySessionBusAndTray() {
     return;
   }
 
+  if (!m_configService.config().shell.integration.trayService) {
+    return;
+  }
   m_trayService = std::make_unique<TrayService>(*m_bus);
   m_trayService->setChangeCallback([this] {
     m_bar.refresh();
@@ -1737,16 +1709,18 @@ void Application::initSessionBusServices() {
   auto shouldRefreshControlCenter = [this] { return m_panelManager.isOpenPanel("control-center"); };
 
   if (m_bus != nullptr) {
-    try {
-      m_debugService = std::make_unique<DebugService>(*m_bus, m_notificationManager);
-      kLog.info("debug service active on dev.noctalia.Debug");
-    } catch (const std::exception& e) {
-      kLog.warn("debug service disabled: {}", e.what());
-      m_debugService.reset();
+    if (m_configService.config().shell.integration.debugService) {
+      try {
+        m_debugService = std::make_unique<DebugService>(*m_bus, m_notificationManager);
+        kLog.info("debug service active on " NITINOL_DBUS_PREFIX ".Debug");
+      } catch (const std::exception& e) {
+        kLog.warn("debug service disabled: {}", e.what());
+        m_debugService.reset();
+      }
     }
 
     try {
-      m_mprisService = std::make_unique<MprisService>(*m_bus);
+      m_mprisService = std::make_unique<MprisService>(*m_bus, m_configService.config().shell.integration.mprisExport);
       auto applyMprisConfig = [this] {
         if (m_mprisService == nullptr) {
           return;
@@ -1804,17 +1778,26 @@ void Application::initSessionBusServices() {
       m_scriptApi.setMediaPlayer(nullptr);
       m_lockScreen.setLoginBoxServices(&m_sessionActionRunner, nullptr, &m_weatherService, &m_httpClient);
       m_notificationManager.addInternal(
-          "Noctalia", i18n::tr("notifications.internal.mpris-disabled"), e.what(), Urgency::Low
+          "Nitinol", i18n::tr("notifications.internal.mpris-disabled"), e.what(), Urgency::Low
       );
     }
 
     installNotificationBusNameWatch();
     syncNotificationDaemon();
     m_configService.addReloadCallback([this] { syncNotificationDaemon(); });
-    installSecretServiceNameWatch();
-    installSecretServiceCollectionWatch();
+    auto installSecretWatches = [this] {
+      const auto& config = m_configService.config();
+      if (config.storage.keySource == StorageKeySource::SecretService || config.calendar.enabled) {
+        installSecretServiceNameWatch();
+        installSecretServiceCollectionWatch();
+      }
+    };
+    installSecretWatches();
+    m_configService.addReloadCallback(installSecretWatches);
 
-    m_compositorPlatform.startKdeActiveWindow(*m_bus);
+    if (m_configService.config().shell.integration.kwin) {
+      m_compositorPlatform.startKdeActiveWindow(*m_bus);
+    }
   }
 
   m_locationService.initialize();
@@ -1924,7 +1907,7 @@ void Application::startTrayService() {
   }
 
   try {
-    m_trayService->start();
+    m_trayService->start(m_configService.config().shell.integration.trayWatcher);
   } catch (const std::exception& e) {
     kLog.warn("tray watcher disabled: {}", e.what());
   }

@@ -1,5 +1,6 @@
 #include "shell/wayland/clipboard_service.h"
 
+#include "app/shell_identity.h"
 #include "config/atomic_file.h"
 #include "config/config_limits.h"
 #include "core/log.h"
@@ -2004,7 +2005,7 @@ std::string ClipboardService::stateDirectory() {
   if (!dir.empty()) {
     return dir + "/clipboard";
   }
-  return "/tmp/noctalia-clipboard";
+  return FileUtils::privateScratchDir(FileUtils::ScratchBase::Runtime, "clipboard").string();
 }
 
 std::string ClipboardService::manifestPath() { return stateDirectory() + "/index.enc"; }

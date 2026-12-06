@@ -1,4 +1,5 @@
 #include "dbus/polkit/polkit_agent.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 #include "dbus/polkit/polkit_session_support.h"
@@ -29,7 +30,7 @@
 namespace {
 
   constexpr Logger kLog("polkit");
-  constexpr auto kAgentObjectPath = "/org/noctalia/PolkitAuthenticationAgent";
+  constexpr auto kAgentObjectPath = NITINOL_DBUS_PATH_PREFIX "/PolkitAuthenticationAgent";
 
   // GObject dispatches these signal/vfunc callbacks through libffi (g_cclosure_marshal_generic),
   // so a C++ exception escaping one would unwind across the C ABI and call std::terminate. Run the

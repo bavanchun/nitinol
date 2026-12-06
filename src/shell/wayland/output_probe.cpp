@@ -17,7 +17,7 @@ namespace {
   constexpr Logger kLog("output-probe");
 
   int createAnonFd(std::size_t size) {
-    int fd = memfd_create("noctalia-output-probe", MFD_CLOEXEC);
+    int fd = memfd_create("nitinol-output-probe", MFD_CLOEXEC);
     if (fd < 0) {
       return -1;
     }

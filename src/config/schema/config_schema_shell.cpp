@@ -178,7 +178,6 @@ namespace noctalia::config::schema {
           field(&ShellConfig::LauncherConfig::sortByUsage, "sort_by_usage"),
           field(&ShellConfig::LauncherConfig::ignoreMouse, "ignore_mouse"),
           field(&ShellConfig::LauncherConfig::pinned, "pinned"),
-          field(&ShellConfig::LauncherConfig::fetchExchangeRates, "fetch_exchange_rates"),
           field(&ShellConfig::LauncherConfig::providerPrefix, "provider_prefix"),
           enumField(&ShellConfig::LauncherConfig::autoPaste, "auto_paste", kClipboardAutoPasteModes),
           subTable(&ShellConfig::LauncherConfig::dmenu, "dmenu", shellLauncherDmenuSchema()),
@@ -410,6 +409,20 @@ namespace noctalia::config::schema {
       };
       return s;
     }
+    const Schema<ShellConfig::IntegrationConfig>& integrationSchema() {
+      static const Schema<ShellConfig::IntegrationConfig> s = {
+          field(&ShellConfig::IntegrationConfig::trayService, "tray_service"),
+          field(&ShellConfig::IntegrationConfig::trayWatcher, "tray_watcher"),
+          field(&ShellConfig::IntegrationConfig::screensaver, "screensaver"),
+          field(&ShellConfig::IntegrationConfig::debugService, "debug_service"),
+          field(&ShellConfig::IntegrationConfig::mprisExport, "mpris_export"),
+          field(&ShellConfig::IntegrationConfig::networkAgents, "network_agents"),
+          field(&ShellConfig::IntegrationConfig::bluetoothAgent, "bluetooth_agent"),
+          field(&ShellConfig::IntegrationConfig::clipboardTransport, "clipboard_transport"),
+          field(&ShellConfig::IntegrationConfig::kwin, "kwin"),
+      };
+      return s;
+    }
   } // namespace
 
   const Schema<ShellConfig>& shellSchema() {
@@ -440,7 +453,9 @@ namespace noctalia::config::schema {
         stringIfNonEmptyField(&ShellConfig::lang, "lang"),
         field(&ShellConfig::timeFormat, "time_format"),
         field(&ShellConfig::dateFormat, "date_format"),
+        subTable(&ShellConfig::integration, "integration", integrationSchema()),
         field(&ShellConfig::offlineMode, "offline_mode"),
+        optionalStringVectorField(&ShellConfig::allowedHttpsHosts, "allowed_https_hosts"),
         stringIfNonEmptyField(&ShellConfig::panelAnchorBar, "panel_anchor_bar"),
         field(&ShellConfig::externalIpEnabled, "external_ip_enabled"),
         field(&ShellConfig::telemetryEnabled, "telemetry_enabled"),

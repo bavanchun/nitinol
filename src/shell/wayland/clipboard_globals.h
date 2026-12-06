@@ -17,6 +17,9 @@ public:
   void onGlobal(wl_registry* registry, std::uint32_t name, std::string_view interface, std::uint32_t version) override;
   void releaseGlobals() override;
 
+  void setDataControlEnabled(bool enabled) { m_dataControlEnabled = enabled; }
+  bool dataControlEnabled() const { return m_dataControlEnabled; }
+
   void setClipboardService(ClipboardService* clipboardService);
   void setVirtualKeyboardService(VirtualKeyboardService* virtualKeyboardService);
 
@@ -25,6 +28,7 @@ private:
   void bindVirtualKeyboardService();
 
   WaylandConnection& m_connection;
+  bool m_dataControlEnabled = true;
   void* m_dataControlManager = nullptr;
   const DataControlOps* m_dataControlOps = nullptr;
   zwp_virtual_keyboard_manager_v1* m_virtualKeyboardManager = nullptr;

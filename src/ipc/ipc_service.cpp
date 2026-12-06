@@ -1,7 +1,9 @@
 #include "ipc/ipc_service.h"
 
+#include "app/shell_identity.h"
 #include "cli/help.h"
 #include "core/log.h"
+#include "ipc/unix_socket.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -63,9 +65,12 @@ IpcService::~IpcService() {
 }
 
 bool IpcService::start() {
-  m_socketPath = resolveSocketPath();
-  if (m_socketPath.empty()) {
-    kLog.warn("IPC disabled: could not determine socket path");
+  if (m_listenFd >= 0) {
+    return true;
+  }
+  const auto socketPath = noctalia::ipc::resolveSocketPath();
+  if (socketPath.empty()) {
+    kLog.warn("IPC disabled: {}", noctalia::ipc::runtimeDirectoryError());
     return false;
   }
 
@@ -76,18 +81,22 @@ bool IpcService::start() {
   }
 
   // Remove stale socket file before binding
-  ::unlink(m_socketPath.c_str());
+  ::unlink(socketPath.c_str());
 
   sockaddr_un addr{};
   addr.sun_family = AF_UNIX;
-  if (m_socketPath.size() >= sizeof(addr.sun_path)) {
+  if (socketPath.size() >= sizeof(addr.sun_path)) {
     kLog.warn("IPC disabled: socket path too long");
     ::close(fd);
     return false;
   }
-  std::memcpy(addr.sun_path, m_socketPath.c_str(), m_socketPath.size() + 1);
+  std::memcpy(addr.sun_path, socketPath.c_str(), socketPath.size() + 1);
 
-  if (::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
+  const int bindResult = [&] {
+    const noctalia::ipc::ScopedOwnerOnlyUmask ownerOnly;
+    return ::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
+  }();
+  if (bindResult < 0) {
     kLog.warn("IPC disabled: bind() failed: {}", std::strerror(errno));
     ::close(fd);
     return false;
@@ -96,11 +105,12 @@ bool IpcService::start() {
   if (::listen(fd, 128) < 0) {
     kLog.warn("IPC disabled: listen() failed: {}", std::strerror(errno));
     ::close(fd);
-    ::unlink(m_socketPath.c_str());
+    ::unlink(socketPath.c_str());
     return false;
   }
 
   m_listenFd = fd;
+  m_socketPath = socketPath;
   return true;
 }
 
@@ -166,7 +176,9 @@ void IpcService::dispatch() {
     if (connFd < 0) {
       break; // EAGAIN / EWOULDBLOCK — no more pending connections
     }
-    handleConnection(connFd);
+    if (noctalia::ipc::peerHasUid(connFd, ::geteuid())) {
+      handleConnection(connFd);
+    }
     ::close(connFd);
   }
 }
@@ -292,7 +304,7 @@ std::string IpcService::buildHelp() const {
     maxSignature = std::max(maxSignature, signatures.back().size());
   }
 
-  std::string out = "Usage: noctalia msg <command> [args]\n\nCommands:\n";
+  std::string out = "Usage: " NITINOL_NAME " msg <command> [args]\n\nCommands:\n";
   for (std::size_t i = 0; i < infos.size(); ++i) {
     out += "  ";
     out += signatures[i];
@@ -308,19 +320,7 @@ std::string IpcService::buildHelp() const {
 std::string IpcService::executeParsed(const std::string& command, const std::string& args) const {
   const auto it = std::ranges::find_if(m_handlers, [&command](const auto& e) { return e.first == command; });
   if (it == m_handlers.end()) {
-    return "error: unknown command (try: noctalia msg --help)\n";
+    return "error: unknown command (try: " NITINOL_NAME " msg --help)\n";
   }
   return it->second.fn(args);
-}
-
-std::string IpcService::resolveSocketPath() {
-  const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-  if (runtime == nullptr || runtime[0] == '\0') {
-    runtime = "/tmp";
-  }
-  const char* display = std::getenv("WAYLAND_DISPLAY");
-  if (display == nullptr || display[0] == '\0') {
-    display = "wayland-0";
-  }
-  return std::string(runtime) + "/noctalia-" + display + ".sock";
 }

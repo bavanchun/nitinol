@@ -1,8 +1,7 @@
 #include "theme/community_palettes.h"
 
-#include "core/deferred_call.h"
+#include "app/shell_identity.h"
 #include "core/log.h"
-#include "net/http_client.h"
 #include "theme/fixed_palette_json.h"
 #include "util/file_utils.h"
 #include "util/string_utils.h"
@@ -26,8 +25,6 @@ namespace noctalia::theme {
 
     constexpr Logger kLog("community_palettes");
     // Requests name the newest palette format this build reads; the API converts newer palettes down for older builds.
-    constexpr std::string_view kCatalogUrl = "https://api.noctalia.dev/palettes";
-    constexpr std::string_view kPaletteUrlBase = "https://api.noctalia.dev/palette";
 
     std::filesystem::path catalogCachePath() { return communityPaletteCacheDir() / ".catalog" / "palettes.json"; }
 
@@ -121,35 +118,6 @@ namespace noctalia::theme {
 
   } // namespace
 
-  CommunityPaletteService::CommunityPaletteService(HttpClient& httpClient) : m_httpClient(httpClient) {}
-
-  void CommunityPaletteService::setReadyCallback(ReadyCallback callback) { m_readyCallback = std::move(callback); }
-
-  void CommunityPaletteService::sync() {
-    const std::uint64_t generation = ++m_generation;
-    const std::filesystem::path path = catalogCachePath();
-    std::error_code ec;
-    std::filesystem::create_directories(path.parent_path(), ec);
-
-    m_httpClient.download(
-        std::format("{}?version={}", kCatalogUrl, kPaletteFormatVersion), path, [this, generation, path](bool success) {
-          if (generation != m_generation) {
-            return;
-          }
-          if (!success) {
-            kLog.warn("failed to refresh community palette catalog; using cached metadata when available");
-            return;
-          }
-          if (parseCatalogFile(path).empty()) {
-            kLog.warn("community palette catalog downloaded but contained no palettes");
-          }
-          if (m_readyCallback) {
-            DeferredCall::callLater([callback = m_readyCallback] { callback(); });
-          }
-        }
-    );
-  }
-
   std::vector<AvailablePalette> availableCommunityPalettes() { return parseCatalogFile(catalogCachePath()); }
 
   std::string communityPaletteCatalogMd5(std::string_view name) {
@@ -168,15 +136,11 @@ namespace noctalia::theme {
     if (!state.empty()) {
       return std::filesystem::path(state) / "community-palettes";
     }
-    return std::filesystem::path("/tmp") / "noctalia" / "community-palettes";
+    return FileUtils::privateScratchDir(FileUtils::ScratchBase::Cache, "community-palettes");
   }
 
   std::filesystem::path communityPaletteCachePath(std::string_view name) {
     return communityPaletteCacheDir() / (StringUtils::urlEncode(name) + ".json");
-  }
-
-  std::string communityPaletteDownloadUrl(std::string_view name) {
-    return std::format("{}/{}?version={}", kPaletteUrlBase, StringUtils::urlEncode(name), kPaletteFormatVersion);
   }
 
 } // namespace noctalia::theme

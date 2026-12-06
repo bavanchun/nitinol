@@ -1,13 +1,16 @@
 #include "launcher/dmenu_socket_path.h"
 
+#include "app/shell_identity.h"
+#include "ipc/unix_socket.h"
+
 #include <cstdlib>
 
 namespace noctalia::launcher {
 
   DmenuSocketPathResult resolveDmenuSocketPath() {
-    const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-    if (runtime == nullptr || runtime[0] == '\0') {
-      return {.path = {}, .error = "XDG_RUNTIME_DIR is not set"};
+    const char* runtime = noctalia::ipc::runtimeDirectory();
+    if (runtime == nullptr) {
+      return {.path = {}, .error = noctalia::ipc::runtimeDirectoryError()};
     }
 
     const char* display = std::getenv("WAYLAND_DISPLAY");
@@ -15,7 +18,7 @@ namespace noctalia::launcher {
       return {.path = {}, .error = "WAYLAND_DISPLAY is not set"};
     }
 
-    return {.path = std::string(runtime) + "/noctalia-dmenu-" + display + ".sock", .error = {}};
+    return {.path = std::string(runtime) + "/" NITINOL_NAME "-dmenu-" + display + ".sock", .error = {}};
   }
 
 } // namespace noctalia::launcher

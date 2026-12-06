@@ -23,12 +23,10 @@ struct HttpRequest {
   std::string url;
   std::vector<std::string> headers; // e.g. "Authorization: Bearer …", "Depth: 1"
   std::string body;                 // sent as the request body when non-empty
-  bool followRedirects = false;
-  bool allowRedirectAuth = false; // continue auth across redirect hosts; use only for trusted provider redirects
-  bool allowInsecureTls = false;  // disable origin certificate and hostname verification; use only for trusted hosts
-  bool freshConnection = false;   // bypass curl's connection cache; needed when the route may have changed
-                                  // (e.g. probing the external IP after a VPN toggle), otherwise a reused
-                                  // keep-alive connection answers via the old path
+  bool allowInsecureTls = false;    // disable origin certificate and hostname verification; use only for trusted hosts
+  bool freshConnection = false;     // bypass curl's connection cache; needed when the route may have changed
+                                    // (e.g. probing the external IP after a VPN toggle), otherwise a reused
+                                    // keep-alive connection answers via the old path
   std::string basicUsername;
   std::string basicPassword;
   std::shared_ptr<const HttpTlsClientCert> tlsClientCert; // non-null enables client-certificate TLS
@@ -38,7 +36,8 @@ struct HttpResponse {
   bool transportOk = false; // true when the request completed without a transport error
   bool timedOut = false;    // the transport error was the timeout
   long status = 0;          // HTTP status code (0 when transportOk is false)
-  std::string effectiveUrl; // final URL after redirects (empty when unavailable)
+  std::string effectiveUrl; // URL of the response (redirects are never followed)
+  std::string error;        // set for a 3xx response: names the redirect target host (empty otherwise)
   std::string body;
   // Response header names are lowercase; values exclude surrounding whitespace.
   std::unordered_map<std::string, std::string> headers;
@@ -64,6 +63,12 @@ public:
   HttpClient& operator=(const HttpClient&) = delete;
 
   void setOfflineMode(bool offline) { m_offlineMode = offline; }
+  // Each entry is one bare hostname (or bracketed IPv6 literal), compared case-insensitively and
+  // ignoring one trailing dot. Entries with a scheme, path, port or whitespace are logged and skipped.
+  void setAllowedHttpsHosts(std::vector<std::string> hosts);
+  // True when url is https, has no userinfo or IPv6 zone id, and its host is on the allowlist.
+  // Always false in offline mode or with an empty allowlist.
+  bool allowsUrl(std::string_view url) const;
 
   // Start an async download of url to destPath.
   // cb is always invoked on the main loop thread on a later iteration — never
@@ -174,6 +179,7 @@ private:
   int m_running = 0;
   std::chrono::steady_clock::time_point m_lastServiceAt;
   bool m_offlineMode = false;
+  std::vector<std::string> m_allowedHttpsHosts;
   std::unordered_map<CURL*, Transfer> m_transfers;
   std::unordered_map<CURL*, PostTransfer> m_postTransfers;
   std::unordered_map<CURL*, RequestTransfer> m_requestTransfers;

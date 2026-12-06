@@ -205,14 +205,14 @@ namespace {
     std::error_code ec;
     std::filesystem::remove(outPath, ec);
 
-    ::setenv("NOCTALIA_WALLPAPER_PATH", "/tmp/noctalia test/wallpaper.png", 1);
-    ::setenv("NOCTALIA_WALLPAPER_CONNECTOR", "DP-1", 1);
+    ::setenv("NITINOL_WALLPAPER_PATH", "/tmp/noctalia test/wallpaper.png", 1);
+    ::setenv("NITINOL_WALLPAPER_CONNECTOR", "DP-1", 1);
 
-    const std::string command = R"(printf '%s\n%s' "$NOCTALIA_WALLPAPER_PATH" "$NOCTALIA_WALLPAPER_CONNECTOR" > )"
+    const std::string command = R"(printf '%s\n%s' "$NITINOL_WALLPAPER_PATH" "$NITINOL_WALLPAPER_CONNECTOR" > )"
         + shellQuote(outPath.string());
     const bool launched = process::runAsync(command);
-    ::unsetenv("NOCTALIA_WALLPAPER_PATH");
-    ::unsetenv("NOCTALIA_WALLPAPER_CONNECTOR");
+    ::unsetenv("NITINOL_WALLPAPER_PATH");
+    ::unsetenv("NITINOL_WALLPAPER_CONNECTOR");
     TEST_CHECK(launched);
 
     std::string contents;

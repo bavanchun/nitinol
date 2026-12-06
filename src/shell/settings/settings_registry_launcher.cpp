@@ -181,12 +181,6 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.launcher.ignoreMouse}, "launcher ignore disable mouse input pointer keyboard only"
     ));
     entries.push_back(makeEntry(
-        SettingsSection::Launcher, "behavior", tr("settings.schema.panels.launcher-currency-exchange.label"),
-        tr("settings.schema.panels.launcher-currency-exchange.description"),
-        {"shell", "launcher", "fetch_exchange_rates"}, ToggleSetting{cfg.shell.launcher.fetchExchangeRates},
-        "launcher currency exchange rates fetch online conversion"
-    ));
-    entries.push_back(makeEntry(
         SettingsSection::Launcher, "behavior", tr("settings.schema.panels.launcher-auto-paste.label"),
         tr("settings.schema.panels.launcher-auto-paste.description"), {"shell", "launcher", "auto_paste"},
         enumSelect(kClipboardAutoPasteModes, cfg.shell.launcher.autoPaste), "launcher auto paste"

@@ -1,4 +1,5 @@
 #include "security/secret_store.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 
@@ -537,7 +538,7 @@ namespace security {
 
   SecretStoreAttributes secretStoreAttributes(const SecretId& id) {
     return {
-        .application = "noctalia",
+        .application = NITINOL_NAME,
         .scope = id.scope,
         .owner = id.owner,
         .name = id.name,

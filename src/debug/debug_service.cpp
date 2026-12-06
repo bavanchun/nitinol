@@ -1,4 +1,5 @@
 #include "debug/debug_service.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 #include "dbus/session_bus.h"
@@ -8,9 +9,9 @@ namespace {
 
   constexpr Logger kLog("debug");
 
-  const sdbus::ServiceName kDebugBusName{"dev.noctalia.Debug"};
-  const sdbus::ObjectPath kDebugObjectPath{"/dev/noctalia/Debug"};
-  constexpr auto kDebugInterface = "dev.noctalia.Debug";
+  const sdbus::ServiceName kDebugBusName{NITINOL_DBUS_PREFIX ".Debug"};
+  const sdbus::ObjectPath kDebugObjectPath{NITINOL_DBUS_PATH_PREFIX "/Debug"};
+  constexpr auto kDebugInterface = NITINOL_DBUS_PREFIX ".Debug";
 
   Urgency clamp_urgency(uint8_t urgency) {
     if (urgency > static_cast<uint8_t>(Urgency::Critical)) {

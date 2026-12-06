@@ -1,5 +1,6 @@
 #include "shell/notification/notification_toast.h"
 
+#include "app/shell_identity.h"
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
 #include "config/config_types.h"
@@ -23,6 +24,7 @@
 #include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "util/file_utils.h"
 #include "util/string_utils.h"
 #include "wayland/surface.h"
 #include "wayland/wayland_connection.h"
@@ -543,7 +545,8 @@ namespace {
   }
 
   std::filesystem::path remoteIconCachePath(std::string_view url) {
-    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / "noctalia-notification-icons";
+    const std::filesystem::path cacheDir =
+        FileUtils::privateScratchDir(FileUtils::ScratchBase::Runtime, "notification-icons");
     const std::size_t hash = std::hash<std::string_view>{}(url);
     return cacheDir / (std::to_string(hash) + ".img");
   }
@@ -583,6 +586,10 @@ float NotificationToast::horizontalInnerPad(float scale) const {
 }
 
 void NotificationToast::onConfigReload() {
+  if (m_config != nullptr && !m_config->config().notification.showToasts) {
+    hideToasts(false);
+    return;
+  }
   if (m_entries.empty() && m_instances.empty()) {
     return;
   }
@@ -644,14 +651,16 @@ void NotificationToast::onOutputChange() {
   requestLayout();
 }
 
-void NotificationToast::hideDndSuppressed() {
-  std::erase_if(m_pendingAdds, [](const Notification& pending) {
-    return pending.dndPolicy == NotificationDndPolicy::Respect;
+void NotificationToast::hideDndSuppressed() { hideToasts(true); }
+
+void NotificationToast::hideToasts(bool onlyDndSuppressed) {
+  std::erase_if(m_pendingAdds, [onlyDndSuppressed](const Notification& pending) {
+    return !onlyDndSuppressed || pending.dndPolicy == NotificationDndPolicy::Respect;
   });
 
   for (std::size_t index = m_entries.size(); index-- > 0;) {
     const auto& entry = m_entries[index];
-    if (entry.dndPolicy != NotificationDndPolicy::Respect) {
+    if (onlyDndSuppressed && entry.dndPolicy != NotificationDndPolicy::Respect) {
       continue;
     }
 
@@ -691,6 +700,9 @@ void NotificationToast::requestRedraw() {
 void NotificationToast::onNotificationEvent(const Notification& n, NotificationEvent event) {
   switch (event) {
   case NotificationEvent::Added:
+    if (m_config != nullptr && !m_config->config().notification.showToasts) {
+      break;
+    }
     if (m_notifications != nullptr
         && m_notifications->doNotDisturb()
         && n.dndPolicy == NotificationDndPolicy::Respect) {

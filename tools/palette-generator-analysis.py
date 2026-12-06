@@ -7,7 +7,7 @@ Usage:
     ./tools/palette-generator-analysis.py <wallpaper> --fail-threshold 20
 
 Three backends:
-  - Noctalia  : ../build-debug/noctalia theme <img> --scheme <s> --dark
+  - Noctalia  : ../build-debug/nitinol theme <img> --scheme <s> --dark
   - Python    : the upstream reference in noctalia-shell/Scripts/python
   - Matugen   : Rust reference (M3 schemes only)
 
@@ -23,7 +23,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).parent.resolve()
 REPO_DIR = SCRIPT_DIR.parent
-NOCTALIA_BIN = REPO_DIR / "build-debug" / "noctalia"
+NOCTALIA_BIN = REPO_DIR / "build-debug" / "nitinol"
 
 # Absolute path into the upstream Python reference.
 PYTHON_THEMING_DIR = Path.home() / "Development/misc/noctalia/noctalia-shell/Scripts/python/src/theming"

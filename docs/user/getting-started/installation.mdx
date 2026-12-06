@@ -533,30 +533,12 @@ Requires [just](https://github.com/casey/just) and [meson](https://mesonbuild.co
 Meson installs the binary, the lock screen PAM helper and shipped assets using the normal prefix layout:
 
 ```text
-/usr/local/bin/noctalia
-/usr/local/libexec/noctalia/noctalia-pam-helper
-/usr/local/share/noctalia/assets/...
+/usr/local/bin/nitinol
+/usr/local/libexec/nitinol/nitinol-pam-helper
+/usr/local/share/nitinol/assets/...
 ```
 
-Noctalia needs the shipped `assets/` tree at runtime, and the lock screen needs `noctalia-pam-helper`. Copying only the `noctalia` binary is not enough.
-
-Portable bundle layouts are also supported:
-
-```text
-bundle/
-  noctalia
-  noctalia-pam-helper
-  assets/
-```
-
-```text
-bundle/
-  bin/noctalia
-  bin/noctalia-pam-helper
-  share/noctalia/assets/
-```
-
-See [PACKAGING.md](https://github.com/noctalia-dev/noctalia/blob/main/PACKAGING.md#runtime-asset-lookup) for the full runtime asset lookup order.
+Nitinol needs the shipped `assets/` tree at runtime. When the lock screen is enabled, the installed executable uses the PAM helper at its compiled-in libexec path. In a Meson debug build, `build-debug/nitinol` uses the `nitinol-pam-helper` beside it. `NITINOL_PAM_HELPER_PATH` can select an absolute executable path for that build-tree run.
 
 ## Getting Help
 

@@ -1,4 +1,5 @@
 #include "dbus/network/network_secret_agent.h"
+#include "app/shell_identity.h"
 
 #include "core/deferred_call.h"
 #include "core/log.h"
@@ -31,7 +32,7 @@ namespace {
   // unique name from Register, and claiming a name would need a dbus policy.
   const sdbus::ObjectPath kAgentObjectPath{"/org/freedesktop/NetworkManager/SecretAgent"};
   constexpr auto kAgentInterface = "org.freedesktop.NetworkManager.SecretAgent";
-  constexpr auto kAgentIdentifier = "org.noctalia.SecretAgent";
+  constexpr auto kAgentIdentifier = NITINOL_DBUS_PREFIX ".SecretAgent";
 
   const sdbus::ServiceName kNmBusName{"org.freedesktop.NetworkManager"};
   const sdbus::ObjectPath kAgentManagerObjectPath{"/org/freedesktop/NetworkManager/AgentManager"};

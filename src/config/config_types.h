@@ -900,6 +900,7 @@ struct NotificationConfig {
   static constexpr std::int32_t kDefaultWidth = 360;
 
   bool enableDaemon = true;
+  bool showToasts = true;
   bool showAppName = true;
   bool colorizeIcons = false;
   bool showActions = true;
@@ -956,6 +957,7 @@ constexpr EnumOption<ClipboardAutoPasteMode> kClipboardAutoPasteModes[] = {
 enum class StorageKeySource : std::uint8_t {
   SecretService = 0,
   File = 1,
+  None = 2,
 };
 
 enum class PasswordMaskStyle : std::uint8_t {
@@ -1125,6 +1127,22 @@ constexpr EnumOption<ScreenshotFormat> kScreenshotFormats[] = {
 };
 
 struct ShellConfig {
+  struct IntegrationConfig {
+    bool trayService = true;
+    bool trayWatcher = true;
+    bool screensaver = true;
+    bool debugService = true;
+    bool mprisExport = true;
+    bool networkAgents = true;
+    bool bluetoothAgent = true;
+    bool clipboardTransport = true;
+    bool kwin = true;
+
+    bool operator==(const IntegrationConfig&) const = default;
+  };
+
+  IntegrationConfig integration;
+
   struct AnimationConfig {
     bool enabled = true;
     float speed = 1.0F;
@@ -1229,8 +1247,6 @@ struct ShellConfig {
     bool ignoreMouse = false;
     // Desktop entry IDs shown in manual order in the Pinned view.
     std::vector<std::string> pinned;
-    /// When true, refresh currency exchange rates from libqalculate's online sources.
-    bool fetchExchangeRates = true;
     std::string providerPrefix = "/";
     /// Paste shortcut after a copy-style launcher activation (calculator, emoji, …).
     ClipboardAutoPasteMode autoPaste = ClipboardAutoPasteMode::Auto;
@@ -1347,6 +1363,7 @@ struct ShellConfig {
   std::string lang;       // empty = auto-detect from $LC_ALL/$LC_MESSAGES/$LANG
   std::string timeFormat = "{:%H:%M}";
   std::string dateFormat = "%A, %x";
+  std::optional<std::vector<std::string>> allowedHttpsHosts;
   bool offlineMode = false;
   /// Bar name panels attach to when opened without a source bar (IPC, shortcuts, dock).
   /// Empty keeps per-source resolution (widget click bar, else first enabled bar).
@@ -1880,6 +1897,7 @@ struct ThemeConfig {
   bool pureBlackDark = false;
   TerminalColors terminalColors = TerminalColors::Palette;
   bool syncColorScheme = true;
+  bool enableCommunityPalettes = true;
   TemplatesConfig templates;
 
   bool operator==(const ThemeConfig&) const = default;

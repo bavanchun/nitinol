@@ -683,12 +683,12 @@
       "desktop-widgets-editor-enabled": "Editor desktopových widgetů je zapnutý. Přepněte na prázdnou plochu pro zobrazení překryvu editoru.",
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-pending": "Čeká se na schválení administrátorem pro zápis do greetera.",
-      "greeter-sync-pending-console": "Čeká se na schválení administrátorem. Potvrď polkit výzvu v Noctalia, na TTY nebo konzoli, nebo spusť pkexec ručně.",
-      "greeter-sync-pending-manual": "Claude responded: Soubory jsou připraveny.Soubory jsou připraveny. Spusť v terminálu: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\". Nebo nastav shell.greeter_sync.privilege_command (např. ghostty -e pkexec) a synchronizuj znovu.",
+      "greeter-sync-pending-console": "Čeká se na schválení administrátorem. Potvrď polkit výzvu v Nitinol, na TTY nebo konzoli, nebo spusť pkexec ručně.",
+      "greeter-sync-pending-manual": "Claude responded: Soubory jsou připraveny.Soubory jsou připraveny. Spusť v terminálu: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/nitinol-greeter-sync\". Nebo nastav shell.greeter_sync.privilege_command (např. ghostty -e pkexec) a synchronizuj znovu.",
       "greeter-sync-success": "Vzhled synchronizován. Změny se projeví při příští přihlašovací obrazovce.",
       "greeter-sync-timeout": "Claude responded: Synchronizace greetera stále čeká na schválení administrátorem.Synchronizace greetera stále čeká na schválení administrátorem. Zkontroluj TTY nebo konzoli pro polkit výzvu, povol polkit agenta v nastavení Zabezpečení, nebo spusť pkexec ručně.",
-      "greeter-sync-timeout-manual": "Synchronizace greetera stále vyžaduje schválení administrátorem. Spusť v terminálu: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\"",
-      "keybind-app": "Noctalia",
+      "greeter-sync-timeout-manual": "Synchronizace greetera stále vyžaduje schválení administrátorem. Spusť v terminálu: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/nitinol-greeter-sync\"",
+      "keybind-app": "Nitinol",
       "keybind-invalid-modifier": "Tato zkratka přijímá pouze jednu klávesu bez modifikátorů.",
       "keybind-invalid-printable": "Tisknutelné klávesy (písmena, čísla, symboly) vyžadují modifikátor jako Ctrl nebo Alt.",
       "keybind-invalid-super": "Klávesu Super/Windows nelze použít v klávesových zkratkách shellu.",
@@ -986,7 +986,7 @@
       "support-report": "Nepodařilo se uložit podpůrnou zprávu.",
       "sync-greeter": "Nepodařilo se synchronizovat vzhled s Noctalia Greeter.",
       "sync-greeter-timeout": "Synchronizace uvítací obrazovky stále čeká na schválení správcem. Zkontrolujte TTY nebo konzoli, zda se nezobrazila výzva polkit, povolte agenta polkit v nastavení Zabezpečení, nebo spusťte pkexec ručně.",
-      "sync-greeter-timeout-manual": "Synchronizace uvítací obrazovky stále vyžaduje schválení správcem. Spusťte v terminálu: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/noctalia-greeter-sync\"",
+      "sync-greeter-timeout-manual": "Synchronizace uvítací obrazovky stále vyžaduje schválení správcem. Spusťte v terminálu: pkexec noctalia-greeter-apply-appearance \"$XDG_RUNTIME_DIR/nitinol-greeter-sync\"",
       "widget": {
         "rename": "Nepodařilo se přejmenovat pojmenovaný widget."
       },
@@ -1387,7 +1387,7 @@
           "label": "Zaoblení rohů"
         },
         "custom-palette": {
-          "description": "Vybrat paletu z ~/.config/noctalia/palettes/",
+          "description": "Vybrat paletu z ~/.config/nitinol/palettes/",
           "label": "Vlastní paleta",
           "search-placeholder": "Hledat vlastní palety..."
         },
@@ -1809,7 +1809,7 @@
             "label": "Při změně režimu motivu"
           },
           "wallpaper-changed": {
-            "description": "Příkaz spuštěný při změně tapety; poskytuje NOCTALIA_WALLPAPER_PATH a NOCTALIA_WALLPAPER_CONNECTOR",
+            "description": "Příkaz spuštěný při změně tapety; poskytuje NITINOL_WALLPAPER_PATH a NITINOL_WALLPAPER_CONNECTOR",
             "label": "Při změně tapety"
           },
           "wifi-disabled": {
@@ -3203,7 +3203,7 @@
     "window": {
       "export-config": "Exportovat konfiguraci…",
       "export-config-saved": "Export konfigurace uložen.",
-      "native-title": "Nastavení Noctalia",
+      "native-title": "Nastavení Nitinol",
       "no-results": "Nebyla nalezena žádná nastavení",
       "no-results-hint": "Zkuste jiný název nastavení nebo klíč konfigurace.",
       "reset-page": "Obnovit stránku",

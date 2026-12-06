@@ -51,7 +51,7 @@ namespace noctalia::theme {
     std::filesystem::path userTemplateConfigPath() {
       const std::string configDir = FileUtils::configDir();
       if (configDir.empty()) {
-        return "noctalia.toml";
+        return "nitinol.toml";
       }
       return std::filesystem::path(configDir) / "config.toml";
     }
@@ -375,7 +375,7 @@ namespace noctalia::theme {
     }
     const std::filesystem::path gtk3Dir = gtkConfigDir(GtkToolkit::Gtk3);
     const std::filesystem::path gtk4Dir = gtkConfigDir(GtkToolkit::Gtk4);
-    // noctalia.css imports the extension index; it has to exist before that import is written.
+    // nitinol.css imports the extension index; it has to exist before that import is written.
     if (gtkToolkits.gtk3) {
       ensureGtkExtensionIndex(gtk3Dir);
     }

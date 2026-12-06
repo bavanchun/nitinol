@@ -1,4 +1,6 @@
 #include "launcher/dmenu_cli.h"
+#include "ipc/unix_socket.h"
+#include "app/shell_identity.h"
 
 #include "cli/parse.h"
 #include "cli/schema_dmenu.h"
@@ -37,7 +39,7 @@ namespace noctalia::launcher {
 
   int runDmenuCli(int argc, char** argv) {
     auto parsed = cli::parseOrReport(
-        cli::kDmenuCmd, "noctalia dmenu", std::span<char* const>{argv + 2, static_cast<std::size_t>(argc - 2)}
+        cli::kDmenuCmd, NITINOL_NAME " dmenu", std::span<char* const>{argv + 2, static_cast<std::size_t>(argc - 2)}
     );
     if (!parsed) {
       return 1;
@@ -88,7 +90,13 @@ namespace noctalia::launcher {
     std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
 
     if (::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
-      std::println(stderr, "error: noctalia is not running");
+      std::println(stderr, "error: " NITINOL_NAME " is not running");
+      ::close(fd);
+      return 1;
+    }
+
+    if (!noctalia::ipc::peerHasUid(fd, ::geteuid())) {
+      std::println(stderr, "error: IPC peer UID does not match");
       ::close(fd);
       return 1;
     }

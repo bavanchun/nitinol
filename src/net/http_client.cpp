@@ -1,12 +1,16 @@
 #include "net/http_client.h"
 
+#include "app/shell_identity.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
+#include "util/string_utils.h"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <string>
 #include <utility>
 
@@ -15,7 +19,7 @@ namespace {
   constexpr float kSlowCurlOperationDebugMs = 50.0F;
   constexpr float kSlowCurlOperationWarnMs = 1000.0F;
   constexpr float kCurlServiceGapWarnMs = 5000.0F;
-  constexpr const char* kUserAgent = "noctalia/" NOCTALIA_VERSION;
+  constexpr const char* kUserAgent = NITINOL_NAME "/" NOCTALIA_VERSION;
 
   float elapsedSince(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -31,6 +35,55 @@ namespace {
     }
 
     return std::string(url);
+  }
+
+  // Describes a 3xx response whose redirect HttpClient refuses to follow, naming the target host so
+  // the user can add it to allowed_https_hosts or fix the configured URL. Empty for any other response.
+  std::string redirectError(CURL* easy, long status) {
+    if (status < 300 || status >= 400) {
+      return {};
+    }
+    char* location = nullptr;
+    if (curl_easy_getinfo(easy, CURLINFO_REDIRECT_URL, &location) != CURLE_OK || location == nullptr) {
+      return {};
+    }
+    std::string host = "an unknown host";
+    if (const std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> parsed(curl_url(), curl_url_cleanup);
+        parsed != nullptr && curl_url_set(parsed.get(), CURLUPART_URL, location, 0) == CURLUE_OK) {
+      if (char* value = nullptr; curl_url_get(parsed.get(), CURLUPART_HOST, &value, 0) == CURLUE_OK) {
+        host = value;
+        curl_free(value);
+      }
+    }
+    return std::format(
+        "redirects are not followed; the server redirected to {} (add it to allowed_https_hosts or use that URL "
+        "directly)",
+        host
+    );
+  }
+
+  // Lowercases a host and drops one trailing dot, so "Example.com." matches "example.com".
+  std::string normalizeHost(std::string_view host) {
+    std::string out = StringUtils::toLower(host);
+    if (out.size() > 1 && out.back() == '.') {
+      out.pop_back();
+    }
+    return out;
+  }
+
+  // True when entry is a bare hostname or bracketed IPv6 literal: no scheme, path, port or whitespace.
+  bool isPlainHostEntry(std::string_view entry) {
+    const std::string host = normalizeHost(entry);
+    if (host.empty() || host == ".") {
+      return false;
+    }
+    const bool bracketed = host.front() == '[' && host.back() == ']';
+    for (const char c : host) {
+      if (c == '/' || std::isspace(static_cast<unsigned char>(c)) != 0 || (c == ':' && !bracketed)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   void deferFailure(HttpClient::CompletionCallback cb) {
@@ -115,8 +168,58 @@ namespace {
   }
 } // namespace
 
+void HttpClient::setAllowedHttpsHosts(std::vector<std::string> hosts) {
+  m_allowedHttpsHosts.clear();
+  for (const auto& entry : hosts) {
+    if (!isPlainHostEntry(entry)) {
+      kLog.warn(
+          "ignoring allowed_https_hosts entry \"{}\": use a bare hostname without scheme, path, port or spaces", entry
+      );
+      continue;
+    }
+    m_allowedHttpsHosts.push_back(normalizeHost(entry));
+  }
+}
+
+bool HttpClient::allowsUrl(std::string_view url) const {
+  if (m_offlineMode || m_allowedHttpsHosts.empty() || url.find('\0') != std::string_view::npos) {
+    return false;
+  }
+
+  const std::string input(url);
+  const std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> parsed(curl_url(), curl_url_cleanup);
+  if (!parsed || curl_url_set(parsed.get(), CURLUPART_URL, input.c_str(), CURLU_DISALLOW_USER) != CURLUE_OK) {
+    return false;
+  }
+  char* scheme = nullptr;
+  if (curl_url_get(parsed.get(), CURLUPART_SCHEME, &scheme, 0) != CURLUE_OK) {
+    return false;
+  }
+  const std::unique_ptr<char, decltype(&curl_free)> schemeOwner(scheme, curl_free);
+  if (std::string_view(scheme) != "https") {
+    return false;
+  }
+  char* host = nullptr;
+  if (curl_url_get(parsed.get(), CURLUPART_HOST, &host, 0) != CURLUE_OK) {
+    return false;
+  }
+  const std::unique_ptr<char, decltype(&curl_free)> hostOwner(host, curl_free);
+  // Each configured entry is one complete host. Ports and path components are parsed separately.
+  // Reject IPv6 scope ids, which change the destination without changing CURLUPART_HOST.
+  char* zone = nullptr;
+  if (curl_url_get(parsed.get(), CURLUPART_ZONEID, &zone, 0) == CURLUE_OK) {
+    curl_free(zone);
+    return false;
+  }
+  return std::ranges::contains(m_allowedHttpsHosts, normalizeHost(host));
+}
+
 void HttpClient::applyCommonOptions(CURL* easy) const {
   curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+  curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "https");
+  // libcurl cannot re-check our host policy before an automatic redirect or proxy connection.
+  curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
+  curl_easy_setopt(easy, CURLOPT_PROXY, "");
   curl_easy_setopt(easy, CURLOPT_USERAGENT, kUserAgent);
   if (!m_caBundlePath.empty()) {
     curl_easy_setopt(easy, CURLOPT_CAINFO, m_caBundlePath.c_str());
@@ -184,8 +287,8 @@ bool HttpClient::hasActiveTransfers() const {
 }
 
 void HttpClient::download(std::string_view url, const std::filesystem::path& destPath, CompletionCallback cb) {
-  if (m_offlineMode) {
-    kLog.warn("download skipped in offline mode url={}", urlForLog(url));
+  if (!allowsUrl(url)) {
+    kLog.debug("download blocked by HTTPS policy");
     deferFailure(std::move(cb));
     return;
   }
@@ -221,7 +324,6 @@ void HttpClient::download(std::string_view url, const std::filesystem::path& des
   applyCommonOptions(easy);
   curl_easy_setopt(easy, CURLOPT_URL, urlStr.c_str());
   curl_easy_setopt(easy, CURLOPT_WRITEDATA, f);
-  curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
   curl_easy_setopt(easy, CURLOPT_FAILONERROR, 1L);
   curl_easy_setopt(easy, CURLOPT_TIMEOUT, 30L);
   curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 10L);
@@ -279,8 +381,8 @@ void HttpClient::downloadSequential(const std::shared_ptr<SequentialDownload>& s
 }
 
 void HttpClient::post(std::string_view url, std::string body, std::string_view contentType, CompletionCallback cb) {
-  if (m_offlineMode) {
-    kLog.warn("post skipped in offline mode url={}", urlForLog(url));
+  if (!allowsUrl(url)) {
+    kLog.debug("post blocked by HTTPS policy");
     deferFailure(std::move(cb));
     return;
   }
@@ -331,8 +433,8 @@ void HttpClient::post(std::string_view url, std::string body, std::string_view c
 }
 
 void HttpClient::request(HttpRequest req, ResponseCallback cb) {
-  if (m_offlineMode) {
-    kLog.warn("request skipped in offline mode url={}", urlForLog(req.url));
+  if (!allowsUrl(req.url)) {
+    kLog.debug("request blocked by HTTPS policy");
     deferResponse(std::move(cb));
     return;
   }
@@ -361,17 +463,7 @@ void HttpClient::request(HttpRequest req, ResponseCallback cb) {
   curl_easy_setopt(easy, CURLOPT_URL, stored.url.c_str());
   curl_easy_setopt(easy, CURLOPT_TIMEOUT, 30L);
   curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 10L);
-  if (req.allowInsecureTls) {
-    curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
-  }
   applyTlsClientCert(easy, req.tlsClientCert);
-  if (req.followRedirects) {
-    curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
-    if (req.allowRedirectAuth) {
-      curl_easy_setopt(easy, CURLOPT_UNRESTRICTED_AUTH, 1L);
-    }
-  }
   if (req.freshConnection) {
     curl_easy_setopt(easy, CURLOPT_FRESH_CONNECT, 1L);
     curl_easy_setopt(easy, CURLOPT_FORBID_REUSE, 1L);
@@ -418,8 +510,8 @@ void HttpClient::request(HttpRequest req, ResponseCallback cb) {
 }
 
 HttpClient::StreamId HttpClient::startStream(HttpRequest req, StreamDataCallback onData, StreamCloseCallback onClose) {
-  if (m_offlineMode) {
-    kLog.warn("stream skipped in offline mode url={}", urlForLog(req.url));
+  if (!allowsUrl(req.url)) {
+    kLog.debug("stream blocked by HTTPS policy");
     deferStreamClose(std::move(onClose));
     return 0;
   }
@@ -451,17 +543,7 @@ HttpClient::StreamId HttpClient::startStream(HttpRequest req, StreamDataCallback
   curl_easy_setopt(easy, CURLOPT_URL, stored.url.c_str());
   // No CURLOPT_TIMEOUT: the transfer is expected to stay open indefinitely.
   curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 10L);
-  if (req.allowInsecureTls) {
-    curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
-  }
   applyTlsClientCert(easy, req.tlsClientCert);
-  if (req.followRedirects) {
-    curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
-    if (req.allowRedirectAuth) {
-      curl_easy_setopt(easy, CURLOPT_UNRESTRICTED_AUTH, 1L);
-    }
-  }
   if (req.freshConnection) {
     curl_easy_setopt(easy, CURLOPT_FRESH_CONNECT, 1L);
     curl_easy_setopt(easy, CURLOPT_FORBID_REUSE, 1L);
@@ -630,6 +712,7 @@ void HttpClient::finishTransfer(CURL* easy, CURLcode result) {
 
   long responseCode = 0;
   curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &responseCode);
+  const std::string redirect = redirectError(easy, responseCode);
 
   // Destroy the handle before the state it still points at (error buffer, write target).
   curl_multi_remove_handle(m_multi, easy);
@@ -644,7 +727,7 @@ void HttpClient::finishTransfer(CURL* easy, CURLcode result) {
     transfer.file = nullptr;
   }
 
-  bool success = result == CURLE_OK;
+  bool success = result == CURLE_OK && responseCode >= 200 && responseCode < 300;
   if (success) {
     std::error_code ec;
     std::filesystem::rename(transfer.tempPath, transfer.destPath, ec);
@@ -661,7 +744,8 @@ void HttpClient::finishTransfer(CURL* easy, CURLcode result) {
       }
     }
   } else {
-    const char* detail = transfer.errorBuffer[0] != '\0' ? transfer.errorBuffer.data() : curl_easy_strerror(result);
+    const char* curlDetail = transfer.errorBuffer[0] != '\0' ? transfer.errorBuffer.data() : curl_easy_strerror(result);
+    const std::string detail = redirect.empty() ? std::string(curlDetail) : redirect;
     kLog.warn(
         "download failed url={} curl={} http={} error={}", urlForLog(transfer.url), static_cast<int>(result),
         responseCode, detail
@@ -684,6 +768,7 @@ void HttpClient::finishPostTransfer(CURL* easy, CURLcode result) {
 
   long responseCode = 0;
   curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &responseCode);
+  const std::string redirect = redirectError(easy, responseCode);
 
   curl_multi_remove_handle(m_multi, easy);
   curl_easy_cleanup(easy);
@@ -695,9 +780,10 @@ void HttpClient::finishPostTransfer(CURL* easy, CURLcode result) {
     curl_slist_free_all(post.headers);
   }
 
-  const bool success = result == CURLE_OK;
+  const bool success = result == CURLE_OK && responseCode >= 200 && responseCode < 300;
   if (!success) {
-    const char* detail = post.errorBuffer[0] != '\0' ? post.errorBuffer.data() : curl_easy_strerror(result);
+    const char* curlDetail = post.errorBuffer[0] != '\0' ? post.errorBuffer.data() : curl_easy_strerror(result);
+    const std::string detail = redirect.empty() ? std::string(curlDetail) : redirect;
     kLog.warn(
         "post failed url={} curl={} http={} error={}", urlForLog(post.url), static_cast<int>(result), responseCode,
         detail
@@ -724,6 +810,7 @@ void HttpClient::finishRequestTransfer(CURL* easy, CURLcode result) {
       curl_easy_getinfo(easy, CURLINFO_EFFECTIVE_URL, &value) == CURLE_OK && value != nullptr && value[0] != '\0') {
     effectiveUrl = value;
   }
+  std::string redirect = redirectError(easy, responseCode);
 
   curl_multi_remove_handle(m_multi, easy);
   curl_easy_cleanup(easy);
@@ -742,6 +829,10 @@ void HttpClient::finishRequestTransfer(CURL* easy, CURLcode result) {
   response.body = std::move(transfer.response);
   response.headers = std::move(transfer.responseHeaders);
   response.effectiveUrl = std::move(effectiveUrl);
+  response.error = std::move(redirect);
+  if (!response.error.empty()) {
+    kLog.warn("request to {} failed: {}", urlForLog(transfer.url), response.error);
+  }
   if (!response.transportOk) {
     const char* detail = transfer.errorBuffer[0] != '\0' ? transfer.errorBuffer.data() : curl_easy_strerror(result);
     kLog.warn(
@@ -765,6 +856,7 @@ void HttpClient::finishStreamTransfer(CURL* easy, CURLcode result) {
 
   long responseCode = 0;
   curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &responseCode);
+  const std::string redirect = redirectError(easy, responseCode);
 
   curl_multi_remove_handle(m_multi, easy);
   curl_easy_cleanup(easy);
@@ -780,6 +872,9 @@ void HttpClient::finishStreamTransfer(CURL* easy, CURLcode result) {
   HttpStreamResult streamResult;
   streamResult.transportOk = result == CURLE_OK;
   streamResult.status = responseCode;
+  if (!redirect.empty()) {
+    kLog.warn("stream to {} failed: {}", urlForLog(transfer.url), redirect);
+  }
   if (!streamResult.transportOk) {
     const char* detail = transfer.errorBuffer[0] != '\0' ? transfer.errorBuffer.data() : curl_easy_strerror(result);
     kLog.warn(

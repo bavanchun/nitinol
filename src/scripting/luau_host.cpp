@@ -944,7 +944,7 @@ namespace {
     if (auto* host = hostForState(L)) {
       host->scriptNotifyInfo(title, body, std::move(actions));
     } else {
-      notify::info("Noctalia", title, body);
+      notify::info("Nitinol", title, body);
     }
     return 0;
   }
@@ -956,7 +956,7 @@ namespace {
     if (auto* host = hostForState(L)) {
       host->scriptNotifyError(title, body, std::move(actions));
     } else {
-      notify::error("Noctalia", title, body);
+      notify::error("Nitinol", title, body);
     }
     return 0;
   }
@@ -1713,8 +1713,6 @@ namespace {
     request.body = reqStringField(L, tableIdx, "body");
     request.basicUsername = reqStringField(L, tableIdx, "basic_username");
     request.basicPassword = reqStringField(L, tableIdx, "basic_password");
-    request.followRedirects = reqBoolField(L, tableIdx, "follow_redirects", false);
-    request.allowInsecureTls = reqBoolField(L, tableIdx, "allow_insecure_tls", false);
     lua_getfield(L, tableIdx, "headers");
     if (lua_istable(L, -1)) {
       const int headersIdx = lua_gettop(L);
@@ -3633,7 +3631,7 @@ void LuauHost::scriptNotifyInfo(std::string title, std::string body, scripting::
     );
     return;
   }
-  notify::info("Noctalia", title, body);
+  notify::info("Nitinol", title, body);
 }
 
 void LuauHost::scriptNotifyError(std::string title, std::string body, scripting::ScriptNotifyActions actions) {
@@ -3648,7 +3646,7 @@ void LuauHost::scriptNotifyError(std::string title, std::string body, scripting:
     );
     return;
   }
-  notify::error("Noctalia", title, body);
+  notify::error("Nitinol", title, body);
 }
 
 void LuauHost::scriptOpenPath(std::string path) {

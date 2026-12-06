@@ -1,5 +1,6 @@
 #include "calendar/calendar_service.h"
 
+#include "app/shell_identity.h"
 #include "calendar/caldav_client.h"
 #include "calendar/caldav_discovery.h"
 #include "calendar/calendar_cache.h"
@@ -303,7 +304,9 @@ void CalendarService::initialize() {
   });
   m_initialized = true;
   syncCachePersistence();
-  initializeCredentials();
+  if (m_activeConfig.enabled) {
+    initializeCredentials();
+  }
   updateVdirWatches();
 }
 
@@ -509,6 +512,9 @@ void CalendarService::onConfigReload() {
     notifyChanged();
     return;
   }
+  if (!m_credentialsInitialized) {
+    initializeCredentials();
+  }
   if (m_snapshot.valid) {
     // Drops the events of calendars that are no longer selected right away.
     rebuildSnapshot();
@@ -614,7 +620,6 @@ void CalendarService::startRefresh() {
   m_refreshing = true;
   m_runningRefreshGeneration = m_refreshGeneration;
   m_pendingAccounts = m_activeConfig.accounts.size();
-  // CalDAV finds its calendars and Google authorizes before downloading; the others download at once.
   for (const CalendarConfig::Account& account : m_activeConfig.accounts) {
     m_syncPhases[account.id] = account.type == "caldav" || account.type == "google" ? AccountStatus::Phase::Connecting
                                                                                     : AccountStatus::Phase::Downloading;
@@ -622,10 +627,8 @@ void CalendarService::startRefresh() {
   ++m_syncStatusRevision;
   notifyChanged();
   for (const CalendarConfig::Account& account : m_activeConfig.accounts) {
-    if (account.type == "caldav") {
-      fetchCalDav(account);
-    } else if (account.type == "google") {
-      fetchGoogle(account);
+    if (account.type == "caldav" || account.type == "google") {
+      accountDone(account.id, calendar::SyncFailure::Configuration, {});
     } else if (account.type == "ics") {
       fetchIcs(account);
     } else if (account.type == "vdir") {
@@ -839,11 +842,10 @@ void CalendarService::fetchCalDav(const CalendarConfig::Account& account) {
         const std::string accountId = account.id;
         const std::string accountColor = account.color;
         const std::vector<std::string> selectedCalendars = account.calendars;
-        const bool allowRedirectAuth = account.provider == "icloud";
 
         calendar::discoverCalDavCollections(
-            m_httpClient, serverUrl, username, password, allowRedirectAuth, tls,
-            [this, accountId, username, password, accountColor, selectedCalendars, allowRedirectAuth, tls,
+            m_httpClient, serverUrl, username, password, tls,
+            [this, accountId, username, password, accountColor, selectedCalendars, tls,
              now](calendar::SyncFailure discoveryFailure, std::vector<calendar::CalDavCollection> collections) {
               if (discoveryFailure != calendar::SyncFailure::None) {
                 accountDone(accountId, discoveryFailure, {});
@@ -893,7 +895,7 @@ void CalendarService::fetchCalDav(const CalendarConfig::Account& account) {
                 caldav.tls = tls;
 
                 m_caldav.fetchEvents(
-                    caldav, now - kWindowBefore, now + kWindowAfter, allowRedirectAuth,
+                    caldav, now - kWindowBefore, now + kWindowAfter,
                     [ctx, calendarName = collection.name,
                      sourceId = collection.id](calendar::SyncFailure failure, std::vector<CalendarEvent> events) {
                       if (failure == calendar::SyncFailure::None) {
@@ -1000,7 +1002,6 @@ void CalendarService::fetchIcs(const CalendarConfig::Account& account) {
 
   HttpRequest req;
   req.url = url;
-  req.followRedirects = true;
   req.headers.emplace_back("Accept: text/calendar, */*;q=0.5");
 
   m_httpClient.request(req, [this, accountId, displayName, colorHex](HttpResponse resp) {
@@ -1566,7 +1567,7 @@ std::filesystem::path CalendarService::cacheFilePath() {
   } else {
     base = "/tmp";
   }
-  return base / "noctalia" / "calendar" / "events.enc";
+  return base / NITINOL_NAME / "calendar" / "events.enc";
 }
 
 std::filesystem::path CalendarService::legacyCacheFilePath() {

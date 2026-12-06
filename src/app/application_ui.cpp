@@ -119,8 +119,6 @@ void Application::initUiRenderSurfacesAndSettings() {
       m_wayland, &m_configService, &m_renderContext, &m_dependencyService, m_upowerService.get(), &m_idleManager,
       &m_idleInhibitor, &m_compositorPlatform, m_accountsService.get()
   );
-  m_settingsWindow.setPluginManager(&m_pluginManager);
-  m_settingsWindow.setPluginRecommendations(&m_pluginRecommendations);
   m_settingsWindow.setIpcService(&m_ipcService);
   m_settingsWindow.setAsyncTextureCache(&m_asyncTextureCache);
   m_settingsWindow.setOpenDesktopWidgetEditor([this] {
@@ -131,7 +129,7 @@ void Application::initUiRenderSurfacesAndSettings() {
     m_desktopWidgetsController.toggleEdit();
     if (!wasEditing && m_desktopWidgetsController.isEditing()) {
       notify::info(
-          "Noctalia", i18n::tr("notifications.internal.desktop-widgets-editor"),
+          "Nitinol", i18n::tr("notifications.internal.desktop-widgets-editor"),
           i18n::tr("notifications.internal.desktop-widgets-editor-enabled")
       );
     }
@@ -142,7 +140,7 @@ void Application::initUiRenderSurfacesAndSettings() {
     }
     if (m_lockScreen.isActive()) {
       notify::info(
-          "Noctalia", i18n::tr("notifications.internal.lockscreen-widgets-editor"),
+          "Nitinol", i18n::tr("notifications.internal.lockscreen-widgets-editor"),
           i18n::tr("notifications.internal.lockscreen-widgets-editor-blocked-locked")
       );
       return;
@@ -154,7 +152,7 @@ void Application::initUiRenderSurfacesAndSettings() {
     m_lockscreenWidgetsController.toggleEdit();
     if (!wasEditing && m_lockscreenWidgetsController.isEditing()) {
       notify::info(
-          "Noctalia", i18n::tr("notifications.internal.lockscreen-widgets-editor"),
+          "Nitinol", i18n::tr("notifications.internal.lockscreen-widgets-editor"),
           i18n::tr("notifications.internal.lockscreen-widgets-editor-enabled")
       );
     }
@@ -172,7 +170,7 @@ void Application::initUiRenderSurfacesAndSettings() {
     m_settingsWindow.onExternalOptionsChanged();
     m_settingsWindow.markSettingsWriteSuccess(true);
     notify::info(
-        "Noctalia", i18n::tr("notifications.internal.wallpaper-palette-export"),
+        "Nitinol", i18n::tr("notifications.internal.wallpaper-palette-export"),
         i18n::tr("notifications.internal.wallpaper-palette-export-success", "name", paletteName)
     );
   });
@@ -194,7 +192,7 @@ void Application::performGreeterSync(bool quiet) {
       if (success) {
         if (!quiet) {
           notify::info(
-              "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
+              "Nitinol", i18n::tr("notifications.internal.greeter-sync"),
               i18n::tr("notifications.internal.greeter-sync-success")
           );
         }
@@ -202,7 +200,7 @@ void Application::performGreeterSync(bool quiet) {
       }
       if (quiet) {
         notify::error(
-            "Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
+            "Nitinol", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
         );
       } else {
         m_settingsWindow.markSettingsWriteError(i18n::tr("settings.errors.sync-greeter"));
@@ -222,7 +220,7 @@ void Application::performGreeterSync(bool quiet) {
   if (launch == greeter::GreeterSyncLaunch::Failed) {
     if (quiet) {
       notify::error(
-          "Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
+          "Nitinol", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
       );
     } else {
       m_settingsWindow.markSettingsWriteError(i18n::tr("settings.errors.sync-greeter"));
@@ -232,11 +230,11 @@ void Application::performGreeterSync(bool quiet) {
   if (launch == greeter::GreeterSyncLaunch::StagedOnly) {
     if (quiet) {
       notify::error(
-          "Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
+          "Nitinol", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
       );
     } else {
       notify::info(
-          "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
+          "Nitinol", i18n::tr("notifications.internal.greeter-sync"),
           i18n::tr("notifications.internal.greeter-sync-pending-manual")
       );
     }
@@ -255,7 +253,7 @@ void Application::performGreeterSync(bool quiet) {
     } else if (!legacySync && !customPrivilege && !polkitAgentActive) {
       pendingBodyKey = "notifications.internal.greeter-sync-pending-console";
     }
-    notify::info("Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr(pendingBodyKey));
+    notify::info("Nitinol", i18n::tr("notifications.internal.greeter-sync"), i18n::tr(pendingBodyKey));
   }
 
   if (!quiet) {
@@ -269,7 +267,7 @@ void Application::performGreeterSync(bool quiet) {
           return;
         }
         notify::error(
-            "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
+            "Nitinol", i18n::tr("notifications.internal.greeter-sync"),
             i18n::tr(
                 inSessionPolkit  ? "notifications.internal.greeter-sync-timeout"
                     : legacySync ? "notifications.internal.greeter-sync-timeout-manual"
@@ -651,7 +649,6 @@ void Application::initPanelManagerAndPanels() {
       .network = m_networkService.get(),
       .modem = m_modemManagerService.get(),
       .networkSecrets = m_networkSecretAgent.get(),
-      .externalIp = &m_externalIpService,
       .bluetooth = m_bluetoothService.get(),
       .bluetoothAgent = m_bluetoothAgent.get(),
       .brightness = m_brightnessService.get(),
@@ -683,7 +680,7 @@ void Application::initPanelManagerAndPanels() {
         std::make_unique<PanelProvider>(&m_panelManager, controlCenterPanelPtr, &m_configService)
     );
     launcherPanel->addProvider(std::make_unique<SessionProvider>(&m_configService, &m_sessionActionRunner));
-    launcherPanel->addProvider(std::make_unique<MathProvider>(&m_clipboardService, &m_configService, &m_httpClient));
+    launcherPanel->addProvider(std::make_unique<MathProvider>(&m_clipboardService, &m_configService));
     launcherPanel->addProvider(std::make_unique<EmojiProvider>(&m_clipboardService));
     launcherPanel->setCopiedActivationCallback([this] {
       const ClipboardAutoPasteMode mode = m_configService.config().shell.launcher.autoPaste;
@@ -720,22 +717,18 @@ void Application::initPanelManagerAndPanels() {
       m_launcherPanel->clearUsage();
     }
     notify::info(
-        "Noctalia", i18n::tr("notifications.internal.launcher-usage-reset"),
+        "Nitinol", i18n::tr("notifications.internal.launcher-usage-reset"),
         i18n::tr("notifications.internal.launcher-usage-reset-success")
     );
   });
   m_settingsWindow.setResetScreenTime([this] {
     m_screenTimeService.clearAll();
     notify::info(
-        "Noctalia", i18n::tr("notifications.internal.screen-time-reset"),
+        "Nitinol", i18n::tr("notifications.internal.screen-time-reset"),
         i18n::tr("notifications.internal.screen-time-reset-success")
     );
   });
-  reloadPluginLauncherProviders();
   reloadDmenuProviders();
-  reloadPluginPanels();
-  reloadPluginLayers();
-  m_configService.addReloadCallback([this] { m_pluginLayerHost.onConfigReload(); });
   m_overviewLauncherCapture.initialize(m_wayland, &m_renderContext, m_compositorPlatform, m_panelManager);
   m_overviewLauncherCapture.setEnabled(overviewTypeToLaunchEnabled(m_configService));
   m_overviewLauncherCapture.setOpenLauncherCallback(
@@ -869,23 +862,26 @@ void Application::initNotificationAndOsd() {
     DeferredCall::callLater([this] { m_settingsWindow.onIdleLiveStatusChanged(); });
   });
   m_idleManager.reload(m_configService.config().idle);
-  try {
-    m_screenSaverService = std::make_unique<ScreenSaverService>(m_systemBus.get());
-    if (m_screenSaverService->active()) {
-      m_screenSaverService->setChangeCallback([this](std::int64_t locks) {
-        m_idleManager.setScreenSaverInhibitLocks(locks);
-        m_pluginIdleWatches.setScreenSaverInhibited(locks > 0);
-      });
-      m_idleManager.setScreenSaverInhibitLocks(m_screenSaverService->inhibitLocks());
-      m_pluginIdleWatches.setScreenSaverInhibited(m_screenSaverService->inhibitLocks() > 0);
-      m_settingsWindow.setScreenSaverService(m_screenSaverService.get());
-    } else {
+  if (m_configService.config().shell.integration.screensaver) {
+    try {
+      m_screenSaverService = std::make_unique<ScreenSaverService>(m_systemBus.get());
+      if (m_screenSaverService->active()) {
+        m_screenSaverService->setChangeCallback([this](std::int64_t locks) {
+          m_idleManager.setScreenSaverInhibitLocks(locks);
+          m_pluginIdleWatches.setScreenSaverInhibited(locks > 0);
+        });
+        m_idleManager.setScreenSaverInhibitLocks(m_screenSaverService->inhibitLocks());
+        m_pluginIdleWatches.setScreenSaverInhibited(m_screenSaverService->inhibitLocks() > 0);
+        m_settingsWindow.setScreenSaverService(m_screenSaverService.get());
+      } else {
+        m_screenSaverService.reset();
+      }
+    } catch (const std::exception& e) {
+      kLog.warn("idle inhibit service disabled: {}", e.what());
       m_screenSaverService.reset();
     }
-  } catch (const std::exception& e) {
-    kLog.warn("idle inhibit service disabled: {}", e.what());
-    m_screenSaverService.reset();
   }
+
   m_configService.addReloadCallback(
       [this] {
         if (m_configService.lastChange().idle) {
@@ -938,7 +934,6 @@ void Application::initBarDockAndLayout() {
       .powerProfiles = m_powerProfilesService.get(),
       .network = m_networkService.get(),
       .modem = m_modemManagerService.get(),
-      .externalIp = &m_externalIpService,
       .idleInhibitor = &m_idleInhibitor,
       .mpris = m_mprisService.get(),
       .audioSpectrum = m_pipewireSpectrum.get(),

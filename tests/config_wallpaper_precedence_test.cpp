@@ -16,14 +16,14 @@ namespace {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / ("noctalia-wallpaper-fallback-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
-    std::filesystem::create_directories(root / "config" / "noctalia");
-    std::filesystem::create_directories(root / "state" / "noctalia");
+    std::filesystem::create_directories(root / "config" / "nitinol");
+    std::filesystem::create_directories(root / "state" / "nitinol");
     std::filesystem::create_directories(root / "data");
-    ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
-    ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
-    ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+    ::setenv("NITINOL_CONFIG_HOME", (root / "config").c_str(), 1);
+    ::setenv("NITINOL_STATE_HOME", (root / "state").c_str(), 1);
+    ::setenv("NITINOL_DATA_HOME", (root / "data").c_str(), 1);
 
-    const auto bundled = paths::assetPath("noctalia-wallpaper.png").string();
+    const auto bundled = paths::assetPath("nitinol-wallpaper.png").string();
     TEST_CHECK(std::filesystem::exists(bundled));
     {
       ConfigService config;
@@ -40,7 +40,7 @@ namespace {
       ConfigService config;
       TEST_CHECK(config.getWallpaperPath("DP-1") == bundled);
       {
-        std::ofstream out(root / "config" / "noctalia" / "config.toml");
+        std::ofstream out(root / "config" / "nitinol" / "config.toml");
         out << "[wallpaper.default]\npath = \"/tmp/declared.png\"\n";
       }
       config.forceReload();
@@ -53,9 +53,9 @@ namespace {
       ConfigService config;
       TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/picked.png");
     }
-    ::unsetenv("NOCTALIA_CONFIG_HOME");
-    ::unsetenv("NOCTALIA_STATE_HOME");
-    ::unsetenv("NOCTALIA_DATA_HOME");
+    ::unsetenv("NITINOL_CONFIG_HOME");
+    ::unsetenv("NITINOL_STATE_HOME");
+    ::unsetenv("NITINOL_DATA_HOME");
     std::filesystem::remove_all(root);
   }
 
@@ -65,18 +65,18 @@ namespace {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / ("noctalia-wallpaper-config-file-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
-    std::filesystem::create_directories(root / "config" / "noctalia");
-    std::filesystem::create_directories(root / "state" / "noctalia");
+    std::filesystem::create_directories(root / "config" / "nitinol");
+    std::filesystem::create_directories(root / "state" / "nitinol");
     std::filesystem::create_directories(root / "data");
-    ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
-    ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
-    ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+    ::setenv("NITINOL_CONFIG_HOME", (root / "config").c_str(), 1);
+    ::setenv("NITINOL_STATE_HOME", (root / "state").c_str(), 1);
+    ::setenv("NITINOL_DATA_HOME", (root / "data").c_str(), 1);
 
     {
-      std::ofstream out(root / "config" / "noctalia" / "config.toml", std::ios::trunc);
+      std::ofstream out(root / "config" / "nitinol" / "config.toml", std::ios::trunc);
       out << "[wallpaper]\nenabled = true\n\n[wallpaper.default]\npath = \"/tmp/from-config.png\"\n";
     }
-    const auto sidecar = root / "state" / "noctalia" / "settings.toml";
+    const auto sidecar = root / "state" / "nitinol" / "settings.toml";
     TEST_CHECK(!std::filesystem::exists(sidecar));
 
     ConfigService config;
@@ -89,9 +89,9 @@ namespace {
 
     TEST_CHECK(config.getDefaultWallpaperPath() == "/tmp/from-config.png");
 
-    ::unsetenv("NOCTALIA_CONFIG_HOME");
-    ::unsetenv("NOCTALIA_STATE_HOME");
-    ::unsetenv("NOCTALIA_DATA_HOME");
+    ::unsetenv("NITINOL_CONFIG_HOME");
+    ::unsetenv("NITINOL_STATE_HOME");
+    ::unsetenv("NITINOL_DATA_HOME");
     std::filesystem::remove_all(root);
   }
 
@@ -100,15 +100,15 @@ namespace {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / ("noctalia-wallpaper-sidecar-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
-    std::filesystem::create_directories(root / "config" / "noctalia");
-    std::filesystem::create_directories(root / "state" / "noctalia");
+    std::filesystem::create_directories(root / "config" / "nitinol");
+    std::filesystem::create_directories(root / "state" / "nitinol");
     std::filesystem::create_directories(root / "data");
-    ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
-    ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
-    ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+    ::setenv("NITINOL_CONFIG_HOME", (root / "config").c_str(), 1);
+    ::setenv("NITINOL_STATE_HOME", (root / "state").c_str(), 1);
+    ::setenv("NITINOL_DATA_HOME", (root / "data").c_str(), 1);
 
     {
-      std::ofstream out(root / "config" / "noctalia" / "config.toml", std::ios::trunc);
+      std::ofstream out(root / "config" / "nitinol" / "config.toml", std::ios::trunc);
       out << "[wallpaper]\nenabled = true\n\n[wallpaper.default]\npath = \"/tmp/from-config.png\"\n";
     }
     ConfigService config;
@@ -123,9 +123,9 @@ namespace {
     TEST_CHECK(config.getWallpaperPath("DP-9") == "/tmp/dp9.png");
     TEST_CHECK(config.getWallpaperPath("DP-8") == "/tmp/picked.png");
 
-    ::unsetenv("NOCTALIA_CONFIG_HOME");
-    ::unsetenv("NOCTALIA_STATE_HOME");
-    ::unsetenv("NOCTALIA_DATA_HOME");
+    ::unsetenv("NITINOL_CONFIG_HOME");
+    ::unsetenv("NITINOL_STATE_HOME");
+    ::unsetenv("NITINOL_DATA_HOME");
     std::filesystem::remove_all(root);
   }
 
@@ -135,16 +135,16 @@ namespace {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / ("noctalia-wallpaper-envvar-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
-    std::filesystem::create_directories(root / "config" / "noctalia");
-    std::filesystem::create_directories(root / "state" / "noctalia");
+    std::filesystem::create_directories(root / "config" / "nitinol");
+    std::filesystem::create_directories(root / "state" / "nitinol");
     std::filesystem::create_directories(root / "data");
-    ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
-    ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
-    ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+    ::setenv("NITINOL_CONFIG_HOME", (root / "config").c_str(), 1);
+    ::setenv("NITINOL_STATE_HOME", (root / "state").c_str(), 1);
+    ::setenv("NITINOL_DATA_HOME", (root / "data").c_str(), 1);
     ::setenv("NOCTALIA_WP_TEST", "/tmp/wp-root", 1);
 
     {
-      std::ofstream out(root / "config" / "noctalia" / "config.toml", std::ios::trunc);
+      std::ofstream out(root / "config" / "nitinol" / "config.toml", std::ios::trunc);
       out << "[wallpaper]\nenabled = true\ndirectory = \"$NOCTALIA_WP_TEST/pics\"\n";
     }
 
@@ -152,9 +152,9 @@ namespace {
     TEST_CHECK(config.config().wallpaper.directory == "/tmp/wp-root/pics");
 
     ::unsetenv("NOCTALIA_WP_TEST");
-    ::unsetenv("NOCTALIA_CONFIG_HOME");
-    ::unsetenv("NOCTALIA_STATE_HOME");
-    ::unsetenv("NOCTALIA_DATA_HOME");
+    ::unsetenv("NITINOL_CONFIG_HOME");
+    ::unsetenv("NITINOL_STATE_HOME");
+    ::unsetenv("NITINOL_DATA_HOME");
     std::filesystem::remove_all(root);
   }
 
@@ -164,15 +164,15 @@ namespace {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / ("noctalia-wallpaper-favorite-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
-    std::filesystem::create_directories(root / "config" / "noctalia");
-    std::filesystem::create_directories(root / "state" / "noctalia");
+    std::filesystem::create_directories(root / "config" / "nitinol");
+    std::filesystem::create_directories(root / "state" / "nitinol");
     std::filesystem::create_directories(root / "data");
-    ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
-    ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
-    ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+    ::setenv("NITINOL_CONFIG_HOME", (root / "config").c_str(), 1);
+    ::setenv("NITINOL_STATE_HOME", (root / "state").c_str(), 1);
+    ::setenv("NITINOL_DATA_HOME", (root / "data").c_str(), 1);
 
     {
-      std::ofstream out(root / "state" / "noctalia" / "settings.toml", std::ios::trunc);
+      std::ofstream out(root / "state" / "nitinol" / "settings.toml", std::ios::trunc);
       out << "[theme]\nmode = \"dark\"\n\n"
              "[[wallpaper.favorite]]\npath = \"/tmp/explicit.png\"\ntheme_mode = \"light\"\n";
     }
@@ -192,9 +192,9 @@ namespace {
     );
     TEST_CHECK(config.config().theme.mode == ThemeMode::Light);
 
-    ::unsetenv("NOCTALIA_CONFIG_HOME");
-    ::unsetenv("NOCTALIA_STATE_HOME");
-    ::unsetenv("NOCTALIA_DATA_HOME");
+    ::unsetenv("NITINOL_CONFIG_HOME");
+    ::unsetenv("NITINOL_STATE_HOME");
+    ::unsetenv("NITINOL_DATA_HOME");
     std::filesystem::remove_all(root);
   }
 
@@ -203,17 +203,17 @@ namespace {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() / ("noctalia-wallpaper-favorite-path-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
-    std::filesystem::create_directories(root / "config" / "noctalia");
-    std::filesystem::create_directories(root / "state" / "noctalia");
+    std::filesystem::create_directories(root / "config" / "nitinol");
+    std::filesystem::create_directories(root / "state" / "nitinol");
     std::filesystem::create_directories(root / "data");
-    ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
-    ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
-    ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+    ::setenv("NITINOL_CONFIG_HOME", (root / "config").c_str(), 1);
+    ::setenv("NITINOL_STATE_HOME", (root / "state").c_str(), 1);
+    ::setenv("NITINOL_DATA_HOME", (root / "data").c_str(), 1);
     ::setenv("NOCTALIA_WP_TEST", "/tmp/wp-root", 1);
     const char* home = std::getenv("HOME");
     TEST_CHECK(home != nullptr && home[0] == '/');
 
-    const std::filesystem::path settings = root / "state" / "noctalia" / "settings.toml";
+    const std::filesystem::path settings = root / "state" / "nitinol" / "settings.toml";
     {
       std::ofstream out(settings, std::ios::trunc);
       out << "[[wallpaper.favorite]]\npath = \"~/pics/tilde.png\"\n\n"
@@ -236,9 +236,9 @@ namespace {
     }
 
     ::unsetenv("NOCTALIA_WP_TEST");
-    ::unsetenv("NOCTALIA_CONFIG_HOME");
-    ::unsetenv("NOCTALIA_STATE_HOME");
-    ::unsetenv("NOCTALIA_DATA_HOME");
+    ::unsetenv("NITINOL_CONFIG_HOME");
+    ::unsetenv("NITINOL_STATE_HOME");
+    ::unsetenv("NITINOL_DATA_HOME");
     std::filesystem::remove_all(root);
   }
 
@@ -246,7 +246,7 @@ namespace {
 
 int main(int argc, char** argv) {
   TEST_CHECK(argc == 2);
-  ::setenv("NOCTALIA_APP_ASSETS_DIR", argv[1], 1);
+  ::setenv("NITINOL_APP_ASSETS_DIR", argv[1], 1);
   checkBundledWallpaperRemainsFallback();
   checkConfigSurvivesFirstSidecarWrite();
   checkSidecarPathOutranksConfigFilePath();

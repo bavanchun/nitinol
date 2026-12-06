@@ -865,22 +865,22 @@
       "calendar-reminder-open": "Abrir",
       "calendar-reminder-untitled": "Evento sin título",
       "calendar-reminder-with-location": "{when}\n{location}",
-      "config-migration-body": "Actualiza {path} en el archivo de origen. Noctalia está aplicando este reemplazo solo temporalmente. Ejecuta noctalia config validate para listar todos los cambios necesarios.",
+      "config-migration-body": "Actualiza {path} en el archivo de origen. Nitinol está aplicando este reemplazo solo temporalmente. Ejecuta nitinol config validate para listar todos los cambios necesarios.",
       "config-migration-title": "Se necesita actualizar configuración",
       "dbus-disabled": "Notificaciones DBus deshabilitada",
       "desktop-widgets-editor": "Editor de Widget",
       "desktop-widgets-editor-enabled": "El editor de widgets de escritorio está activado. Cambie a un espacio de trabajo vacío para que las ventanas abiertas no tapen el editor.",
       "greeter-sync": "Noctalia Greeter",
       "greeter-sync-pending": "Sincronizando la apariencia con el greeter. Si aparece una solicitud del administrador, acéptala; la autorización sin contraseña sigue la política del sistema.",
-      "greeter-sync-pending-console": "Sincronizando la apariencia con el greeter. Si se requiere autorización, aprueba la solicitud de polkit en Noctalia, en una TTY o en una consola.",
+      "greeter-sync-pending-console": "Sincronizando la apariencia con el greeter. Si se requiere autorización, aprueba la solicitud de polkit en Nitinol, en una TTY o en una consola.",
       "greeter-sync-pending-legacy": "Sincronizando a través del asistente autenticado auxiliar antiguo. Se requiere la aprobación del administrador.",
       "greeter-sync-pending-manual": "Los archivos están preparados para la sincronización heredada autenticada. Ejecuta el asistente de aplicación posicional en una terminal, conservando NOCTALIA_GREETER_STATE_DIR si usas una ruta personalizada, o configura shell.greeter_sync.privilege_command y sincroniza de nuevo.",
-      "greeter-sync-pending-manual-pkexec": "Sincronizando la apariencia con el greeter. Si se requiere autorización de administrador y no aparece ninguna solicitud, ejecute lo siguiente en una terminal: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\".",
+      "greeter-sync-pending-manual-pkexec": "Sincronizando la apariencia con el greeter. Si se requiere autorización de administrador y no aparece ninguna solicitud, ejecute lo siguiente en una terminal: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/nitinol-greeter-sync\".",
       "greeter-sync-success": "Apariencia sincronizada. Los cambios se aplicarán en la siguiente pantalla de inicio de sesión.",
       "greeter-sync-timeout": "La sincronización con el greeter sigue a la espera de autorización. Busca una solicitud de polkit en una TTY o consola, activa el agente de polkit en los ajustes de Seguridad, o ejecuta pkexec manualmente.",
       "greeter-sync-timeout-manual": "La sincronización heredada autenticada todavía necesita la aprobación del administrador. Ejecuta el asistente de aplicación posicional en una terminal y conserva NOCTALIA_GREETER_STATE_DIR si usas una ruta personalizada.",
-      "greeter-sync-timeout-manual-pkexec": "La sincronización del greeter aún requiere autorización. Ejecute lo siguiente en una terminal: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\"",
-      "keybind-app": "Noctalia",
+      "greeter-sync-timeout-manual-pkexec": "La sincronización del greeter aún requiere autorización. Ejecute lo siguiente en una terminal: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/nitinol-greeter-sync\"",
+      "keybind-app": "Nitinol",
       "keybind-invalid-modifier": "Este atajo acepta una sola tecla sin modificadores.",
       "keybind-invalid-printable": "Las teclas imprimibles (letras, números, símbolos) requieren un modificador como Ctrl o Alt.",
       "keybind-invalid-super": "La tecla Super/Windows no se puede usar en los atajos de teclado del shell.",
@@ -952,7 +952,7 @@
     },
     "enable-failed": {
       "body-error": "{plugin}: {error}",
-      "body-incompatible": "{plugin} apunta a la API de complementos {version}; este Noctalia admite la API {oldest}–{current}.",
+      "body-incompatible": "{plugin} apunta a la API de complementos {version}; este Nitinol admite la API {oldest}–{current}.",
       "body-timeout": "{plugin} tardó demasiado en instalarse.",
       "title": "Complemento no habilitado"
     }
@@ -1248,7 +1248,7 @@
       "sync-greeter": "No se pudo sincronizar la apariencia con Noctalia Greeter.",
       "sync-greeter-timeout": "La sincronización con el greeter sigue a la espera de autorización. Busca una solicitud de polkit en una TTY o consola, activa el agente de polkit en los ajustes de Seguridad, o ejecuta pkexec manualmente.",
       "sync-greeter-timeout-manual": "La sincronización heredada autenticada todavía necesita la aprobación del administrador. Ejecuta el asistente de aplicación posicional en una terminal y conserva NOCTALIA_GREETER_STATE_DIR si usas una ruta personalizada.",
-      "sync-greeter-timeout-manual-pkexec": "La sincronización del greeter aún requiere autorización. Ejecuta lo siguiente en una terminal: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/noctalia-greeter-sync\"",
+      "sync-greeter-timeout-manual-pkexec": "La sincronización del greeter aún requiere autorización. Ejecuta lo siguiente en una terminal: pkexec noctalia-greeter-apply-appearance --sync \"/run/user/$(id -u)/nitinol-greeter-sync\"",
       "widget": {
         "rename": "No se pudo renombrar el widget con nombre."
       },
@@ -1641,7 +1641,7 @@
         "deprecated": "obsoleto",
         "empty": "No hay complementos activados.",
         "held-back": "versión antigua",
-        "held-back-hint": "v{version} requiere la API de complementos {required}; esta versión de Noctalia admite hasta la {current}. Actualiza Noctalia para obtenerla.",
+        "held-back-hint": "v{version} requiere la API de complementos {required}; esta versión de Nitinol admite hasta la {current}. Actualiza Nitinol para obtenerla.",
         "incompatible-plugin-api": "API de complemento incompatible",
         "remove": "Eliminar complemento",
         "requires": "Requiere: {dependencies}",
@@ -1685,15 +1685,15 @@
         "update": "Actualizar fuente"
       },
       "store": {
-        "add": "Añadir a Noctalia",
+        "add": "Añadir a Nitinol",
         "back-to-catalog": "Volver al catálogo de plugins",
         "categories": "Categorías",
         "category-all": "Todo",
         "empty": "No se encontraron complementos",
         "held-back": "Versión antigua",
-        "held-back-hint": "Instala la versión v{version} para la API de complemento {resolved}. La versión más reciente, v{latest}, requiere la API de plugin {latestRequired}; esta versión de Noctalia admite hasta la {current}.",
+        "held-back-hint": "Instala la versión v{version} para la API de complemento {resolved}. La versión más reciente, v{latest}, requiere la API de plugin {latestRequired}; esta versión de Nitinol admite hasta la {current}.",
         "incompatible": "Incompatible",
-        "incompatible-hint": "Requiere la API de complementos {required}; esta versión de Noctalia es compatible con {oldest}–{current}.",
+        "incompatible-hint": "Requiere la API de complementos {required}; esta versión de Nitinol es compatible con {oldest}–{current}.",
         "installed": "Instalado",
         "loading": "Cargando catálogo…",
         "no-readme": "No hay descripción disponible.",
@@ -1757,7 +1757,7 @@
           "label": "Radio de las esquinas"
         },
         "custom-palette": {
-          "description": "Elige una paleta de ~/.config/noctalia/palettes/",
+          "description": "Elige una paleta de ~/.config/nitinol/palettes/",
           "label": "Paleta personalizada",
           "search-placeholder": "Buscar paletas personalizadas..."
         },
@@ -1801,7 +1801,7 @@
           "label": "Negro puro"
         },
         "shell-theme-mode": {
-          "description": "Fija el modo claro u oscuro de Noctalia; la opción «Seguir» lo mantiene sincronizado con el modo del tema",
+          "description": "Fija el modo claro u oscuro de Nitinol; la opción «Seguir» lo mantiene sincronizado con el modo del tema",
           "label": "Modo de tema del shell"
         },
         "theme-mode": {
@@ -2247,7 +2247,7 @@
             "label": "Al apagar"
           },
           "started": {
-            "description": "Comando a ejecutar después de que Noctalia se inicie",
+            "description": "Comando a ejecutar después de que Nitinol se inicie",
             "label": "Al iniciar"
           },
           "theme-mode-changed": {
@@ -2255,7 +2255,7 @@
             "label": "Al cambiar el modo de tema"
           },
           "wallpaper-changed": {
-            "description": "Comando a ejecutar cuando cambia el fondo de pantalla; proporciona NOCTALIA_WALLPAPER_PATH y NOCTALIA_WALLPAPER_CONNECTOR",
+            "description": "Comando a ejecutar cuando cambia el fondo de pantalla; proporciona NITINOL_WALLPAPER_PATH y NITINOL_WALLPAPER_CONNECTOR",
             "label": "Al cambiar el fondo de pantalla"
           },
           "wifi-disabled": {
@@ -3097,9 +3097,9 @@
           "label": "Etiquetas de distribución del teclado"
         },
         "launch-apps-as-systemd-services": {
-          "description": "Inicia las aplicaciones en servicios systemd independientes para que no compartan el cgroup de Noctalia",
+          "description": "Inicia las aplicaciones en servicios systemd independientes para que no compartan el cgroup de Nitinol",
           "label": "Iniciar aplicaciones como servicios systemd",
-          "requires-systemd-session": "Requiere que Noctalia se ejecute como un servicio de usuario de systemd (uwsm o una unidad de usuario de systemd)"
+          "requires-systemd-session": "Requiere que Nitinol se ejecute como un servicio de usuario de systemd (uwsm o una unidad de usuario de systemd)"
         },
         "launch-apps-custom-command": {
           "description": "Envuelve las aplicaciones iniciadas desde el lanzador, el dock y la barra de tareas; sustituye $CMD por el comando original",
@@ -3338,7 +3338,7 @@
         },
         "sync-greeter": {
           "button": "Sincronizar ahora",
-          "description": "Copiar la apariencia actual y la disposición de monitores al Greeter de Noctalia. Se solicita la aprobación del administrador a menos que la política del sistema autorice la sincronización sin contraseña para tu usuario.",
+          "description": "Copiar la apariencia actual y la disposición de monitores al Greeter de Nitinol. Se solicita la aprobación del administrador a menos que la política del sistema autorice la sincronización sin contraseña para tu usuario.",
           "label": "Noctalia Greeter"
         },
         "telemetry": {
@@ -3817,7 +3817,7 @@
             "label": "Invocar la última acción de notificación"
           },
           "notification-show": {
-            "description": "Mostrar una notificación interna de Noctalia",
+            "description": "Mostrar una notificación interna de Nitinol",
             "label": "Mostrar una notificación"
           },
           "osd-disable": {
@@ -4748,8 +4748,8 @@
       "export-config": "Exportar configuración...",
       "export-config-saved": "Exportación de configuración guardada.",
       "filter-overridden": "Sobreescrito",
-      "legacy-config-warning": "Configuración heredada: {issue}. Edite esta entrada de origen; Noctalia aplicará el reemplazo solo temporalmente. Ejecute noctalia config validate para ver todos los cambios necesarios.",
-      "native-title": "Ajustes de Noctalia",
+      "legacy-config-warning": "Configuración heredada: {issue}. Edite esta entrada de origen; Nitinol aplicará el reemplazo solo temporalmente. Ejecute nitinol config validate para ver todos los cambios necesarios.",
+      "native-title": "Ajustes de Nitinol",
       "no-results": "Ajustes no encontrados",
       "no-results-hint": "Prueba con otro nombre o clave de configuración.",
       "offline-mode-notice": {
@@ -4785,7 +4785,7 @@
     "no-wallpaper-selected": "Ningún fondo de pantalla seleccionado",
     "select-wallpaper": "Seleccionar fondo de pantalla",
     "subtitle": "Algunas opciones rápidas para empezar.",
-    "title": "Bienvenido a Noctalia",
+    "title": "Bienvenido a Nitinol",
     "wallpaper": "Fondo de pantalla",
     "wallpaper-scheme": "Esquema de fondo de pantalla"
   },

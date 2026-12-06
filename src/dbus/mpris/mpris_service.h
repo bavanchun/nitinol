@@ -62,7 +62,7 @@ std::string logicalTrackSignature(const MprisPlayerInfo& info);
 
 class MprisService {
 public:
-  explicit MprisService(SessionBus& bus);
+  explicit MprisService(SessionBus& bus, bool exportControls = true);
 
   const std::unordered_map<std::string, MprisPlayerInfo>& players() const noexcept;
   std::vector<MprisPlayerInfo> listPlayers() const;
