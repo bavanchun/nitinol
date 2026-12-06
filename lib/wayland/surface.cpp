@@ -521,8 +521,11 @@ void Surface::setRenderContext(RenderContext* ctx) {
     return;
   }
 
-  m_renderContext = ctx;
+  if (m_renderContext != nullptr) {
+    m_renderContext->releaseSurfaceLayers(m_renderTarget);
+  }
   m_renderTarget.destroy();
+  m_renderContext = ctx;
 
   if (m_surface != nullptr && m_renderContext != nullptr) {
     m_renderTarget.create(m_surface, *m_renderContext);
@@ -1274,6 +1277,9 @@ void Surface::destroySurface() {
     m_frameCallback = nullptr;
   }
 
+  if (m_renderContext != nullptr && m_renderTarget.surfaceTarget() != nullptr) {
+    m_renderContext->releaseSurfaceLayers(m_renderTarget);
+  }
   m_renderTarget.destroy();
 
   if (m_fractionalScale != nullptr) {

@@ -210,6 +210,45 @@ void GlSharedContext::initialize(wl_display* display, bool createSharedContext) 
   }
 }
 
+void GlSharedContext::initializeSurfaceless() {
+  const auto getPlatformDisplay =
+      reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
+  if (getPlatformDisplay == nullptr) {
+    throw std::runtime_error("eglGetPlatformDisplayEXT unavailable");
+  }
+  m_display = getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+  EGLint major = 0;
+  EGLint minor = 0;
+  if (m_display == EGL_NO_DISPLAY || eglInitialize(m_display, &major, &minor) != EGL_TRUE) {
+    throw std::runtime_error("surfaceless EGL display unavailable");
+  }
+  if (eglBindAPI(EGL_OPENGL_ES_API) != EGL_TRUE) {
+    throw std::runtime_error("eglBindAPI failed");
+  }
+  constexpr EGLint attributes[] = {
+      EGL_SURFACE_TYPE,
+      EGL_DONT_CARE,
+      EGL_RENDERABLE_TYPE,
+      EGL_OPENGL_ES2_BIT,
+      EGL_RED_SIZE,
+      8,
+      EGL_GREEN_SIZE,
+      8,
+      EGL_BLUE_SIZE,
+      8,
+      EGL_ALPHA_SIZE,
+      8,
+      EGL_NONE,
+  };
+  EGLint configCount = 0;
+  if (eglChooseConfig(m_display, attributes, &m_config, 1, &configCount) != EGL_TRUE || configCount != 1) {
+    throw std::runtime_error("eglChooseConfig failed (surfaceless)");
+  }
+  usePlainContextAttributes();
+  m_sharedContextEnabled = true;
+  m_rootContext = createContext(EGL_NO_CONTEXT, "root");
+}
+
 void GlSharedContext::recreateRootContext() {
   if (m_display == EGL_NO_DISPLAY) {
     throw std::runtime_error("cannot recreate EGL root context before initialization");
