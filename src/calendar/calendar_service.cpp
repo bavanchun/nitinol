@@ -304,7 +304,9 @@ void CalendarService::initialize() {
   });
   m_initialized = true;
   syncCachePersistence();
-  initializeCredentials();
+  if (m_activeConfig.enabled) {
+    initializeCredentials();
+  }
   updateVdirWatches();
 }
 
@@ -509,6 +511,9 @@ void CalendarService::onConfigReload() {
     m_snapshot = CalendarSnapshot{};
     notifyChanged();
     return;
+  }
+  if (!m_credentialsInitialized) {
+    initializeCredentials();
   }
   if (m_snapshot.valid) {
     // Drops the events of calendars that are no longer selected right away.

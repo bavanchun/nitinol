@@ -273,6 +273,7 @@ namespace noctalia::config::schema {
         field(&ThemeConfig::pureBlackDark, "pure_black_dark"),
         enumField(&ThemeConfig::terminalColors, "terminal_colors", kTerminalColorsOptions),
         field(&ThemeConfig::syncColorScheme, "sync_color_scheme"),
+        field(&ThemeConfig::enableCommunityPalettes, "enable_community_palettes"),
         subTable(&ThemeConfig::templates, "templates", templatesSchema()),
     };
     return s;

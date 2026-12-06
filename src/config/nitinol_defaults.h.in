@@ -1,0 +1,5 @@
+#pragma once
+
+inline constexpr auto kNitinolDefaults = R"nitinol(
+@NITINOL_DEFAULT_TOML@
+)nitinol";

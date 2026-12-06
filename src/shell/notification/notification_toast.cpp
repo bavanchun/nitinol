@@ -584,6 +584,10 @@ float NotificationToast::horizontalInnerPad(float scale) const {
 }
 
 void NotificationToast::onConfigReload() {
+  if (m_config != nullptr && !m_config->config().notification.showToasts) {
+    hideToasts(false);
+    return;
+  }
   if (m_entries.empty() && m_instances.empty()) {
     return;
   }
@@ -645,14 +649,16 @@ void NotificationToast::onOutputChange() {
   requestLayout();
 }
 
-void NotificationToast::hideDndSuppressed() {
-  std::erase_if(m_pendingAdds, [](const Notification& pending) {
-    return pending.dndPolicy == NotificationDndPolicy::Respect;
+void NotificationToast::hideDndSuppressed() { hideToasts(true); }
+
+void NotificationToast::hideToasts(bool onlyDndSuppressed) {
+  std::erase_if(m_pendingAdds, [onlyDndSuppressed](const Notification& pending) {
+    return !onlyDndSuppressed || pending.dndPolicy == NotificationDndPolicy::Respect;
   });
 
   for (std::size_t index = m_entries.size(); index-- > 0;) {
     const auto& entry = m_entries[index];
-    if (entry.dndPolicy != NotificationDndPolicy::Respect) {
+    if (onlyDndSuppressed && entry.dndPolicy != NotificationDndPolicy::Respect) {
       continue;
     }
 
@@ -692,6 +698,9 @@ void NotificationToast::requestRedraw() {
 void NotificationToast::onNotificationEvent(const Notification& n, NotificationEvent event) {
   switch (event) {
   case NotificationEvent::Added:
+    if (m_config != nullptr && !m_config->config().notification.showToasts) {
+      break;
+    }
     if (m_notifications != nullptr
         && m_notifications->doNotDisturb()
         && n.dndPolicy == NotificationDndPolicy::Respect) {

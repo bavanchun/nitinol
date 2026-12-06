@@ -1099,6 +1099,14 @@ noctalia_core_dep = declare_dependency(
   sources: _protocol_headers,
 )
 
+nitinol_defaults = configuration_data()
+nitinol_defaults.set('NITINOL_DEFAULT_TOML', import('fs').read('assets/nitinol-default.toml'))
+configure_file(
+  input: 'src/config/nitinol_defaults.h.in',
+  output: 'nitinol_defaults.h',
+  configuration: nitinol_defaults,
+)
+
 noctalia_exe = executable('nitinol',
   sources: files('src/main.cpp') + _protocol_headers,
   dependencies: _noctalia_dependencies + [noctalia_ui_codecs_dep],

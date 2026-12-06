@@ -63,6 +63,10 @@ namespace security {
     m_configured = true;
     setState(StorageKeyState::Opening);
 
+    if (m_source == StorageKeySource::None) {
+      setState(StorageKeyState::Unavailable);
+      return;
+    }
     if (!securityPrimitivesReady()) {
       setState(StorageKeyState::BackendError);
       return;
@@ -79,6 +83,10 @@ namespace security {
     finishReset(false);
     m_masterKey.reset();
     setState(StorageKeyState::Opening);
+    if (m_source == StorageKeySource::None) {
+      setState(StorageKeyState::Unavailable);
+      return;
+    }
     if (!securityPrimitivesReady()) {
       setState(StorageKeyState::BackendError);
       return;
@@ -104,6 +112,11 @@ namespace security {
     m_encryptedDataExists = false;
     setState(StorageKeyState::Opening);
 
+    if (m_source == StorageKeySource::None) {
+      setState(StorageKeyState::Unavailable);
+      finishReset(false);
+      return;
+    }
     if (!securityPrimitivesReady()) {
       setState(StorageKeyState::BackendError);
       finishReset(false);

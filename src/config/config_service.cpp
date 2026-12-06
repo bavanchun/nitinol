@@ -1,4 +1,6 @@
 #include "config/config_service.h"
+
+#include "nitinol_defaults.h"
 #include "app/shell_identity.h"
 
 #include "app/build_info.h"
@@ -535,6 +537,22 @@ namespace {
     return compositor;
   }
 
+  const toml::table& nitinolDefaults() {
+    static const auto defaults = toml::parse(kNitinolDefaults, std::string_view{"nitinol-default.toml"});
+    return defaults;
+  }
+
+  toml::table applyNitinolDefaults(const toml::table& overrides) {
+    auto layered = nitinolDefaults();
+    if (const auto* bars = overrides["bar"].as_table();
+        bars != nullptr && std::ranges::any_of(*bars, [](const auto& entry) { return entry.second.is_table(); })) {
+      // The disabled default bar is a fallback when no bars are defined.
+      layered.erase("bar");
+    }
+    ConfigService::deepMerge(layered, overrides);
+    return layered;
+  }
+
   struct MergedUserConfigSources {
     toml::table merged;
     toml::table sidecar; // migrated settings.toml overlay already merged into `merged`
@@ -933,7 +951,7 @@ std::string ConfigService::buildEffectiveConfigFromSources(
     config = makeDefaultConfig();
   } else {
     try {
-      parseConfigTable(normalized, config, false, false);
+      parseConfigTable(applyNitinolDefaults(normalized), config, false, false);
     } catch (const std::exception& e) {
       if (error != nullptr) {
         *error = e.what();
@@ -953,11 +971,7 @@ std::string ConfigService::buildEffectiveConfigFromSources(
 Config ConfigService::makeDefaultConfig() {
   Config config;
   noctalia::config::seedBuiltinWidgets(config);
-  config.idle.behaviors = defaultIdleBehaviors();
-  config.bars.push_back(BarConfig{});
-  config.controlCenter.shortcuts = defaultControlCenterShortcuts();
-  config.shell.session.actions = defaultSessionPanelActions();
-  config.plugins.sources = defaultPluginSources();
+  parseConfigTable(nitinolDefaults(), config, false);
   return config;
 }
 
@@ -1709,6 +1723,8 @@ void ConfigService::loadAll() {
     refreshIncludeWatches();
     return;
   }
+
+  merged = applyNitinolDefaults(merged);
 
   ConfigProblem semanticError = !firstError.empty() ? ConfigProblem{firstErrorOrigin, std::move(firstError)}
       : !m_overridesParseError.empty()              ? m_overridesParseError

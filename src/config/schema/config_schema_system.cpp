@@ -463,12 +463,24 @@ namespace noctalia::config::schema {
                 out.keySource = StorageKeySource::SecretService;
               } else if (source == "file") {
                 out.keySource = StorageKeySource::File;
+              } else if (source == "none") {
+                out.keySource = StorageKeySource::None;
               } else {
-                diag.error(joinPath(parentPath, "key_source"), R"(key_source must be "secret-service" or "file")");
+                diag.error(joinPath(parentPath, "key_source"), R"(key_source must be "secret-service", "file", or "none")");
               }
             },
             [](toml::table& table, const StorageConfig& in) {
-              table.insert_or_assign("key_source", in.keySource == StorageKeySource::File ? "file" : "secret-service");
+              switch (in.keySource) {
+              case StorageKeySource::File:
+                table.insert_or_assign("key_source", "file");
+                break;
+              case StorageKeySource::SecretService:
+                table.insert_or_assign("key_source", "secret-service");
+                break;
+              case StorageKeySource::None:
+                table.insert_or_assign("key_source", "none");
+                break;
+              }
             }
         ),
         pathStringField(&StorageConfig::keyFile, "key_file"),

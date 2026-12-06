@@ -54,6 +54,24 @@ namespace {
     writeFile(path, std::string("[wallpaper.default]\npath = \"") + std::string(wallpaper) + "\"\n");
   }
 
+  void checkNitinolDefaults() {
+    const TestRoot root("nitinol-defaults");
+    setSystemBases(root.base("vendor").string());
+    ConfigService config;
+    const auto& defaults = config.config();
+    TEST_CHECK(defaults.bars.size() == 1 && !defaults.bars.front().enabled);
+    TEST_CHECK(!defaults.wallpaper.enabled && !defaults.desktopWidgets.enabled && !defaults.osd.enabled);
+    TEST_CHECK(!config.isLockScreenEnabled() && !config.shouldLockBeforeSuspend());
+    TEST_CHECK(!defaults.notification.enableDaemon && !defaults.notification.showToasts);
+    TEST_CHECK(!defaults.shell.integration.trayService && !defaults.shell.integration.clipboardTransport);
+    TEST_CHECK(defaults.storage.keySource == StorageKeySource::None);
+
+    writeFile(root.base("vendor") / "nitinol" / "config.toml", "[bar.main]\nenabled = true\n");
+    config.forceReload();
+    TEST_CHECK(config.config().bars.size() == 1 && config.config().bars.front().enabled);
+    TEST_CHECK(!config.config().notification.enableDaemon);
+  }
+
   void checkSystemLayerKeepsBuiltinDefaults() {
     const TestRoot root("noctalia-system-layer-defaults");
     setSystemBases(root.base("vendor").string());
@@ -126,7 +144,8 @@ namespace {
 
 int main(const int argc, char** argv) {
   TEST_CHECK(argc == 2);
-  ::setenv("NOCTALIA_ASSETS_DIR", argv[1], 1);
+  ::setenv("NITINOL_APP_ASSETS_DIR", argv[1], 1);
+  checkNitinolDefaults();
   checkSystemLayerKeepsBuiltinDefaults();
   checkFirstSystemBaseIsMostImportant();
   checkRepeatedSystemBaseKeepsFirstPosition();

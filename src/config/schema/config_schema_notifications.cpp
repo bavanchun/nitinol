@@ -112,6 +112,7 @@ namespace noctalia::config::schema {
   const Schema<NotificationConfig>& notificationSchema() {
     static const Schema<NotificationConfig> s = {
         field(&NotificationConfig::enableDaemon, "enable_daemon"),
+        field(&NotificationConfig::showToasts, "show_toasts"),
         field(&NotificationConfig::showAppName, "show_app_name"),
         field(&NotificationConfig::colorizeIcons, "colorize_icons"),
         field(&NotificationConfig::showActions, "show_actions"),

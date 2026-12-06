@@ -900,6 +900,7 @@ struct NotificationConfig {
   static constexpr std::int32_t kDefaultWidth = 360;
 
   bool enableDaemon = true;
+  bool showToasts = true;
   bool showAppName = true;
   bool colorizeIcons = false;
   bool showActions = true;
@@ -956,6 +957,7 @@ constexpr EnumOption<ClipboardAutoPasteMode> kClipboardAutoPasteModes[] = {
 enum class StorageKeySource : std::uint8_t {
   SecretService = 0,
   File = 1,
+  None = 2,
 };
 
 enum class PasswordMaskStyle : std::uint8_t {
@@ -1125,6 +1127,22 @@ constexpr EnumOption<ScreenshotFormat> kScreenshotFormats[] = {
 };
 
 struct ShellConfig {
+  struct IntegrationConfig {
+    bool trayService = true;
+    bool trayWatcher = true;
+    bool screensaver = true;
+    bool debugService = true;
+    bool mprisExport = true;
+    bool networkAgents = true;
+    bool bluetoothAgent = true;
+    bool clipboardTransport = true;
+    bool kwin = true;
+
+    bool operator==(const IntegrationConfig&) const = default;
+  };
+
+  IntegrationConfig integration;
+
   struct AnimationConfig {
     bool enabled = true;
     float speed = 1.0F;
@@ -1880,6 +1898,7 @@ struct ThemeConfig {
   bool pureBlackDark = false;
   TerminalColors terminalColors = TerminalColors::Palette;
   bool syncColorScheme = true;
+  bool enableCommunityPalettes = true;
   TemplatesConfig templates;
 
   bool operator==(const ThemeConfig&) const = default;

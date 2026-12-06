@@ -68,7 +68,7 @@ public:
   TrayService(const TrayService&) = delete;
   TrayService& operator=(const TrayService&) = delete;
 
-  void start();
+  void start(bool allowWatcher = true);
   void setChangeCallback(ChangeCallback callback);
   void setMenuToggleCallback(MenuToggleCallback callback);
   void requestMenuToggle(const std::string& itemId, float contentScale = 1.0F) const;
@@ -112,7 +112,7 @@ private:
 
   void onRegisterStatusNotifierItem(const std::string& serviceOrPath, const std::string& senderBusName);
   void onRegisterStatusNotifierHost(const std::string& host);
-  void startWithWatcherDetection();
+  void startWithWatcherDetection(bool allowWatcher);
   void startAsWatcherOwner();
   void startAsWatcherClient();
   void connectToExternalWatcher();

@@ -1,0 +1,110 @@
+# nitinol built-in defaults. This is the lowest config layer: system config dirs and the user's
+# config dir are merged on top of it, so any key below can be turned back on there.
+#
+# With no user config nitinol creates no layer surface, claims no well-known bus name that
+# another shell could own, registers no agent and does not react to logind Lock or
+# PrepareForSleep. Quickshell keeps notifications, lock, polkit, wallpaper, OSD and the tray.
+
+[shell]
+offline_mode = true
+telemetry_enabled = false
+external_ip_enabled = false
+setup_wizard_enabled = false
+polkit_agent = false
+clipboard_enabled = false
+clipboard_keep_from_closed_apps = false
+screen_time_enabled = false
+umbriel_audio_provider_enabled = false
+
+[shell.integration]
+# Connection and service ownership switches take effect on restart.
+tray_service = false
+tray_watcher = false
+screensaver = false
+debug_service = false
+mpris_export = false
+network_agents = false
+bluetooth_agent = false
+clipboard_transport = false
+kwin = false
+
+[shell.launcher]
+fetch_exchange_rates = false
+
+[shell.screen_corners]
+enabled = false
+
+[shell.greeter_sync]
+auto_sync = false
+
+[storage]
+# No Secret Service lookup and no key creation at startup.
+key_source = "none"
+
+[notification]
+enable_daemon = false
+show_toasts = false
+
+[osd]
+enabled = false
+
+[bar.default]
+enabled = false
+
+[dock]
+enabled = false
+
+[desktop_widgets]
+enabled = false
+
+[lockscreen_widgets]
+enabled = false
+
+[wallpaper]
+enabled = false
+
+[backdrop]
+enabled = false
+
+[lockscreen]
+enabled = false
+lock_before_suspend = false
+
+[hot_corners]
+enabled = false
+
+[nightlight]
+enabled = false
+
+[weather]
+enabled = false
+
+[location]
+auto_locate = false
+address = ""
+
+[calendar]
+enabled = false
+
+[audio]
+enable_sounds = false
+
+[battery]
+warning_threshold = 0
+
+[bluetooth]
+connect_when_enabled = false
+connection_notifications = false
+
+[theme]
+sync_color_scheme = false
+enable_community_palettes = false
+
+[theme.templates]
+enable_builtin_templates = false
+enable_community_templates = false
+
+[plugins]
+source = []
+enabled = []
+auto_update = "none"

@@ -556,34 +556,37 @@ namespace {
 
 TrayService::TrayService(SessionBus& bus) : m_bus(bus) {}
 
-void TrayService::start() {
+void TrayService::start(bool allowWatcher) {
   if (m_started) {
     return;
   }
 
   // Another watcher may already own the name on any desktop, not just KDE: kded6 is
   // commonly run outside a Plasma session. Become its client if so, own it otherwise.
-  startWithWatcherDetection();
+  startWithWatcherDetection(allowWatcher);
 
   m_started = true;
 }
 
-void TrayService::startWithWatcherDetection() {
+void TrayService::startWithWatcherDetection(bool allowWatcher) {
   m_dbusProxy = sdbus::createProxy(m_bus.connection(), kDbusName, kDbusPath);
   m_dbusProxy->uponSignal("NameOwnerChanged")
       .onInterface(kDbusInterface)
-      .call([this](const std::string& name, const std::string& old_owner, const std::string& new_owner) {
+      .call([this, allowWatcher](const std::string& name, const std::string& old_owner, const std::string& new_owner) {
         if (name == std::string{kWatcherBusName}) {
           if (m_watcherRole == WatcherRole::Client) {
             if (!old_owner.empty()) {
               disconnectExternalWatcher();
             }
-            DeferredCall::callLater([this] {
+            DeferredCall::callLater([this, allowWatcher] {
               if (m_watcherRole != WatcherRole::Client) {
                 return;
               }
               if (externalWatcherHasOwner()) {
                 connectToExternalWatcher();
+                return;
+              }
+              if (!allowWatcher) {
                 return;
               }
               try {
@@ -614,7 +617,7 @@ void TrayService::startWithWatcherDetection() {
         }
       });
 
-  const bool useClientMode = externalWatcherHasOwner();
+  const bool useClientMode = !allowWatcher || externalWatcherHasOwner();
   if (useClientMode) {
     startAsWatcherClient();
   } else {

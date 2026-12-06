@@ -500,7 +500,7 @@ namespace noctalia::theme {
       }
       // A stale-but-valid cache still resolves above, so the fresh copy fades in
       // via the download callback instead of flashing the builtin palette.
-      if (stale) {
+      if (stale && cfg.enableCommunityPalettes) {
         startCommunityDownload(cfg.communityPalette);
       }
     }
