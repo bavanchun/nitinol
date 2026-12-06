@@ -68,10 +68,12 @@ Phần còn lại của khoảng 318 chuỗi `noctalia` trong `src/` được li
 
 ### 0.2 Riêng tư trước, rồi mới fork
 
-- [ ] `git init -b main`; commit đầu tiên chỉ gồm `.gitignore` (`reference/golden/`, `build-*/`, `core/target/`, `plans/**/reports/`, `*.local.*`).
-- [ ] Cài hook: pre-commit và pre-push chạy `gitleaks` cùng tệp quy tắc `tools/pii-rules.toml` (đường dẫn home, tên người dùng, SSID trong cấu hình cá nhân).
-- [ ] Rà `plans/`: không còn đường dẫn home tuyệt đối hay tên người dùng. Commit `plans/` (trừ `reports/`).
-- [ ] `git remote add noctalia <url>`, `git fetch noctalia tag v5.6.0`, `git merge --ff-only v5.6.0`; ghi hash thật của tag vào `docs/BASELINE.md`; `git remote remove noctalia`.
+Ghi chú thực thi: `--ff-only` cần nhánh rỗng, nên thứ tự thật là nhập tag `v5.6.0` trước, rồi commit lớp chặn riêng tư, rồi mới commit `plans/`. Mục đích (không nội dung nào của dự án được commit trước lớp chặn) vẫn giữ. Hook dùng `core.hooksPath = tools/hooks` thay cho lefthook vì lefthook chưa cài. Hash thật của tag: `a5444b9a2c2bc7c1aed5c59298a268e45de14055`.
+
+- [x] `git init -b main`; commit đầu tiên chỉ gồm `.gitignore` (`reference/golden/`, `build-*/`, `core/target/`, `plans/**/reports/`, `*.local.*`).
+- [x] Cài hook: pre-commit và pre-push chạy `gitleaks` cùng tệp quy tắc `tools/pii-rules.toml` (đường dẫn home, tên người dùng, SSID trong cấu hình cá nhân).
+- [x] Rà `plans/`: không còn đường dẫn home tuyệt đối hay tên người dùng. Commit `plans/` (trừ `reports/`).
+- [x] `git remote add noctalia <url>`, `git fetch noctalia tag v5.6.0`, `git merge --ff-only v5.6.0`; ghi hash thật của tag vào `docs/BASELINE.md`; `git remote remove noctalia`.
 
 ### 0.3 Build nguyên trạng (cổng dừng 1)
 
@@ -126,9 +128,9 @@ Mục đích: trả lời "engine này dựng được giao diện end-4 không"
 
 ### 0.9 Thông số thiết kế và mặc định cấu hình
 
-- [ ] Chép end-4 tại commit 21733c3c vào `reference/end4/` từ bản clone repo gốc (không từ thư mục cấu hình đang dùng).
-- [ ] `tools/tokens-extract.py` sinh `src/ii/kit/tokens.h` cho phần tĩnh; liệt kê phần động kèm biểu thức gốc vào `docs/PORTING.md`.
-- [ ] `tools/config-defaults-extract.py`: đọc khai báo `JsonAdapter` trong `II/modules/common/Config.qml` và sinh `reference/end4/defaults/config.json`. Cấm dùng tệp cấu hình thật làm dữ liệu test.
+- [x] Chép end-4 tại commit 21733c3c vào `reference/end4/` từ bản clone repo gốc (không từ thư mục cấu hình đang dùng).
+- [x] `tools/tokens-extract.py` sinh `src/ii/kit/tokens.h` cho phần tĩnh; liệt kê phần động kèm biểu thức gốc vào `docs/PORTING.md`.
+- [x] `tools/config-defaults-extract.py`: đọc khai báo `JsonAdapter` trong `II/modules/common/Config.qml` và sinh `reference/end4/defaults/config.json`. Cấm dùng tệp cấu hình thật làm dữ liệu test.
 
 ### 0.10 Ảnh chuẩn và số đo
 
@@ -136,7 +138,7 @@ Mục đích: trả lời "engine này dựng được giao diện end-4 không"
 - [ ] `tools/golden-capture.sh`: chạy `qs -c ii` (bản tham chiếu) trong compositor lồng với dữ liệu giả, mở từng panel, chụp. Popup chỉ mở khi rê chuột được mở bằng di chuyển con trỏ có kịch bản.
 - [ ] `tools/golden-diff.sh`: so sánh cấu trúc (hình học và màu theo vùng trên ảnh đã che chữ) và một bước kiểm chữ riêng bằng mắt có ảnh đặt cạnh nhau.
 - [ ] Hiệu chỉnh ngưỡng bằng hai mốc: ảnh trùng (sàn) và một bản cố tình sai (trần).
-- [ ] `tools/mem-measure.sh`: RSS, PSS. Số gốc đã đo ở phiên thật: RSS 573 MB, PSS 471 MB.
+- [x] `tools/mem-measure.sh`: RSS, PSS. Số gốc đã đo ở phiên thật: RSS 573 MB, PSS 471 MB.
 
 ### 0.11 Song hành với shell cũ
 

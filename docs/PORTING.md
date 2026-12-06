@@ -1,0 +1,169 @@
+# Porting notes
+
+How end-4's QML maps onto nitinol. Grows with each ported panel.
+
+## Design tokens
+
+Literal values (rounding, font sizes, curves, durations, fixed sizes) are generated into `src/ii/kit/tokens.h` by `tools/tokens-extract.py`. Never edit that header by hand; rerun the tool.
+
+Everything below depends on configuration or on the generated palette and must be computed at run time by `ii::Appearance`. The table is generated with `tools/tokens-extract.py --dynamic`; expressions that span several lines in the source are cut at the first line, so read the original in `reference/end4/modules/common/Appearance.qml`.
+
+| Property | QML expression |
+|---|---|
+| `font.family.main` | `Config.options.appearance.fonts.main` |
+| `font.family.numbers` | `Config.options.appearance.fonts.numbers` |
+| `font.family.title` | `Config.options.appearance.fonts.title` |
+| `font.family.iconMaterial` | `"Material Symbols Rounded"` |
+| `font.family.iconNerd` | `Config.options.appearance.fonts.iconNerd` |
+| `font.family.monospace` | `Config.options.appearance.fonts.monospace` |
+| `font.family.reading` | `Config.options.appearance.fonts.reading` |
+| `font.family.expressive` | `Config.options.appearance.fonts.expressive` |
+| `sizes.barHeight` | `Config.options.bar.cornerStyle === 1 ?` |
+| `sizes.barCenterSideModuleWidth` | `Config.options?.bar.verbose ? 360 : 140` |
+| `sizes.verticalBarWidth` | `Config.options.bar.cornerStyle === 1 ?` |
+| `colors.m3background` | `"#141313"` |
+| `colors.m3onBackground` | `"#e6e1e1"` |
+| `colors.m3surface` | `"#141313"` |
+| `colors.m3surfaceDim` | `"#141313"` |
+| `colors.m3surfaceBright` | `"#3a3939"` |
+| `colors.m3surfaceContainerLowest` | `"#0f0e0e"` |
+| `colors.m3surfaceContainerLow` | `"#1c1b1c"` |
+| `colors.m3surfaceContainer` | `"#201f20"` |
+| `colors.m3surfaceContainerHigh` | `"#2b2a2a"` |
+| `colors.m3surfaceContainerHighest` | `"#363435"` |
+| `colors.m3onSurface` | `"#e6e1e1"` |
+| `colors.m3surfaceVariant` | `"#49464a"` |
+| `colors.m3onSurfaceVariant` | `"#cbc5ca"` |
+| `colors.m3inverseSurface` | `"#e6e1e1"` |
+| `colors.m3inverseOnSurface` | `"#313030"` |
+| `colors.m3outline` | `"#948f94"` |
+| `colors.m3outlineVariant` | `"#49464a"` |
+| `colors.m3shadow` | `"#000000"` |
+| `colors.m3scrim` | `"#000000"` |
+| `colors.m3surfaceTint` | `"#cbc4cb"` |
+| `colors.m3primary` | `"#cbc4cb"` |
+| `colors.m3onPrimary` | `"#322f34"` |
+| `colors.m3primaryContainer` | `"#2d2a2f"` |
+| `colors.m3onPrimaryContainer` | `"#bcb6bc"` |
+| `colors.m3inversePrimary` | `"#615d63"` |
+| `colors.m3secondary` | `"#cac5c8"` |
+| `colors.m3onSecondary` | `"#323032"` |
+| `colors.m3secondaryContainer` | `"#4d4b4d"` |
+| `colors.m3onSecondaryContainer` | `"#ece6e9"` |
+| `colors.m3tertiary` | `"#d1c3c6"` |
+| `colors.m3onTertiary` | `"#372e30"` |
+| `colors.m3tertiaryContainer` | `"#31292b"` |
+| `colors.m3onTertiaryContainer` | `"#c1b4b7"` |
+| `colors.m3error` | `"#ffb4ab"` |
+| `colors.m3onError` | `"#690005"` |
+| `colors.m3errorContainer` | `"#93000a"` |
+| `colors.m3onErrorContainer` | `"#ffdad6"` |
+| `colors.m3primaryFixed` | `"#e7e0e7"` |
+| `colors.m3primaryFixedDim` | `"#cbc4cb"` |
+| `colors.m3onPrimaryFixed` | `"#1d1b1f"` |
+| `colors.m3onPrimaryFixedVariant` | `"#49454b"` |
+| `colors.m3secondaryFixed` | `"#e6e1e4"` |
+| `colors.m3secondaryFixedDim` | `"#cac5c8"` |
+| `colors.m3onSecondaryFixed` | `"#1d1b1d"` |
+| `colors.m3onSecondaryFixedVariant` | `"#484648"` |
+| `colors.m3tertiaryFixed` | `"#eddfe1"` |
+| `colors.m3tertiaryFixedDim` | `"#d1c3c6"` |
+| `colors.m3onTertiaryFixed` | `"#211a1c"` |
+| `colors.m3onTertiaryFixedVariant` | `"#4e4447"` |
+| `colors.m3success` | `"#B5CCBA"` |
+| `colors.m3onSuccess` | `"#213528"` |
+| `colors.m3successContainer` | `"#374B3E"` |
+| `colors.m3onSuccessContainer` | `"#D1E9D6"` |
+| `colors.term0` | `"#EDE4E4"` |
+| `colors.term1` | `"#B52755"` |
+| `colors.term2` | `"#A97363"` |
+| `colors.term3` | `"#AF535D"` |
+| `colors.term4` | `"#A67F7C"` |
+| `colors.term5` | `"#B2416B"` |
+| `colors.term6` | `"#8D76AD"` |
+| `colors.term7` | `"#272022"` |
+| `colors.term8` | `"#0E0D0D"` |
+| `colors.term9` | `"#B52755"` |
+| `colors.term10` | `"#A97363"` |
+| `colors.term11` | `"#AF535D"` |
+| `colors.term12` | `"#A67F7C"` |
+| `colors.term13` | `"#B2416B"` |
+| `colors.term14` | `"#8D76AD"` |
+| `colors.term15` | `"#221A1A"` |
+| `colors.colSubtext` | `m3colors.m3outline` |
+| `colors.colLayer0Base` | `ColorUtils.mix(m3colors.m3background, m3colors.m3primary, Config.options.appearance.extraBackgroundTint ? 0.99 : 1)` |
+| `colors.colLayer0` | `ColorUtils.transparentize(colLayer0Base, root.backgroundTransparency)` |
+| `colors.colOnLayer0` | `m3colors.m3onBackground` |
+| `colors.colLayer0Hover` | `ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.9, root.contentTransparency))` |
+| `colors.colLayer0Active` | `ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.8, root.contentTransparency))` |
+| `colors.colLayer0Border` | `ColorUtils.mix(root.m3colors.m3outlineVariant, colLayer0, 0.4)` |
+| `colors.colLayer1Base` | `m3colors.m3surfaceContainerLow` |
+| `colors.colLayer1` | `ColorUtils.solveOverlayColor(colLayer0Base, colLayer1Base, 1 - root.contentTransparency);` |
+| `colors.colOnLayer1` | `m3colors.m3onSurfaceVariant;` |
+| `colors.colOnLayer1Inactive` | `ColorUtils.mix(colOnLayer1, colLayer1, 0.45);` |
+| `colors.colLayer1Hover` | `ColorUtils.transparentize(ColorUtils.mix(colLayer1, colOnLayer1, 0.92), root.contentTransparency)` |
+| `colors.colLayer1Active` | `ColorUtils.transparentize(ColorUtils.mix(colLayer1, colOnLayer1, 0.85), root.contentTransparency);` |
+| `colors.colLayer2Base` | `m3colors.m3surfaceContainer` |
+| `colors.colLayer2` | `ColorUtils.solveOverlayColor(colLayer1Base, colLayer2Base, 1 - root.contentTransparency)` |
+| `colors.colLayer2Hover` | `ColorUtils.solveOverlayColor(colLayer1Base, ColorUtils.mix(colLayer2Base, colOnLayer2, 0.90), 1 - root.contentTransparency)` |
+| `colors.colLayer2Active` | `ColorUtils.solveOverlayColor(colLayer1Base, ColorUtils.mix(colLayer2Base, colOnLayer2, 0.80), 1 - root.contentTransparency);` |
+| `colors.colLayer2Disabled` | `ColorUtils.solveOverlayColor(colLayer1Base, ColorUtils.mix(colLayer2Base, m3colors.m3background, 0.8), 1 - root.contentTransparency);` |
+| `colors.colOnLayer2` | `m3colors.m3onSurface;` |
+| `colors.colOnLayer2Disabled` | `ColorUtils.mix(colOnLayer2, m3colors.m3background, 0.4);` |
+| `colors.colLayer3Base` | `m3colors.m3surfaceContainerHigh` |
+| `colors.colLayer3` | `ColorUtils.solveOverlayColor(colLayer2Base, colLayer3Base, 1 - root.contentTransparency)` |
+| `colors.colLayer3Hover` | `ColorUtils.solveOverlayColor(colLayer2Base, ColorUtils.mix(colLayer3Base, colOnLayer3, 0.90), 1 - root.contentTransparency)` |
+| `colors.colLayer3Active` | `ColorUtils.solveOverlayColor(colLayer2Base, ColorUtils.mix(colLayer3Base, colOnLayer3, 0.80), 1 - root.contentTransparency);` |
+| `colors.colOnLayer3` | `m3colors.m3onSurface;` |
+| `colors.colLayer4Base` | `m3colors.m3surfaceContainerHighest` |
+| `colors.colLayer4` | `ColorUtils.solveOverlayColor(colLayer3Base, colLayer4Base, 1 - root.contentTransparency)` |
+| `colors.colLayer4Hover` | `ColorUtils.solveOverlayColor(colLayer3Base, ColorUtils.mix(colLayer4Base, colOnLayer4, 0.90), 1 - root.contentTransparency)` |
+| `colors.colLayer4Active` | `ColorUtils.solveOverlayColor(colLayer3Base, ColorUtils.mix(colLayer4Base, colOnLayer4, 0.80), 1 - root.contentTransparency);` |
+| `colors.colOnLayer4` | `m3colors.m3onSurface;` |
+| `colors.colPrimary` | `m3colors.m3primary` |
+| `colors.colOnPrimary` | `m3colors.m3onPrimary` |
+| `colors.colPrimaryHover` | `ColorUtils.mix(colors.colPrimary, colLayer1Hover, 0.87)` |
+| `colors.colPrimaryActive` | `ColorUtils.mix(colors.colPrimary, colLayer1Active, 0.7)` |
+| `colors.colPrimaryContainer` | `m3colors.m3primaryContainer` |
+| `colors.colPrimaryContainerHover` | `ColorUtils.mix(colors.colPrimaryContainer, colors.colOnPrimaryContainer, 0.9)` |
+| `colors.colPrimaryContainerActive` | `ColorUtils.mix(colors.colPrimaryContainer, colors.colOnPrimaryContainer, 0.8)` |
+| `colors.colOnPrimaryContainer` | `m3colors.m3onPrimaryContainer` |
+| `colors.colSecondary` | `m3colors.m3secondary` |
+| `colors.colSecondaryHover` | `ColorUtils.mix(m3colors.m3secondary, colLayer1Hover, 0.85)` |
+| `colors.colSecondaryActive` | `ColorUtils.mix(m3colors.m3secondary, colLayer1Active, 0.4)` |
+| `colors.colOnSecondary` | `m3colors.m3onSecondary` |
+| `colors.colSecondaryContainer` | `m3colors.m3secondaryContainer` |
+| `colors.colSecondaryContainerHover` | `ColorUtils.mix(m3colors.m3secondaryContainer, m3colors.m3onSecondaryContainer, 0.90)` |
+| `colors.colSecondaryContainerActive` | `ColorUtils.mix(m3colors.m3secondaryContainer, m3colors.m3onSecondaryContainer, 0.54)` |
+| `colors.colOnSecondaryContainer` | `m3colors.m3onSecondaryContainer` |
+| `colors.colTertiary` | `m3colors.m3tertiary` |
+| `colors.colTertiaryHover` | `ColorUtils.mix(m3colors.m3tertiary, colLayer1Hover, 0.85)` |
+| `colors.colTertiaryActive` | `ColorUtils.mix(m3colors.m3tertiary, colLayer1Active, 0.4)` |
+| `colors.colTertiaryContainer` | `m3colors.m3tertiaryContainer` |
+| `colors.colTertiaryContainerHover` | `ColorUtils.mix(m3colors.m3tertiaryContainer, m3colors.m3onTertiaryContainer, 0.90)` |
+| `colors.colTertiaryContainerActive` | `ColorUtils.mix(m3colors.m3tertiaryContainer, colLayer1Active, 0.54)` |
+| `colors.colOnTertiary` | `m3colors.m3onTertiary` |
+| `colors.colOnTertiaryContainer` | `m3colors.m3onTertiaryContainer` |
+| `colors.colBackgroundSurfaceContainer` | `ColorUtils.transparentize(m3colors.m3surfaceContainer, root.backgroundTransparency)` |
+| `colors.colSurfaceContainerLow` | `ColorUtils.solveOverlayColor(m3colors.m3background, m3colors.m3surfaceContainerLow, 1 - root.contentTransparency)` |
+| `colors.colSurfaceContainer` | `ColorUtils.solveOverlayColor(m3colors.m3surfaceContainerLow, m3colors.m3surfaceContainer, 1 - root.contentTransparency)` |
+| `colors.colSurfaceContainerHigh` | `ColorUtils.solveOverlayColor(m3colors.m3surfaceContainer, m3colors.m3surfaceContainerHigh, 1 - root.contentTransparency)` |
+| `colors.colSurfaceContainerHighest` | `ColorUtils.solveOverlayColor(m3colors.m3surfaceContainerHigh, m3colors.m3surfaceContainerHighest, 1 - root.contentTransparency)` |
+| `colors.colSurfaceContainerHighestHover` | `ColorUtils.mix(m3colors.m3surfaceContainerHighest, m3colors.m3onSurface, 0.95)` |
+| `colors.colSurfaceContainerHighestActive` | `ColorUtils.mix(m3colors.m3surfaceContainerHighest, m3colors.m3onSurface, 0.85)` |
+| `colors.colOnSurface` | `m3colors.m3onSurface` |
+| `colors.colOnSurfaceVariant` | `m3colors.m3onSurfaceVariant` |
+| `colors.colTooltip` | `m3colors.m3inverseSurface` |
+| `colors.colOnTooltip` | `m3colors.m3inverseOnSurface` |
+| `colors.colScrim` | `ColorUtils.transparentize(m3colors.m3scrim, 0.5)` |
+| `colors.colShadow` | `ColorUtils.transparentize(m3colors.m3shadow, 0.7)` |
+| `colors.colOutline` | `m3colors.m3outline` |
+| `colors.colOutlineVariant` | `m3colors.m3outlineVariant` |
+| `colors.colError` | `m3colors.m3error` |
+| `colors.colErrorHover` | `ColorUtils.mix(m3colors.m3error, colLayer1Hover, 0.85)` |
+| `colors.colErrorActive` | `ColorUtils.mix(m3colors.m3error, colLayer1Active, 0.7)` |
+| `colors.colOnError` | `m3colors.m3onError` |
+| `colors.colErrorContainer` | `m3colors.m3errorContainer` |
+| `colors.colErrorContainerHover` | `ColorUtils.mix(m3colors.m3errorContainer, m3colors.m3onErrorContainer, 0.90)` |
+| `colors.colErrorContainerActive` | `ColorUtils.mix(m3colors.m3errorContainer, m3colors.m3onErrorContainer, 0.70)` |
+| `colors.colOnErrorContainer` | `m3colors.m3onErrorContainer` |
