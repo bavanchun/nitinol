@@ -2410,7 +2410,7 @@
             "label": "La schimbarea modului de temă"
           },
           "wallpaper-changed": {
-            "description": "Comandă de executat când fundalul se schimbă; furnizează NOCTALIA_WALLPAPER_PATH și NOCTALIA_WALLPAPER_CONNECTOR",
+            "description": "Comandă de executat când fundalul se schimbă; furnizează NITINOL_WALLPAPER_PATH și NITINOL_WALLPAPER_CONNECTOR",
             "label": "La schimbarea fundalului"
           },
           "wifi-disabled": {

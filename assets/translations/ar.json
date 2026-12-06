@@ -1186,7 +1186,7 @@
         "name-label": "الاسم",
         "name-placeholder": "سلوك الخمول",
         "resume-command-label": "أمر الاستئناف",
-        "resume-command-placeholder": "noctalia:dpms-on",
+        "resume-command-placeholder": "nitinol msg dpms-on",
         "summary": "{name} · {seconds} ثانية",
         "summary-disabled-timeout": "{name} · المهلة معطلة",
         "timeout-label": "ثواني المهلة",

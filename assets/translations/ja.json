@@ -2526,7 +2526,7 @@
             "label": "テーマモード変更時"
           },
           "wallpaper-changed": {
-            "description": "壁紙変更時に実行するコマンド。NOCTALIA_WALLPAPER_PATHとNOCTALIA_WALLPAPER_CONNECTORが利用できます",
+            "description": "壁紙変更時に実行するコマンド。NITINOL_WALLPAPER_PATHとNITINOL_WALLPAPER_CONNECTORが利用できます",
             "label": "壁紙変更時"
           },
           "wifi-disabled": {

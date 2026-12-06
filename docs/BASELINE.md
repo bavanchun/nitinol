@@ -50,17 +50,17 @@ Not recorded yet (phase 0, step 0.3).
 
 ## Identity rename
 
-At the identity commit, a case-insensitive search for `noctalia` in `src/` and
-`lib/` counted lines by first matching category. The count excludes docs,
-assets, tests, and vendored code.
+`git grep -Ini noctalia -- src lib` found 1,537 text lines after the hardening
+changes. Each line counts once, in the first matching category below. The scope
+covers source and library files, including library asset metadata.
 
 | Category | Matching lines |
 |---|---:|
-| Wayland layer-shell namespaces | 21 |
-| Upstream addresses and identifiers | 16 |
-| Scripting and plugin compatibility | 113 |
-| Internal code, library, and build identifiers | 1161 |
-| Other compatibility, asset, palette, and historical strings | 238 |
+| Wayland layer-shell namespace declarations and names | 22 |
+| Upstream links and external Noctalia Greeter integration | 13 |
+| Scripting and plugin compatibility | 118 |
+| Internal code, library, and build identifiers | 1266 |
+| Other compatibility, asset, palette, and historical strings | 118 |
 
 The XDG identity resolves system configuration under `/etc/xdg/nitinol` by
 default. The new Secret Service schema starts with its own keyring entries.

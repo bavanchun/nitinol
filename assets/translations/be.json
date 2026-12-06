@@ -2509,7 +2509,7 @@
             "label": "Пры змене рэжыму тэмы"
           },
           "wallpaper-changed": {
-            "description": "Каманда, якая выконваецца, калі змяняюцца шпалеры; перадае NOCTALIA_WALLPAPER_PATH і NOCTALIA_WALLPAPER_CONNECTOR",
+            "description": "Каманда, якая выконваецца, калі змяняюцца шпалеры; перадае NITINOL_WALLPAPER_PATH і NITINOL_WALLPAPER_CONNECTOR",
             "label": "Пры змене шпалер"
           },
           "wifi-disabled": {
