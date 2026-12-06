@@ -1,6 +1,7 @@
 #include "render/spike/layer_spike_scenes.h"
 
 #include "render/scene/rect_node.h"
+#include "render/scene/text_node.h"
 
 #include <utility>
 
@@ -28,14 +29,19 @@ namespace spike {
     return layer;
   }
 
-  std::unique_ptr<LayerNode> makeKnockoutProgress(
-      float width, float height, float radius, float progress, const Color& fill, std::unique_ptr<Node> knockout
-  ) {
+  std::unique_ptr<LayerNode>
+  makeKnockoutProgress(float width, float height, float radius, float progress, const Color& fill) {
     auto clipped = makeRoundedClip(width, height, radius, makeRect(width * progress, height, 0.0F, fill));
     auto outer = std::make_unique<LayerNode>();
     outer->setSize(width, height);
     outer->addChild(std::move(clipped));
-    outer->setMask(std::move(knockout));
+    auto glyph = std::make_unique<TextNode>();
+    glyph->setText("H");
+    glyph->setFontFamily("sans-serif");
+    glyph->setFontSize(height * 0.8F);
+    glyph->setPosition(width * 0.2F, height * 0.8F);
+    glyph->setColor(rgba(0.0F, 0.0F, 0.0F, 1.0F));
+    outer->setMask(std::move(glyph));
     outer->setMaskInverted(true);
     return outer;
   }

@@ -47,6 +47,7 @@ public:
   // Returns false if the surface could not be made current (e.g. teardown);
   // best-effort callers may ignore it, render paths must skip the frame.
   bool makeCurrent(RenderTarget& target);
+  void releaseSurfaceLayers(const RenderTarget& target);
   void setTextFontFamily(std::string family);
   // Default multiplier for every text size, for targets without their own (RenderTarget::setTextScale).
   // Clamped by clampTextScale(). Bumps the text metrics generation.
@@ -61,7 +62,10 @@ public:
   // re-rasterized. The drop is deferred to the next renderScene so it runs with
   // the context current. Used to recover from GPU memory loss across
   // suspend/resume.
-  void invalidateGlyphTexturesNextFrame() noexcept { m_glyphTexturesDirty = true; }
+  void invalidateGlyphTexturesNextFrame() noexcept {
+    ++m_gpuResourceGeneration;
+    m_glyphTexturesDirty = true;
+  }
   void invalidateGpuResourcesNextFrame() noexcept;
 
   // Offscreen layer resources (LayerNode). Entries of destroyed nodes are released every frame.
@@ -143,4 +147,5 @@ private:
   AsyncTextureCache* m_asyncTextureCache = nullptr;
   LayerCache m_layerCache;
   std::vector<TargetState> m_targetStack;
+  const RenderTarget* m_layerSurface = nullptr;
 };

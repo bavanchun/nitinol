@@ -211,13 +211,12 @@ void GlSharedContext::initialize(wl_display* display, bool createSharedContext) 
 }
 
 void GlSharedContext::initializeSurfaceless() {
-  constexpr EGLenum kPlatformSurfacelessMesa = 0x31DD;
-  using GetPlatformDisplayProc = EGLDisplay (*)(EGLenum, void*, const EGLint*);
-  auto* getPlatformDisplay = reinterpret_cast<GetPlatformDisplayProc>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
+  const auto getPlatformDisplay =
+      reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
   if (getPlatformDisplay == nullptr) {
     throw std::runtime_error("eglGetPlatformDisplayEXT unavailable");
   }
-  m_display = getPlatformDisplay(kPlatformSurfacelessMesa, EGL_DEFAULT_DISPLAY, nullptr);
+  m_display = getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
   EGLint major = 0;
   EGLint minor = 0;
   if (m_display == EGL_NO_DISPLAY || eglInitialize(m_display, &major, &minor) != EGL_TRUE) {

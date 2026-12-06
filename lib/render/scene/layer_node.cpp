@@ -17,13 +17,14 @@ Node* LayerNode::setMask(std::unique_ptr<Node> mask) {
     (void)Node::removeChild(previous);
   }
   if (mask == nullptr) {
-    markPaintDirty();
+    invalidateLayer();
     return nullptr;
   }
   mask->setParticipatesInLayout(false);
   mask->setHitTestVisible(false);
-  m_mask = addChild(std::move(mask));
-  markPaintDirty();
+  mask->setExcludeSubtreeFromTabOrder(true);
+  m_mask = Node::addChild(std::move(mask));
+  invalidateLayer();
   return m_mask;
 }
 
@@ -54,14 +55,31 @@ void LayerNode::setCacheEnabled(bool enabled) {
 
 void LayerNode::invalidateLayer() {
   m_contentStale = true;
+  m_dirtyConsumed = false;
   markPaintDirty();
 }
 
+Node* LayerNode::addChild(std::unique_ptr<Node> child) {
+  Node* added = Node::addChild(std::move(child));
+  invalidateLayer();
+  return added;
+}
+
+Node* LayerNode::insertChildAt(std::size_t index, std::unique_ptr<Node> child) {
+  Node* added = Node::insertChildAt(index, std::move(child));
+  invalidateLayer();
+  return added;
+}
+
 std::unique_ptr<Node> LayerNode::removeChild(Node* child) {
-  if (child != nullptr && child == m_mask) {
-    m_mask = nullptr;
+  auto removed = Node::removeChild(child);
+  if (removed != nullptr) {
+    if (child == m_mask) {
+      m_mask = nullptr;
+    }
+    invalidateLayer();
   }
-  return Node::removeChild(child);
+  return removed;
 }
 
 std::uint64_t LayerNode::layerRenderCount() const noexcept { return m_cache != nullptr ? m_cache->renderCount : 0; }

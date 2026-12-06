@@ -10,7 +10,6 @@
 #include "tests/test_check.h"
 
 #include <GLES2/gl2.h>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -58,11 +57,12 @@ namespace {
     bool init() {
       try {
         shared.initializeSurfaceless();
-        context.initialize(shared);
       } catch (const std::exception& e) {
         std::fprintf(stderr, "skipping: %s\n", e.what());
         return false;
       }
+      context.initialize(shared);
+      std::printf("GLES renderer: %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
       return true;
     }
 
@@ -86,7 +86,7 @@ namespace {
   };
 
   const Color kRed = rgba(1.0F, 0.0F, 0.0F, 1.0F);
-  const Color kBlack = rgba(0.0F, 0.0F, 0.0F, 1.0F);
+  const Color kGreen = rgba(0.0F, 1.0F, 0.0F, 1.0F);
 
   void opacityCase(Harness& h) {
     Node root;
@@ -128,20 +128,36 @@ namespace {
   void knockoutCase(Harness& h, float scale) {
     Node root;
     root.setSize(100, 20);
-    // The "glyph" is a block at x 20..30, y 5..15; fill covers 50% of a 20px-radius... pill.
-    auto layer = spike::makeKnockoutProgress(100, 20, 10, 0.5F, kRed, rect(20, 5, 10, 10, kBlack));
+    auto layer = spike::makeKnockoutProgress(100, 20, 10, 0.5F, kRed);
+    const Image glyph = h.render(*layer->mask(), 100, 20, scale);
     root.addChild(std::move(layer));
     const Image img = h.render(root, 100, 20, scale);
+    root.insertChildAt(0, rect(0, 0, 100, 20, kGreen));
+    const Image backdrop = h.render(root, 100, 20, scale);
     const auto px = [&](float x, float y) {
       return img.at(static_cast<std::uint32_t>(x * scale), static_cast<std::uint32_t>(y * scale));
     };
-    TEST_CHECK(px(25, 10).a < 0.02F);     // under the glyph: nothing, not even the track
-    TEST_CHECK(near(px(40, 10).a, 1.0F)); // fill elsewhere
+    TEST_CHECK(near(px(40, 10).a, 1.0F));
     TEST_CHECK(near(px(40, 10).r, 1.0F));
     TEST_CHECK(near(px(15, 10).a, 1.0F));
-    TEST_CHECK(px(70, 10).a < 0.02F);     // beyond the progress
-    TEST_CHECK(px(0.5F, 0.5F).a < 0.05F); // pill's rounded corner
-    TEST_CHECK(near(px(25, 3).a, 1.0F));  // above the glyph, inside the fill
+    TEST_CHECK(px(70, 10).a < 0.02F);
+    TEST_CHECK(px(0.5F, 0.5F).a < 0.05F);
+
+    int solidGlyphPixels = 0;
+    int antialiasedPixels = 0;
+    for (auto x = static_cast<std::uint32_t>(18 * scale); x < static_cast<std::uint32_t>(38 * scale); ++x) {
+      for (std::uint32_t y = 0; y < img.height; ++y) {
+        const float coverage = glyph.at(x, y).a;
+        solidGlyphPixels += coverage > 0.98F;
+        antialiasedPixels += coverage > 0.05F && coverage < 0.95F;
+        TEST_CHECK(near(img.at(x, y).a, 1.0F - coverage));
+        TEST_CHECK(near(img.at(x, y).r, 1.0F - coverage));
+        TEST_CHECK(near(backdrop.at(x, y).g, coverage));
+        TEST_CHECK(near(backdrop.at(x, y).a, 1.0F));
+      }
+    }
+    TEST_CHECK(solidGlyphPixels > 0);
+    TEST_CHECK(antialiasedPixels > 0);
   }
 
   void scissorCase(Harness& h) {
@@ -160,6 +176,44 @@ namespace {
     TEST_CHECK(img.at(40, 10).a == 0.0F);
   }
 
+  void transformedScissorCase(Harness& h) {
+    Node root;
+    auto clip = std::make_unique<Node>();
+    clip->setPosition(3.25F, 4.5F);
+    clip->setSize(31, 25);
+    clip->setClipChildren(true);
+
+    auto layer = std::make_unique<LayerNode>();
+    layer->setPosition(12.5F, 2.25F);
+    layer->setSize(27, 24);
+    layer->setRotation(0.5F);
+    layer->setScale(1.1F, 0.8F);
+    layer->addChild(rect(2, 4, 23, 16, kRed));
+    Node* layerNode = clip->addChild(std::move(layer));
+    root.addChild(std::move(clip));
+
+    const Image composite = h.render(root, 51, 37, 1.5F);
+    auto direct = std::make_unique<Node>();
+    direct->setPosition(layerNode->x(), layerNode->y());
+    direct->setSize(layerNode->width(), layerNode->height());
+    direct->setRotation(layerNode->rotation());
+    direct->setScale(layerNode->scaleX(), layerNode->scaleY());
+    direct->addChild(rect(2, 4, 23, 16, kRed));
+    Node* parent = layerNode->parent();
+    (void)parent->removeChild(layerNode);
+    parent->addChild(std::move(direct));
+    const Image reference = h.render(root, 51, 37, 1.5F);
+
+    TEST_CHECK(composite.at(44, 28).a > 0.98F);
+    TEST_CHECK(composite.at(54, 29).a == 0.0F);
+    for (std::uint32_t y = 0; y < reference.height; ++y) {
+      for (std::uint32_t x = 0; x < reference.width; ++x) {
+        // Separate rasterizations can round transformed AA edges differently.
+        TEST_CHECK(near(composite.at(x, y).a, reference.at(x, y).a, 0.07F));
+      }
+    }
+  }
+
   void cacheCase(Harness& h) {
     Node root;
     root.setSize(80, 40);
@@ -175,7 +229,15 @@ namespace {
     TEST_CHECK(layer->layerTextureBytes() == 2U * 40U * 20U * 4U); // content + mask
     h.render(root, 80, 40, 1.0F);
     TEST_CHECK(layer->layerRenderCount() == 1); // clean frame: composited from the cache
-    layer->setPosition(25, 14);                 // whole-pixel move: reused
+    layer->setOpacity(0.5F);
+    layer->setMaskInverted(true);
+    const Image inverted = h.render(root, 80, 40, 1.0F);
+    TEST_CHECK(near(inverted.at(10, 10).a, 0.5F));
+    TEST_CHECK(inverted.at(30, 20).a == 0.0F);
+    TEST_CHECK(layer->layerRenderCount() == 1);
+    layer->setOpacity(1.0F);
+    layer->setMaskInverted(false);
+    layer->setPosition(25, 14); // whole-pixel move: reused
     h.render(root, 80, 40, 1.0F);
     TEST_CHECK(layer->layerRenderCount() == 1);
     layer->setPosition(25.5F, 14); // sub-pixel phase changes the raster
@@ -198,6 +260,19 @@ namespace {
     layer->setMask(nullptr); // mask removed: its texture is released
     h.render(root, 80, 40, 2.0F);
     TEST_CHECK(layer->layerTextureBytes() == 100U * 60U * 4U);
+  }
+
+  void childRemovalCase(Harness& h) {
+    LayerNode layer;
+    layer.setSize(40, 20);
+    layer.addChild(rect(0, 0, 40, 20, kRed));
+    Node* top = layer.addChild(rect(0, 0, 40, 20, kGreen));
+    TEST_CHECK(near(h.render(layer, 40, 20, 1.0F).at(20, 10).g, 1.0F));
+    auto removed = layer.removeChild(top);
+    layer.clearDirty();
+    TEST_CHECK(near(h.render(layer, 40, 20, 1.0F).at(20, 10).r, 1.0F));
+    layer.insertChildAt(1, std::move(removed));
+    TEST_CHECK(near(h.render(layer, 40, 20, 1.0F).at(20, 10).g, 1.0F));
   }
 
   void hiddenChangeCase(Harness& h) {
@@ -252,6 +327,20 @@ namespace {
     TEST_CHECK(h.context.layerCache().framebufferBytes() == 0);
   }
 
+  void contextCleanupCase(Harness& h) {
+    LayerNode layer;
+    layer.setSize(40, 20);
+    layer.addChild(rect(0, 0, 40, 20, kRed));
+    h.render(layer, 40, 20, 1.0F);
+    TEST_CHECK(layer.layerTextureBytes() == 40U * 20U * 4U);
+    h.framebuffer.reset();
+    h.context.cleanup();
+    TEST_CHECK(layer.layerTextureBytes() == 0);
+    TEST_CHECK(h.context.layerCache().entryCount() == 0);
+    h.context.initialize(h.shared);
+    TEST_CHECK(near(h.render(layer, 40, 20, 1.0F).at(20, 10).r, 1.0F));
+  }
+
   void nonLayerUnchangedCase(Harness& h) {
     // No LayerNode: the output equals a direct rect draw and no layer resources exist.
     Node root;
@@ -276,11 +365,15 @@ int main() {
   roundedClipCase(h, 1.5F);
   knockoutCase(h, 1.0F);
   knockoutCase(h, 2.0F);
+  knockoutCase(h, 1.5F);
   scissorCase(h);
+  transformedScissorCase(h);
   cacheCase(h);
+  childRemovalCase(h);
   hiddenChangeCase(h);
   blurCase(h);
   lifetimeCase(h);
   nonLayerUnchangedCase(h);
+  contextCleanupCase(h);
   return 0;
 }

@@ -54,12 +54,24 @@ std::shared_ptr<LayerCacheEntry>& LayerCache::acquire(std::shared_ptr<LayerCache
 
 void LayerCache::collect() {
   std::erase_if(m_entries, [](std::shared_ptr<LayerCacheEntry>& entry) {
-    if (entry.use_count() > 1) {
+    if (entry->ownerId != 0 && entry.use_count() > 1) {
       return false;
     }
     entry->releaseFramebuffers();
     return true;
   });
+}
+
+bool LayerCache::detachTarget(const RenderTarget& target) {
+  bool detached = false;
+  for (auto& entry : m_entries) {
+    if (entry->target == &target) {
+      entry->target = nullptr;
+      entry->ownerId = 0;
+      detached = true;
+    }
+  }
+  return detached;
 }
 
 void LayerCache::destroyAll() {

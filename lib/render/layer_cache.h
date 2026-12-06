@@ -22,6 +22,7 @@ struct LayerCacheKey {
   std::uint64_t textMetricsGeneration = 0;
   std::uint64_t gpuResourceGeneration = 0;
   bool hasMask = false;
+  bool clipChildren = false;
   // Gaussian radius in buffer pixels (0 = none).
   float blurRadius = 0.0F;
 
@@ -32,6 +33,7 @@ struct LayerCacheKey {
 // ownership; the GL objects are only ever created and deleted by the LayerCache's context.
 struct LayerCacheEntry {
   std::uint64_t ownerId = 0;
+  const RenderTarget* target = nullptr;
   std::unique_ptr<RenderFramebuffer> content;
   std::unique_ptr<RenderFramebuffer> mask;
   // Ping-pong target of the blur passes; only held while the layer blurs.
@@ -62,6 +64,8 @@ public:
   std::shared_ptr<LayerCacheEntry>& acquire(std::shared_ptr<LayerCacheEntry>& slot);
   // Deletes the GL objects of entries no node references any more. The context must be current.
   void collect();
+  // Detaches entries for a destroyed surface. The next collect() frees their GL objects.
+  bool detachTarget(const RenderTarget& target);
   // Deletes every entry's GL objects (nodes keep empty entries). The context must be current.
   void destroyAll();
   // Forgets every entry's GL objects without GL calls, after a graphics reset.

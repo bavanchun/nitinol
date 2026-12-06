@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <format>
 #include <initializer_list>
+#include <limits>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -224,6 +225,7 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
     const auto sh = static_cast<float>(target.logicalHeight());
     const auto bw = static_cast<float>(target.bufferWidth());
     const auto bh = static_cast<float>(target.bufferHeight());
+    m_layerSurface = &target;
     m_targetStack.push_back({nullptr, target.bufferWidth(), target.bufferHeight()});
     for (const Node* root : {sceneRoot, overlay}) {
       if (root != nullptr) {
@@ -231,6 +233,7 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
       }
     }
     m_targetStack.pop_back();
+    m_layerSurface = nullptr;
   }
   float ms = elapsedSince(drawStart);
   logSlowRenderOperation(
@@ -244,6 +247,12 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
   logSlowRenderOperation(ms, "renderScene took {:.1F}ms total", ms);
   if (resetStatus != RenderGraphicsResetStatus::NoError) {
     handleGraphicsReset(resetStatus);
+  }
+}
+
+void RenderContext::releaseSurfaceLayers(const RenderTarget& target) {
+  if (m_layerCache.detachTarget(target) && makeCurrentNoSurface()) {
+    m_layerCache.collect();
   }
 }
 
@@ -355,10 +364,7 @@ TextureManager& RenderContext::textureManager() {
   return m_backend->textureManager();
 }
 
-void RenderContext::invalidateGpuResourcesNextFrame() noexcept {
-  ++m_gpuResourceGeneration;
-  m_glyphTexturesDirty = true;
-}
+void RenderContext::invalidateGpuResourcesNextFrame() noexcept { invalidateGlyphTexturesNextFrame(); }
 
 void RenderContext::handleGraphicsReset(RenderGraphicsResetStatus status) {
   if (m_graphicsResetPending) {
@@ -640,22 +646,33 @@ void RenderContext::renderLayer(
   constexpr float kPixelEpsilon = 0.001F;
   const float scaleX = sw > 0.0F ? bw / sw : 1.0F;
   const float scaleY = sh > 0.0F ? bh / sh : 1.0F;
-  // Texture rectangle in the current target's pixels (origin top-left), snapped outward.
-  const auto x0 = static_cast<std::int32_t>(std::floor(boundsLeft * scaleX + kPixelEpsilon));
-  const auto y0 = static_cast<std::int32_t>(std::floor(boundsTop * scaleY + kPixelEpsilon));
-  const auto x1 = static_cast<std::int32_t>(std::ceil(boundsRight * scaleX - kPixelEpsilon));
-  const auto y1 = static_cast<std::int32_t>(std::ceil(boundsBottom * scaleY - kPixelEpsilon));
-  const std::int32_t width = x1 - x0;
-  const std::int32_t height = y1 - y0;
+  // Snap to the target's buffer pixels. Validate before converting to integral GL coordinates.
+  const double left = std::floor(static_cast<double>(boundsLeft) * scaleX + kPixelEpsilon);
+  const double top = std::floor(static_cast<double>(boundsTop) * scaleY + kPixelEpsilon);
+  const double right = std::ceil(static_cast<double>(boundsRight) * scaleX - kPixelEpsilon);
+  const double bottom = std::ceil(static_cast<double>(boundsBottom) * scaleY - kPixelEpsilon);
   const int maxSize = m_backend->maxTextureSize();
-
-  if (width <= 0 || height <= 0) {
-    return;
-  }
   if (opacity <= 0.0F) {
     return;
   }
-  const bool fits = width <= maxSize && height <= maxSize;
+  if (!(left >= std::numeric_limits<std::int32_t>::min()
+        && top >= std::numeric_limits<std::int32_t>::min()
+        && right <= std::numeric_limits<std::int32_t>::max()
+        && bottom <= std::numeric_limits<std::int32_t>::max()
+        && right > left
+        && bottom > top
+        && right - left <= maxSize
+        && bottom - top <= maxSize)) {
+    // Without an offscreen target, drawing the children could expose masked content.
+    if (layer->m_cache != nullptr && layer->m_cache->ownerId == m_layerCache.id()) {
+      layer->m_cache->releaseFramebuffers();
+    }
+    return;
+  }
+  const auto x0 = static_cast<std::int32_t>(left);
+  const auto y0 = static_cast<std::int32_t>(top);
+  const auto width = static_cast<std::uint32_t>(right - left);
+  const auto height = static_cast<std::uint32_t>(bottom - top);
 
   const auto restoreClip = [&] {
     if (hasClip) {
@@ -665,27 +682,6 @@ void RenderContext::renderLayer(
     }
   };
 
-  if (!fits) {
-    // Too large for one texture: paint the children straight into the target, without group opacity or mask.
-    float childClipLeft = clipLeft;
-    float childClipTop = clipTop;
-    float childClipRight = clipRight;
-    float childClipBottom = clipBottom;
-    bool childHasClip = hasClip;
-    if (layer->clipChildren()) {
-      childClipLeft = hasClip ? std::max(childClipLeft, boundsLeft) : boundsLeft;
-      childClipTop = hasClip ? std::max(childClipTop, boundsTop) : boundsTop;
-      childClipRight = hasClip ? std::min(childClipRight, boundsRight) : boundsRight;
-      childClipBottom = hasClip ? std::min(childClipBottom, boundsBottom) : boundsBottom;
-      childHasClip = true;
-    }
-    renderLayerChildren(
-        renderScale, layer, worldTransform, opacity, sw, sh, bw, bh, childClipLeft, childClipTop, childClipRight,
-        childClipBottom, childHasClip, paintContained
-    );
-    return;
-  }
-
   // Layer-local logical space: the texture's pixel grid is the target's grid shifted to (x0, y0), so the
   // children rasterize at the same scale and sub-pixel phase as they would directly in the target.
   const float layerSw = static_cast<float>(width) / scaleX;
@@ -693,14 +689,17 @@ void RenderContext::renderLayer(
   const Mat3 layerTransform =
       Mat3::translation(-static_cast<float>(x0) / scaleX, -static_cast<float>(y0) / scaleY) * worldTransform;
 
-  const auto quantize = [](float value, float steps) { return std::round(value * steps) / steps; };
+  const auto phase = [](float pixels) { return std::round(pixels * 256.0F) / 256.0F; };
   LayerCacheKey key;
-  key.width = static_cast<std::uint32_t>(width);
-  key.height = static_cast<std::uint32_t>(height);
+  key.width = width;
+  key.height = height;
   key.transform = {
-      quantize(layerTransform.m[0], 4096.0F),         quantize(layerTransform.m[1], 4096.0F),
-      quantize(layerTransform.m[3], 4096.0F),         quantize(layerTransform.m[4], 4096.0F),
-      quantize(layerTransform.m[6] * scaleX, 256.0F), quantize(layerTransform.m[7] * scaleY, 256.0F),
+      layerTransform.m[0],
+      layerTransform.m[1],
+      layerTransform.m[3],
+      layerTransform.m[4],
+      phase(layerTransform.m[6] * scaleX),
+      phase(layerTransform.m[7] * scaleY),
   };
   key.pixelScaleX = scaleX;
   key.pixelScaleY = scaleY;
@@ -709,9 +708,11 @@ void RenderContext::renderLayer(
   key.textMetricsGeneration = m_textMetricsGeneration;
   key.gpuResourceGeneration = m_gpuResourceGeneration;
   key.hasMask = layer->mask() != nullptr;
+  key.clipChildren = layer->clipChildren();
   key.blurRadius = std::min(layer->blurRadius() * std::max(scaleX, scaleY), 40.0F);
 
   LayerCacheEntry& entry = *m_layerCache.acquire(layer->m_cache);
+  entry.target = m_layerSurface;
   const bool needsRender = !entry.valid
       || entry.key != key
       || !layer->m_cacheEnabled
@@ -741,6 +742,8 @@ void RenderContext::renderLayer(
     }
     if (!ensure(entry.content) || (key.hasMask && !ensure(entry.mask)) || (blurs && !ensure(entry.scratch))) {
       entry.valid = false;
+      const auto& previous = m_targetStack.back();
+      bindTarget(previous.framebuffer, previous.width, previous.height);
       restoreClip();
       return;
     }
@@ -811,18 +814,21 @@ void RenderContext::renderLayer(
       m_targetStack.empty() ? static_cast<std::uint32_t>(bh) : m_targetStack.back().height;
   composite.draw(
       entry.content->colorTexture(), entry.mask != nullptr ? entry.mask->colorTexture() : TextureId{}, maskMode,
-      opacity, LayerCompositeRect{.x = x0, .y = y0, .width = width, .height = height}, targetWidth, targetHeight
+      opacity,
+      LayerCompositeRect{
+          .x = x0, .y = y0, .width = static_cast<std::int32_t>(width), .height = static_cast<std::int32_t>(height)
+      },
+      targetWidth, targetHeight
   );
 }
 
 void RenderContext::cleanup() {
-  if (m_backend != nullptr) {
-    // Need a current context to destroy GL resources, but we may not have a surface.
-    m_backend->makeCurrentNoSurface();
+  // Release layer framebuffers before the backend that owns their textures.
+  if (m_backend != nullptr && !m_backend->makeCurrentNoSurface()) {
+    m_layerCache.abandonAll();
+  } else {
+    m_layerCache.destroyAll();
   }
-
-  // Offscreen layer framebuffers are GL objects too; they go before the backend that owns the textures.
-  m_layerCache.destroyAll();
 
   // Text renderers first — they destroy GL textures and need a current context.
   m_textRenderer.cleanup();

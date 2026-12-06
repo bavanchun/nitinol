@@ -40,23 +40,25 @@ public:
   float blurRadius() const noexcept { return m_blurRadius; }
 
   // With the cache disabled the subtree is re-rendered every frame. For content that changes
-  // without marking itself paint-dirty.
+  // without marking itself paint-dirty. Disable caching on enclosing layers as well.
   void setCacheEnabled(bool enabled);
   bool cacheEnabled() const noexcept { return m_cacheEnabled; }
 
   // Forces the next frame to re-render the subtree.
   void invalidateLayer();
 
+  Node* addChild(std::unique_ptr<Node> child) override;
+  Node* insertChildAt(std::size_t index, std::unique_ptr<Node> child) override;
   std::unique_ptr<Node> removeChild(Node* child) override;
 
   // True when a descendant (or the mask) changed since the last clearDirty(). Dirtiness propagates to
   // every ancestor, so a dirty descendant always shows up on a direct child; the layer's own position,
-  // opacity or size changes do not count, they never alter the cached pixels' content.
+  // opacity and inversion are applied during composite.
   bool subtreeDirty() const noexcept;
 
   // How many times the subtree was rendered into the cached textures (diagnostics and tests).
   std::uint64_t layerRenderCount() const noexcept;
-  // Bytes of GPU texture memory the layer currently holds (content plus mask).
+  // Bytes of GPU texture memory the layer currently holds (content, mask and blur scratch).
   std::size_t layerTextureBytes() const noexcept;
 
 protected:
