@@ -1223,13 +1223,13 @@ if build_tests
     'image_resize',
     'inotify',
     'input_area',
-    'layer_node',
     'input_bidi',
     'input_composition',
     'input_dispatcher',
     'input_password_mode',
     'input_paste',
     'input_readline_shortcuts',
+    'layer_node',
     'log',
     'string_utils',
     'virtual_grid_view_gesture',
@@ -1415,6 +1415,10 @@ if build_tests
     foreach test_name : _test_group[0]
       if test_name == 'plugin_git_export' and not git_program.found()
         continue
+      endif
+      _test_sources = files('tests' / (test_name + '_test.cpp'))
+      if test_name == 'layer_node'
+        _test_sources += files('tests/layer_spike_scenes.cpp')
       endif
       test_exe = executable(test_name + '_test',
         sources: files('tests' / (test_name + '_test.cpp')),
