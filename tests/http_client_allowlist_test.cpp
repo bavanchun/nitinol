@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <netinet/in.h>
 #include <string>
+#include <string_view>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -48,4 +49,38 @@ int main() {
   TEST_CHECK(rejected == 6);
   TEST_CHECK(::accept(listener, nullptr, nullptr) < 0 && errno == EAGAIN);
   ::close(listener);
+
+  // allowsUrl() decides without touching the network.
+  HttpClient policy;
+  TEST_CHECK(!policy.allowsUrl("https://example.com/")); // empty list
+  policy.setAllowedHttpsHosts({"example.com"});
+  TEST_CHECK(policy.allowsUrl("https://example.com/"));
+  TEST_CHECK(policy.allowsUrl("https://example.com:8443/path?q=1"));
+  TEST_CHECK(policy.allowsUrl("https://EXAMPLE.Com/"));
+  TEST_CHECK(policy.allowsUrl("https://example.com./"));
+  TEST_CHECK(!policy.allowsUrl("http://example.com/"));
+  TEST_CHECK(!policy.allowsUrl("https://other.example.org/"));
+  TEST_CHECK(!policy.allowsUrl("https://sub.example.com/"));
+  TEST_CHECK(!policy.allowsUrl("https://user@example.com/"));
+  TEST_CHECK(!policy.allowsUrl("https://user:pw@example.com/"));
+  TEST_CHECK(!policy.allowsUrl("https://example.com@evil.example.org/"));
+  TEST_CHECK(!policy.allowsUrl("https://evil.example.org/https://example.com/"));
+  TEST_CHECK(!policy.allowsUrl(""));
+  TEST_CHECK(!policy.allowsUrl(std::string_view("https://example.com/\0x", 22)));
+
+  policy.setAllowedHttpsHosts({"Example.COM."});
+  TEST_CHECK(policy.allowsUrl("https://example.com/"));
+
+  policy.setAllowedHttpsHosts({"[fe80::1]"});
+  TEST_CHECK(policy.allowsUrl("https://[fe80::1]/"));
+  TEST_CHECK(!policy.allowsUrl("https://[fe80::1%25eth0]/")); // zone id changes the destination
+
+  // Malformed entries are skipped, never widened into a match.
+  policy.setAllowedHttpsHosts({"https://example.com", "example.com/path", "example.com:443", "exa mple.com", "", "."});
+  TEST_CHECK(!policy.allowsUrl("https://example.com/"));
+  policy.setAllowedHttpsHosts({"https://bad.example", "example.com"});
+  TEST_CHECK(policy.allowsUrl("https://example.com/"));
+
+  policy.setOfflineMode(true);
+  TEST_CHECK(!policy.allowsUrl("https://example.com/"));
 }
