@@ -273,6 +273,39 @@ namespace {
     TEST_CHECK(layer->layerRenderCount() == beforeGlyphRefresh + 1);
   }
 
+  void clipSizeCase(Harness& h) {
+    // 40.2 and 40.7 both snap to 41 buffer pixels, but the clip is computed from the fractional bounds, so
+    // with clipChildren a sub-pixel size change must re-render the layer.
+    Node root;
+    root.setSize(60, 20);
+    auto layerOwner = std::make_unique<LayerNode>();
+    LayerNode* layer = layerOwner.get();
+    layer->setSize(40.2F, 10);
+    layer->setClipChildren(true);
+    layer->addChild(rect(0, 0, 60, 10, kRed));
+    root.addChild(std::move(layerOwner));
+    const Image before = h.render(root, 60, 20, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 1);
+    TEST_CHECK(near(before.at(40, 5).a, 1.0F));
+    TEST_CHECK(before.at(41, 5).a == 0.0F);
+    layer->setSize(40.7F, 10);
+    const Image after = h.render(root, 60, 20, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 2);
+    TEST_CHECK(near(after.at(40, 5).a, 1.0F));
+    TEST_CHECK(after.at(41, 5).a == 0.0F);
+    TEST_CHECK(layer->layerTextureBytes() == 41U * 10U * 4U);
+    h.render(root, 60, 20, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 2); // same fractional size: cached
+
+    // Without clipChildren the clip edge does not exist, so a sub-pixel change reuses the texture.
+    layer->setClipChildren(false);
+    h.render(root, 60, 20, 1.0F);
+    const auto unclipped = layer->layerRenderCount();
+    layer->setSize(40.4F, 10);
+    h.render(root, 60, 20, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == unclipped);
+  }
+
   void emptyBoundsCase(Harness& h) {
     LayerNode layer;
     layer.setPosition(10, 10);
@@ -452,6 +485,7 @@ int main() {
   scissorCase(h);
   transformedScissorCase(h);
   cacheCase(h);
+  clipSizeCase(h);
   emptyBoundsCase(h);
   childRemovalCase(h);
   hiddenChangeCase(h);

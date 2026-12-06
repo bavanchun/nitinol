@@ -765,6 +765,11 @@ void RenderContext::renderLayer(
   key.glyphTextureGeneration = m_glyphTextureGeneration;
   key.hasMask = layer->mask() != nullptr;
   key.clipChildren = layer->clipChildren();
+  if (key.clipChildren) {
+    // The children are clipped to the layer's fractional bounds, which the snapped size does not capture.
+    key.clipWidth = phase(layer->width() * scaleX);
+    key.clipHeight = phase(layer->height() * scaleY);
+  }
   key.blurRadius = std::min(layer->blurRadius() * std::max(scaleX, scaleY), 40.0F);
 
   LayerCacheEntry& entry = *m_layerCache.acquire(layer->m_cache);

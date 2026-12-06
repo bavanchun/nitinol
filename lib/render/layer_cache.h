@@ -23,6 +23,9 @@ struct LayerCacheKey {
   std::uint64_t glyphTextureGeneration = 0;
   bool hasMask = false;
   bool clipChildren = false;
+  // Fractional layer size in buffer pixels, only with clipChildren (the clip edge follows it).
+  float clipWidth = 0.0F;
+  float clipHeight = 0.0F;
   // Gaussian radius in buffer pixels (0 = none).
   float blurRadius = 0.0F;
 
