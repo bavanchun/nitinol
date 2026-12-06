@@ -33,3 +33,6 @@ reference/golden/
 core/target/
 plans/**/reports/
 *.local.*
+
+# Agent worktrees
+.claude/
