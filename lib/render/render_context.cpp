@@ -476,8 +476,10 @@ void RenderContext::renderNode(
       // Rotated or skewed transforms keep their fractional origin; snapping them jumps whole pixels per frame.
       Mat3 imageTransform = worldTransform;
       if (isAxisAligned(imageTransform)) {
-        imageTransform.m[6] = snapToBufferPixel(imageTransform.m[6], renderScale);
-        imageTransform.m[7] = snapToBufferPixel(imageTransform.m[7], renderScale);
+        // Snap to the target's real pixel grid (buffer / logical), as text does. Inside a layer that grid is the
+        // surface's grid shifted by whole pixels, so layered and direct images land on the same pixels.
+        imageTransform.m[6] = snapToBufferPixel(imageTransform.m[6], sw > 0.0F ? bw / sw : renderScale);
+        imageTransform.m[7] = snapToBufferPixel(imageTransform.m[7], sh > 0.0F ? bh / sh : renderScale);
       }
       m_backend->drawImage(
           RenderImageDraw{

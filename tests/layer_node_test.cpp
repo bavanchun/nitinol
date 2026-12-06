@@ -4,18 +4,23 @@
 #include "render/backend/render_backend.h"
 #include "render/gl_shared_context.h"
 #include "render/render_context.h"
+#include "render/core/texture_manager.h"
 #include "render/scene/custom_draw_node.h"
+#include "render/scene/image_node.h"
 #include "render/scene/layer_node.h"
 #include "render/scene/rect_node.h"
+#include "render/scene/text_node.h"
 #include "render/spike/layer_spike_scenes.h"
 #include "tests/test_check.h"
 
 #include <GLES2/gl2.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <stdexcept>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -491,6 +496,91 @@ namespace {
     TEST_CHECK(near(h.render(root, 40, 20, 1.0F).at(15, 10).g, 1.0F));
   }
 
+  float maxPixelDifference(const Image& a, const Image& b) {
+    TEST_CHECK(a.width == b.width && a.height == b.height);
+    float worst = 0.0F;
+    for (std::uint32_t y = 0; y < a.height; ++y) {
+      for (std::uint32_t x = 0; x < a.width; ++x) {
+        const Pixel pa = a.at(x, y);
+        const Pixel pb = b.at(x, y);
+        const float d = std::max({std::abs(pa.a - pb.a), std::abs(pa.r - pb.r), std::abs(pa.g - pb.g)});
+        worst = std::max(worst, d);
+      }
+    }
+    return worst;
+  }
+
+  // Text and image content inside a layer must land on the same buffer pixels as when drawn directly,
+  // including when the buffer-to-logical ratio differs from the content scale (odd logical size).
+  void snapParityCase(Harness& h, float scale) {
+    constexpr int kTexture = 6;
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kTexture) * kTexture * 4U);
+    for (int y = 0; y < kTexture; ++y) {
+      for (int x = 0; x < kTexture; ++x) {
+        const bool on = ((x + y) % 2) == 0;
+        auto* px = &pixels[(static_cast<std::size_t>(y) * kTexture + x) * 4U];
+        px[0] = on ? 255 : 0;
+        px[1] = on ? 0 : 255;
+        px[2] = 0;
+        px[3] = 255;
+      }
+    }
+    TextureHandle texture = h.context.textureManager().loadFromPixels(
+        pixels.data(), kTexture, kTexture, TextureDataFormat::Rgba, TextureFilter::Nearest
+    );
+    TEST_CHECK(texture.id.valid());
+
+    constexpr float kLayerX = 4.0F;
+    constexpr float kLayerY = 2.0F;
+    constexpr float kImageX = 11.3F;
+    constexpr float kImageY = 7.6F;
+    constexpr float kTextX = 9.2F;
+    constexpr float kTextY = 12.4F;
+    const auto content = [&](float dx, float dy, Node& parent, bool withImage, bool withText) {
+      if (withImage) {
+      auto image = std::make_unique<ImageNode>();
+      image->setTextureId(texture.id);
+      image->setTextureSize(kTexture, kTexture);
+      image->setSize(6, 6);
+      image->setPosition(kImageX - dx, kImageY - dy);
+      parent.addChild(std::move(image));
+      }
+      if (withText) {
+      auto text = std::make_unique<TextNode>();
+      text->setText("Hi");
+      text->setFontFamily("sans-serif");
+      text->setFontSize(10.0F);
+      text->setColor(rgba(1.0F, 0.0F, 0.0F, 1.0F));
+      text->setPosition(kTextX - dx, kTextY - dy);
+      parent.addChild(std::move(text));
+      }
+    };
+
+    bool failed = false;
+    for (const auto [withImage, withText, name] :
+         {std::tuple{true, false, "image"}, std::tuple{false, true, "text"}, std::tuple{true, true, "both"}}) {
+      Node direct;
+      direct.setSize(37, 23);
+      content(0.0F, 0.0F, direct, withImage, withText);
+      const Image reference = h.render(direct, 37, 23, scale);
+
+      Node layered;
+      layered.setSize(37, 23);
+      auto layer = std::make_unique<LayerNode>();
+      layer->setPosition(kLayerX, kLayerY);
+      layer->setSize(33, 21);
+      content(kLayerX, kLayerY, *layer, withImage, withText);
+      layered.addChild(std::move(layer));
+      const Image composite = h.render(layered, 37, 23, scale);
+
+      const float worst = maxPixelDifference(composite, reference);
+      std::printf("snapParity scale %.2f %s: max difference %.4f\n", scale, name, worst);
+      failed = failed || worst > 0.03F;
+    }
+    TEST_CHECK(!failed);
+    h.context.textureManager().unload(texture);
+  }
+
   void nonLayerUnchangedCase(Harness& h) {
     // No LayerNode: the output equals a direct rect draw and no layer resources exist.
     Node root;
@@ -526,6 +616,9 @@ int main() {
   blurCase(h);
   lifetimeCase(h);
   oversizedLayerCase(h);
+  snapParityCase(h, 1.25F);
+  snapParityCase(h, 1.5F);
+  snapParityCase(h, 1.0F);
   exceptionCase(h);
   nonLayerUnchangedCase(h);
   contextCleanupCase(h);
