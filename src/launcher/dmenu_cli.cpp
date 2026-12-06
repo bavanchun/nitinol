@@ -1,4 +1,5 @@
 #include "launcher/dmenu_cli.h"
+#include "ipc/unix_socket.h"
 #include "app/shell_identity.h"
 
 #include "cli/parse.h"
@@ -90,6 +91,12 @@ namespace noctalia::launcher {
 
     if (::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
       std::println(stderr, "error: " NITINOL_NAME " is not running");
+      ::close(fd);
+      return 1;
+    }
+
+    if (!noctalia::ipc::peerHasUid(fd, ::geteuid())) {
+      std::println(stderr, "error: IPC peer UID does not match");
       ::close(fd);
       return 1;
     }

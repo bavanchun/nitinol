@@ -1,4 +1,5 @@
 #include "ipc/ipc_client.h"
+#include "ipc/unix_socket.h"
 #include "app/shell_identity.h"
 
 #include <cerrno>
@@ -17,22 +18,14 @@ namespace {
 
   constexpr char kCallerCwdSeparator = '\x1e';
 
-  std::string resolveSocketPath() {
-    const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-    if (runtime == nullptr || runtime[0] == '\0') {
-      runtime = "/tmp";
-    }
-    const char* display = std::getenv("WAYLAND_DISPLAY");
-    if (display == nullptr || display[0] == '\0') {
-      display = "wayland-0";
-    }
-    return std::string(runtime) + "/" NITINOL_NAME "-" + display + ".sock";
-  }
-
 } // namespace
 
 int IpcClient::send(const std::string& command) {
-  const std::string path = resolveSocketPath();
+  const std::string path = noctalia::ipc::resolveSocketPath();
+  if (path.empty()) {
+    std::println(stderr, "error: XDG_RUNTIME_DIR must be an absolute path");
+    return 1;
+  }
 
   const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) {
@@ -57,6 +50,12 @@ int IpcClient::send(const std::string& command) {
 
   if (::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
     std::println(stderr, "error: " NITINOL_NAME " is not running");
+    ::close(fd);
+    return 1;
+  }
+
+  if (!noctalia::ipc::peerHasUid(fd, ::geteuid())) {
+    std::println(stderr, "error: IPC peer UID does not match");
     ::close(fd);
     return 1;
   }

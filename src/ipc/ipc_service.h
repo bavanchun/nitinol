@@ -118,7 +118,6 @@ private:
   void handleConnection(int connFd);
   std::string buildHelp() const;
   std::string executeParsed(const std::string& command, const std::string& args) const;
-  static std::string resolveSocketPath();
 
   int m_listenFd = -1;
   std::string m_socketPath;

@@ -70,3 +70,88 @@ Installed executables resolve PAM at the compiled-in
 from its configured build directory uses the adjacent helper. For development
 in that directory, `NITINOL_PAM_HELPER_PATH` accepts an absolute executable
 path.
+
+## Desktop coexistence
+
+The following states apply when Nitinol loads its embedded
+[`nitinol-default.toml`](../assets/nitinol-default.toml) with no system or user
+overrides. System config, user config, and the settings sidecar can override
+ordinary defaults. The `shell.integration` connection and ownership settings
+take effect at startup. Plugins and the removed upstream requests stay disabled.
+Weather requires configured coordinates, `weather.enabled`, and an allowlisted
+HTTPS host. Remote album art requires an allowlisted HTTPS host.
+`shell.allowed_https_hosts` accepts complete hostnames, compared
+case-insensitively. The empty list allows no requests. HTTP redirects and
+environment proxy settings are disabled.
+
+| Audit item | Final default state |
+|---:|---|
+| 1. StatusNotifierWatcher and tray host | Tray service off. Host-only operation is available by enabling the tray service and leaving the watcher off. |
+| 2. Notification D-Bus daemon | Off via `notification.enable_daemon`. |
+| 3. ScreenSaver service | Off via `shell.integration.screensaver`. |
+| 4. MPRIS | Passive player client. `dev.nitinol.Mpris` control export off. |
+| 5. Debug service | `dev.nitinol.Debug` off. |
+| 6. Polkit agent | Off via `shell.polkit_agent`. |
+| 7. NM secret agent | Off via `shell.integration.network_agents`. |
+| 8. iwd secret agent | Off via `shell.integration.network_agents`. |
+| 9. BlueZ agent | Registration and default-agent request off via `shell.integration.bluetooth_agent`. |
+| 10. logind PrepareForSleep and delay inhibitor | No sleep delay inhibitor. The sleep callback returns immediately with the lock screen disabled. |
+| 11. logind Lock and Unlock | Session-lock signal integration off with the lock screen. |
+| 12. LockedHint and ScreenSaver ActiveChanged | Idle because lock state remains inactive and ScreenSaver is off. |
+| 13. Caffeine and idle inhibitors | Idle until requested. |
+| 14. KWin loader | D-Bus export and script loading off via `shell.integration.kwin`. |
+| 15. Bar | The built-in default bar is disabled. An explicitly configured bar can be enabled. |
+| 16. Dock | Off via `dock.enabled`. |
+| 17. Desktop widgets | Off via `desktop_widgets.enabled`. |
+| 18. Lock screen | Off via `lockscreen.enabled`. |
+| 19. Lock-screen widgets | Off via `lockscreen_widgets.enabled`. |
+| 20. Panel manager, shield, and output probe | Available on demand. A panel open request can create its surface, probe, and shield. |
+| 21. Setup wizard | First-run launch off via `shell.setup_wizard_enabled`. |
+| 22. Notification toasts | Internal and external toast surfaces off via `notification.show_toasts`. |
+| 23. OSD overlays | Off via `osd.enabled`. |
+| 24. Idle grace overlay | Idle with all default idle actions disabled. |
+| 25. Idle manager | Passive heartbeat where supported. Idle actions off. |
+| 26. Wallpaper | Surfaces and wallpaper automation off via `wallpaper.enabled`. |
+| 27. Backdrop | Off via `backdrop.enabled`. |
+| 28. Rounded screen corners | Off via `shell.screen_corners.enabled`. |
+| 29. Hot corners | Off via `hot_corners.enabled`. |
+| 30. Window switcher | On demand. |
+| 31. Overview launcher capture | Off under the niri and Umbriel overview defaults. |
+| 32. Tray menu | On demand with an enabled tray service. |
+| 33. Settings and dialog popups | On demand. |
+| 34. Plugin layers | Disabled. |
+| 35. Tooltips | On demand. |
+| 36. Screenshot and annotation overlays | On demand. |
+| 37. Clipboard data-control and history | Data-control binding off via `shell.integration.clipboard_transport`. History off via `shell.clipboard_enabled`. |
+| 38. Clipboard keep-alive | Selection takeover off via `shell.clipboard_keep_from_closed_apps`. |
+| 39. Gamma control | Night light off via `nightlight.enabled`. |
+| 40. Virtual keyboard | The manager can bind passively when advertised. Key injection is on demand. |
+| 41. Text input | Passive until UI needs text input. |
+| 42. GSettings color scheme | Shared writes off via `theme.sync_color_scheme`. |
+| 43. Theme template writes | Built-in and community templates off. User templates require explicit configuration. |
+| 44. Storage key provider | `storage.key_source = "none"` disables key lookup and creation. |
+| 45. Secret Service watches | Off with the default storage and calendar settings. |
+| 46. Screen time | Off via `shell.screen_time_enabled`. |
+| 47. Greeter appearance sync | Automatic sync off via `shell.greeter_sync.auto_sync`. |
+| 48. Hooks | No commands configured. |
+| 49. UI sounds | Off via `audio.enable_sounds`. |
+| 50. Single-instance lock | Uses the `nitinol-` prefix under an absolute `XDG_RUNTIME_DIR`. |
+| 51. Main IPC socket | Uses the `nitinol-` prefix and requires an absolute `XDG_RUNTIME_DIR` and matching peer UID. |
+| 52. Dmenu socket | Uses the `nitinol-dmenu-` prefix and requires an absolute `XDG_RUNTIME_DIR` and matching peer UID. |
+| 53. Shell actions | On request. |
+| 54. Community palettes | Catalog and palette downloads removed. Cached palettes remain readable. |
+| 55. Community templates | Catalog and file downloads removed. Cached templates are opt-in. |
+| 56. Plugin manager and auto-update | Startup, refresh, clone, and fetch paths disconnected. Plugin IPC commands have no handler. |
+| 57. Plugin services | No services started. An empty registry allow-filter blocks implicit local plugins. |
+| 58. Plugin recommendations | Requests disabled. The shell does not provide the settings plugin store. |
+| 59. Telemetry | Sender removed. |
+| 60. External IP | WAN IP probing removed. |
+| 61. Location resolution | Geolocation and geocoding requests removed. Manual and cached coordinates remain readable. |
+| 62. Weather | Off via `weather.enabled`. The HTTPS allowlist also applies. |
+| 63. Calendar | Off via `calendar.enabled`. Google OAuth and CalDAV sync are disabled even when calendar is enabled. |
+| 64. Exchange rates | Automatic download removed. The calculator loads cached rates. |
+| 65. Passive D-Bus clients | UPower, PowerProfiles, AccountsService, network, Bluetooth, and modem clients remain. Bluetooth auto-connect is off. |
+| 66. Brightness | Passive client. DDC/CI off by default. |
+| 67. Audio clients | PipeWire and related clients remain. Umbriel provider off and spectrum capture is demand-driven. |
+| 68. System monitor | Polls local procfs and sysfs under its existing default. |
+| 69. Lock keys | Passive state tracking. Lock-key OSD follows the disabled OSD master switch. |

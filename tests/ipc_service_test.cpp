@@ -1,4 +1,7 @@
 #include "ipc/ipc_service.h"
+#include "ipc/ipc_client.h"
+#include "ipc/unix_socket.h"
+#include "launcher/dmenu_ipc.h"
 #include "tests/test_check.h"
 
 #include <algorithm>
@@ -68,6 +71,24 @@ namespace {
 } // namespace
 
 int main() {
+  TEST_CHECK(::unsetenv("XDG_RUNTIME_DIR") == 0);
+  IpcService unavailable;
+  DmenuIpcService unavailableDmenu;
+  TEST_CHECK(!unavailable.start());
+  TEST_CHECK(unavailable.listenFd() < 0);
+  TEST_CHECK(!unavailableDmenu.start());
+  TEST_CHECK(IpcClient::send("status") == 1);
+
+  int peers[2];
+  TEST_CHECK(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, peers) == 0);
+  TEST_CHECK(noctalia::ipc::peerHasUid(peers[0], ::geteuid()));
+  const uid_t differentUid = ::geteuid() == 0 ? 1 : 0;
+  TEST_CHECK(!noctalia::ipc::peerHasUid(peers[0], differentUid));
+  ::close(peers[0]);
+  ::close(peers[1]);
+  TEST_CHECK(!noctalia::ipc::peerHasUid(-1, ::geteuid()));
+
+
   const auto runtimeDir = makeTempDir();
   TEST_CHECK(!runtimeDir.empty());
   constexpr const char* kWaylandDisplay = "noctalia-ipc-service-test";

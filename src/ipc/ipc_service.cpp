@@ -1,4 +1,5 @@
 #include "ipc/ipc_service.h"
+#include "ipc/unix_socket.h"
 #include "app/shell_identity.h"
 
 #include "cli/help.h"
@@ -64,9 +65,12 @@ IpcService::~IpcService() {
 }
 
 bool IpcService::start() {
-  m_socketPath = resolveSocketPath();
-  if (m_socketPath.empty()) {
-    kLog.warn("IPC disabled: could not determine socket path");
+  if (m_listenFd >= 0) {
+    return true;
+  }
+  const auto socketPath = noctalia::ipc::resolveSocketPath();
+  if (socketPath.empty()) {
+    kLog.warn("IPC disabled: XDG_RUNTIME_DIR must be an absolute path");
     return false;
   }
 
@@ -77,16 +81,16 @@ bool IpcService::start() {
   }
 
   // Remove stale socket file before binding
-  ::unlink(m_socketPath.c_str());
+  ::unlink(socketPath.c_str());
 
   sockaddr_un addr{};
   addr.sun_family = AF_UNIX;
-  if (m_socketPath.size() >= sizeof(addr.sun_path)) {
+  if (socketPath.size() >= sizeof(addr.sun_path)) {
     kLog.warn("IPC disabled: socket path too long");
     ::close(fd);
     return false;
   }
-  std::memcpy(addr.sun_path, m_socketPath.c_str(), m_socketPath.size() + 1);
+  std::memcpy(addr.sun_path, socketPath.c_str(), socketPath.size() + 1);
 
   if (::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
     kLog.warn("IPC disabled: bind() failed: {}", std::strerror(errno));
@@ -97,11 +101,12 @@ bool IpcService::start() {
   if (::listen(fd, 128) < 0) {
     kLog.warn("IPC disabled: listen() failed: {}", std::strerror(errno));
     ::close(fd);
-    ::unlink(m_socketPath.c_str());
+    ::unlink(socketPath.c_str());
     return false;
   }
 
   m_listenFd = fd;
+  m_socketPath = socketPath;
   return true;
 }
 
@@ -167,7 +172,9 @@ void IpcService::dispatch() {
     if (connFd < 0) {
       break; // EAGAIN / EWOULDBLOCK — no more pending connections
     }
-    handleConnection(connFd);
+    if (noctalia::ipc::peerHasUid(connFd, ::geteuid())) {
+      handleConnection(connFd);
+    }
     ::close(connFd);
   }
 }
@@ -312,16 +319,4 @@ std::string IpcService::executeParsed(const std::string& command, const std::str
     return "error: unknown command (try: " NITINOL_NAME " msg --help)\n";
   }
   return it->second.fn(args);
-}
-
-std::string IpcService::resolveSocketPath() {
-  const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-  if (runtime == nullptr || runtime[0] == '\0') {
-    runtime = "/tmp";
-  }
-  const char* display = std::getenv("WAYLAND_DISPLAY");
-  if (display == nullptr || display[0] == '\0') {
-    display = "wayland-0";
-  }
-  return std::string(runtime) + "/" NITINOL_NAME "-" + display + ".sock";
 }

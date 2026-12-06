@@ -1,4 +1,5 @@
 #include "app/single_instance_lock.h"
+#include "ipc/unix_socket.h"
 #include "app/shell_identity.h"
 
 #include "core/log.h"
@@ -18,6 +19,10 @@ SingleInstanceLock::~SingleInstanceLock() { release(); }
 
 bool SingleInstanceLock::tryAcquire() {
   m_path = resolveLockPath();
+  if (m_path.empty()) {
+    kLog.warn("XDG_RUNTIME_DIR must be an absolute path; running without single-instance guard");
+    return true;
+  }
 
   const int fd = ::open(m_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
   if (fd < 0) {
@@ -55,9 +60,9 @@ void SingleInstanceLock::release() noexcept {
 }
 
 std::string SingleInstanceLock::resolveLockPath() {
-  const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-  if (runtime == nullptr || runtime[0] == '\0') {
-    runtime = "/tmp";
+  const char* runtime = noctalia::ipc::runtimeDirectory();
+  if (runtime == nullptr) {
+    return {};
   }
   const char* display = std::getenv("WAYLAND_DISPLAY");
   if (display == nullptr || display[0] == '\0') {
