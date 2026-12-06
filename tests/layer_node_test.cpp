@@ -1,10 +1,13 @@
 // Headless pixel tests for LayerNode: EGL_MESA_platform_surfaceless + the real GLES backend.
 // Exits 77 (meson: skipped) when no surfaceless EGL/GLES context can be created.
 
+#include "render/backend/gles_framebuffer.h"
 #include "render/backend/render_backend.h"
+#include "render/layer_cache.h"
 #include "render/core/texture_manager.h"
 #include "render/gl_shared_context.h"
 #include "render/render_context.h"
+#include "render/render_target.h"
 #include "render/scene/custom_draw_node.h"
 #include "render/scene/image_node.h"
 #include "render/scene/layer_node.h"
@@ -15,6 +18,7 @@
 
 #include <GLES2/gl2.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -645,6 +649,128 @@ namespace {
     h.context.textureManager().unload(texture);
   }
 
+  // Records the GL state a node sees while it is being drawn.
+  struct GlState {
+    GLint framebuffer = -1;
+    std::array<GLint, 4> viewport{};
+    bool scissorEnabled = false;
+    bool blendEnabled = false;
+    GLint blendSrc = 0;
+    GLint blendDst = 0;
+  };
+
+  struct ProbeNode final : CustomDrawNode {
+    mutable GlState state;
+    void draw(RenderBackend&, const CustomDrawContext&) const override {
+      glGetIntegerv(GL_FRAMEBUFFER_BINDING, &state.framebuffer);
+      glGetIntegerv(GL_VIEWPORT, state.viewport.data());
+      state.scissorEnabled = glIsEnabled(GL_SCISSOR_TEST) == GL_TRUE;
+      state.blendEnabled = glIsEnabled(GL_BLEND) == GL_TRUE;
+      glGetIntegerv(GL_BLEND_SRC_RGB, &state.blendSrc);
+      glGetIntegerv(GL_BLEND_DST_RGB, &state.blendDst);
+    }
+  };
+
+  void glStateCase(Harness& h) {
+    // Probes see their own target while drawing; after a nested layer (with mask and blur on the outer one) the
+    // parent's framebuffer, viewport, scissor and blend state are back.
+    Node root;
+    root.setSize(40, 20);
+    auto clip = std::make_unique<Node>();
+    clip->setSize(30, 20);
+    clip->setClipChildren(true);
+
+    auto outer = std::make_unique<LayerNode>();
+    outer->setPosition(4, 3);
+    outer->setSize(20, 10);
+    outer->setBlurRadius(1.0F);
+    outer->setMask(rect(0, 0, 20, 10, kRed));
+    auto inner = std::make_unique<LayerNode>();
+    inner->setPosition(2, 1);
+    inner->setSize(10, 5);
+    inner->addChild(rect(0, 0, 10, 5, kRed));
+    auto* innerProbe = static_cast<ProbeNode*>(inner->addChild(std::make_unique<ProbeNode>()));
+    outer->addChild(std::move(inner));
+    auto* outerProbe = static_cast<ProbeNode*>(outer->addChild(std::make_unique<ProbeNode>()));
+    clip->addChild(std::move(outer));
+    auto* rootProbe = static_cast<ProbeNode*>(clip->addChild(std::make_unique<ProbeNode>()));
+    root.addChild(std::move(clip));
+
+    h.render(root, 40, 20, 1.5F);
+    const auto surfaceFbo = static_cast<GLint>(static_cast<GlesFramebuffer&>(*h.framebuffer).id());
+    const GlState& top = rootProbe->state;
+    TEST_CHECK(top.framebuffer == surfaceFbo);
+    TEST_CHECK((top.viewport == std::array<GLint, 4>{0, 0, 60, 30}));
+    TEST_CHECK(top.scissorEnabled); // inside the clipping parent
+    TEST_CHECK(top.blendEnabled && top.blendSrc == GL_ONE && top.blendDst == GL_ONE_MINUS_SRC_ALPHA);
+
+    TEST_CHECK(outerProbe->state.framebuffer > 0 && outerProbe->state.framebuffer != surfaceFbo);
+    TEST_CHECK((outerProbe->state.viewport == std::array<GLint, 4>{0, 0, 30, 16}));
+    TEST_CHECK(!outerProbe->state.scissorEnabled); // the layer does not clip its children here
+    TEST_CHECK(innerProbe->state.framebuffer > 0);
+    TEST_CHECK(innerProbe->state.framebuffer != surfaceFbo);
+    TEST_CHECK(innerProbe->state.framebuffer != outerProbe->state.framebuffer);
+    TEST_CHECK((innerProbe->state.viewport == std::array<GLint, 4>{0, 0, 15, 8}));
+
+    // The pass leaves the bound framebuffer and viewport the way the caller set them.
+    GLint framebuffer = -1;
+    std::array<GLint, 4> viewport{};
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+    glGetIntegerv(GL_VIEWPORT, viewport.data());
+    TEST_CHECK(framebuffer == surfaceFbo);
+    TEST_CHECK((viewport == std::array<GLint, 4>{0, 0, 60, 30}));
+    TEST_CHECK(glGetError() == GL_NO_ERROR);
+  }
+
+  void cacheTeardownCase(Harness& h) {
+    RenderBackend& backend = h.context.backend();
+    RenderTarget surface;
+    RenderTarget otherSurface;
+    const auto fill = [&](LayerCache& cache, std::shared_ptr<LayerCacheEntry>& slot, const RenderTarget* target) {
+      LayerCacheEntry& entry = *cache.acquire(slot);
+      entry.target = target;
+      entry.content = backend.createFramebuffer(8, 8);
+      TEST_CHECK(entry.content != nullptr && entry.content->valid());
+      entry.valid = true;
+      return entry.content->colorTexture().value();
+    };
+
+    // Surface teardown: only the entries of that surface are detached, and collect() frees their textures.
+    {
+      LayerCache cache;
+      std::shared_ptr<LayerCacheEntry> mine;
+      std::shared_ptr<LayerCacheEntry> theirs;
+      const auto mineTexture = fill(cache, mine, &surface);
+      const auto theirsTexture = fill(cache, theirs, &otherSurface);
+      TEST_CHECK(cache.entryCount() == 2 && cache.framebufferBytes() == 2U * 8U * 8U * 4U);
+      TEST_CHECK(!cache.detachTarget(RenderTarget{}));
+      TEST_CHECK(cache.detachTarget(surface));
+      cache.collect();
+      TEST_CHECK(cache.entryCount() == 1);
+      TEST_CHECK(mine->content == nullptr && !mine->valid && mine->ownerId == 0);
+      TEST_CHECK(glIsTexture(mineTexture) == GL_FALSE);
+      TEST_CHECK(theirs->content != nullptr && theirs->valid);
+      TEST_CHECK(glIsTexture(theirsTexture) == GL_TRUE);
+      cache.destroyAll();
+      TEST_CHECK(theirs->content == nullptr);
+      TEST_CHECK(glIsTexture(theirsTexture) == GL_FALSE);
+    }
+    h.context.releaseSurfaceLayers(surface); // nothing to release: must be a no-op
+
+    // Graphics reset: the framebuffers are forgotten without deleting any GL object.
+    {
+      LayerCache cache;
+      std::shared_ptr<LayerCacheEntry> slot;
+      const auto texture = fill(cache, slot, nullptr);
+      cache.abandonAll();
+      TEST_CHECK(cache.entryCount() == 0 && cache.framebufferBytes() == 0);
+      TEST_CHECK(slot->content == nullptr && !slot->valid && slot->ownerId == 0);
+      TEST_CHECK(glIsTexture(texture) == GL_TRUE); // abandoned, not deleted
+      glDeleteTextures(1, &texture);
+    }
+    TEST_CHECK(glGetError() == GL_NO_ERROR);
+  }
+
   void nonLayerUnchangedCase(Harness& h) {
     // No LayerNode: the output equals a direct rect draw and no layer resources exist.
     Node root;
@@ -684,6 +810,8 @@ int main() {
   snapParityCase(h, 1.25F);
   snapParityCase(h, 1.5F);
   snapParityCase(h, 1.0F);
+  glStateCase(h);
+  cacheTeardownCase(h);
   exceptionCase(h);
   nonLayerUnchangedCase(h);
   contextCleanupCase(h);
