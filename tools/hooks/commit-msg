@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Commit messages in this repository carry no AI attribution trailers.
+set -euo pipefail
+python3 - "$1" <<'PY'
+import re, sys
+p = sys.argv[1]
+lines = open(p, encoding='utf-8', errors='surrogateescape').read().split('\n')
+bad = re.compile(
+    r'^\s*(co-authored-by:.*(claude|anthropic|openai|codex|chatgpt|gemini|copilot|cursor|aider)'
+    r'|claude-session:'
+    r'|(🤖\s*)?generated with \[?(claude|codex|gemini|cursor))', re.I)
+out = [l for l in lines if not bad.search(l)]
+while len(out) > 1 and out[-1].strip() == '' and out[-2].strip() == '':
+    out.pop()
+open(p, 'w', encoding='utf-8', errors='surrogateescape').write('\n'.join(out))
+PY
