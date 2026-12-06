@@ -1,6 +1,6 @@
 #include "calendar/calendar_service.h"
-#include "app/shell_identity.h"
 
+#include "app/shell_identity.h"
 #include "calendar/caldav_client.h"
 #include "calendar/caldav_discovery.h"
 #include "calendar/calendar_cache.h"
@@ -842,11 +842,10 @@ void CalendarService::fetchCalDav(const CalendarConfig::Account& account) {
         const std::string accountId = account.id;
         const std::string accountColor = account.color;
         const std::vector<std::string> selectedCalendars = account.calendars;
-        const bool allowRedirectAuth = account.provider == "icloud";
 
         calendar::discoverCalDavCollections(
-            m_httpClient, serverUrl, username, password, allowRedirectAuth, tls,
-            [this, accountId, username, password, accountColor, selectedCalendars, allowRedirectAuth, tls,
+            m_httpClient, serverUrl, username, password, tls,
+            [this, accountId, username, password, accountColor, selectedCalendars, tls,
              now](calendar::SyncFailure discoveryFailure, std::vector<calendar::CalDavCollection> collections) {
               if (discoveryFailure != calendar::SyncFailure::None) {
                 accountDone(accountId, discoveryFailure, {});
@@ -896,7 +895,7 @@ void CalendarService::fetchCalDav(const CalendarConfig::Account& account) {
                 caldav.tls = tls;
 
                 m_caldav.fetchEvents(
-                    caldav, now - kWindowBefore, now + kWindowAfter, allowRedirectAuth,
+                    caldav, now - kWindowBefore, now + kWindowAfter,
                     [ctx, calendarName = collection.name,
                      sourceId = collection.id](calendar::SyncFailure failure, std::vector<CalendarEvent> events) {
                       if (failure == calendar::SyncFailure::None) {
@@ -1003,7 +1002,6 @@ void CalendarService::fetchIcs(const CalendarConfig::Account& account) {
 
   HttpRequest req;
   req.url = url;
-  req.followRedirects = true;
   req.headers.emplace_back("Accept: text/calendar, */*;q=0.5");
 
   m_httpClient.request(req, [this, accountId, displayName, colorHex](HttpResponse resp) {

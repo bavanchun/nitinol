@@ -26,8 +26,7 @@ namespace calendar {
   // the collections, or why discovery failed.
   void discoverCalDavCollections(
       HttpClient& http, const std::string& serverUrl, const std::string& username,
-      std::shared_ptr<const security::SecureBuffer> password, bool allowRedirectAuth,
-      std::shared_ptr<const HttpTlsClientCert> tls,
+      std::shared_ptr<const security::SecureBuffer> password, std::shared_ptr<const HttpTlsClientCert> tls,
       std::function<void(SyncFailure failure, std::vector<CalDavCollection>)> cb
   );
 
