@@ -1,6 +1,7 @@
 #include "ipc/ipc_client.h"
-#include "ipc/unix_socket.h"
+
 #include "app/shell_identity.h"
+#include "ipc/unix_socket.h"
 
 #include <cerrno>
 #include <cstdio>
@@ -23,7 +24,7 @@ namespace {
 int IpcClient::send(const std::string& command) {
   const std::string path = noctalia::ipc::resolveSocketPath();
   if (path.empty()) {
-    std::println(stderr, "error: XDG_RUNTIME_DIR must be an absolute path");
+    std::println(stderr, "error: {}", noctalia::ipc::runtimeDirectoryError());
     return 1;
   }
 

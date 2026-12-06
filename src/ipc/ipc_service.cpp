@@ -1,9 +1,9 @@
 #include "ipc/ipc_service.h"
-#include "ipc/unix_socket.h"
-#include "app/shell_identity.h"
 
+#include "app/shell_identity.h"
 #include "cli/help.h"
 #include "core/log.h"
+#include "ipc/unix_socket.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -70,7 +70,7 @@ bool IpcService::start() {
   }
   const auto socketPath = noctalia::ipc::resolveSocketPath();
   if (socketPath.empty()) {
-    kLog.warn("IPC disabled: XDG_RUNTIME_DIR must be an absolute path");
+    kLog.warn("IPC disabled: {}", noctalia::ipc::runtimeDirectoryError());
     return false;
   }
 
@@ -92,7 +92,11 @@ bool IpcService::start() {
   }
   std::memcpy(addr.sun_path, socketPath.c_str(), socketPath.size() + 1);
 
-  if (::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
+  const int bindResult = [&] {
+    const noctalia::ipc::ScopedOwnerOnlyUmask ownerOnly;
+    return ::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
+  }();
+  if (bindResult < 0) {
     kLog.warn("IPC disabled: bind() failed: {}", std::strerror(errno));
     ::close(fd);
     return false;

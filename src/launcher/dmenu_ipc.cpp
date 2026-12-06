@@ -1,8 +1,8 @@
 #include "launcher/dmenu_ipc.h"
-#include "ipc/unix_socket.h"
 
 #include "core/deferred_call.h"
 #include "core/log.h"
+#include "ipc/unix_socket.h"
 #include "launcher/dmenu_socket_path.h"
 #include "launcher/dmenu_stdin_provider.h"
 #include "shell/launcher/launcher_panel.h"
@@ -65,7 +65,11 @@ bool DmenuIpcService::start() {
   }
   std::memcpy(addr.sun_path, socketPath.path.c_str(), socketPath.path.size() + 1);
 
-  if (::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) < 0) {
+  const int bindResult = [&] {
+    const noctalia::ipc::ScopedOwnerOnlyUmask ownerOnly;
+    return ::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr));
+  }();
+  if (bindResult < 0) {
     kLog.warn("disabled: bind() failed: {}", std::strerror(errno));
     ::close(fd);
     return false;

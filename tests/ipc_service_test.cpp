@@ -1,5 +1,5 @@
-#include "ipc/ipc_service.h"
 #include "ipc/ipc_client.h"
+#include "ipc/ipc_service.h"
 #include "ipc/unix_socket.h"
 #include "launcher/dmenu_ipc.h"
 #include "tests/test_check.h"
@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 #include <vector>
@@ -88,6 +89,48 @@ int main() {
   ::close(peers[1]);
   TEST_CHECK(!noctalia::ipc::peerHasUid(-1, ::geteuid()));
 
+  // The runtime directory must be an absolute directory, owned by us, with no group/other access.
+  {
+    const auto probeDir = makeTempDir();
+    TEST_CHECK(!probeDir.empty());
+    TEST_CHECK(noctalia::ipc::runtimeDirectoryProblem(probeDir.c_str()) == nullptr); // mkdtemp creates 0700
+    for (const mode_t loose : {0750, 0705, 0755, 0777}) {
+      TEST_CHECK(::chmod(probeDir.c_str(), loose) == 0);
+      TEST_CHECK(noctalia::ipc::runtimeDirectoryProblem(probeDir.c_str()) != nullptr);
+    }
+    TEST_CHECK(::chmod(probeDir.c_str(), 0700) == 0);
+    TEST_CHECK(noctalia::ipc::runtimeDirectoryProblem(probeDir.c_str()) == nullptr);
+    TEST_CHECK(noctalia::ipc::runtimeDirectoryProblem(nullptr) != nullptr);
+    TEST_CHECK(noctalia::ipc::runtimeDirectoryProblem("relative/dir") != nullptr);
+    TEST_CHECK(noctalia::ipc::runtimeDirectoryProblem((probeDir / "missing").c_str()) != nullptr);
+    TEST_CHECK(noctalia::ipc::runtimeDirectoryProblem("/proc/1/environ") != nullptr); // not a directory
+
+    // A group-readable runtime dir disables the servers and fails the client closed.
+    TEST_CHECK(::setenv("XDG_RUNTIME_DIR", probeDir.c_str(), 1) == 0);
+    TEST_CHECK(::setenv("WAYLAND_DISPLAY", "noctalia-ipc-service-test", 1) == 0);
+    TEST_CHECK(noctalia::ipc::runtimeDirectory() != nullptr);
+    TEST_CHECK(::chmod(probeDir.c_str(), 0755) == 0);
+    TEST_CHECK(noctalia::ipc::runtimeDirectory() == nullptr);
+    TEST_CHECK(noctalia::ipc::resolveSocketPath().empty());
+    IpcService looseIpc;
+    DmenuIpcService looseDmenu;
+    TEST_CHECK(!looseIpc.start());
+    TEST_CHECK(!looseDmenu.start());
+    TEST_CHECK(IpcClient::send("status") == 1);
+    TEST_CHECK(::chmod(probeDir.c_str(), 0700) == 0);
+
+    // Sockets are created owner-only even under a permissive umask, and the umask is restored.
+    const mode_t previousUmask = ::umask(0);
+    {
+      IpcService strictIpc;
+      TEST_CHECK(strictIpc.start());
+      struct stat st{};
+      TEST_CHECK(::stat(noctalia::ipc::resolveSocketPath().c_str(), &st) == 0);
+      TEST_CHECK((st.st_mode & 077) == 0);
+    }
+    TEST_CHECK(::umask(previousUmask) == 0);
+    std::filesystem::remove_all(probeDir);
+  }
 
   const auto runtimeDir = makeTempDir();
   TEST_CHECK(!runtimeDir.empty());
