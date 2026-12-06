@@ -1,0 +1,174 @@
+---
+phase: 1
+title: "Thanh bar"
+status: pending
+priority: P1
+effort: "tính lại sau thử nghiệm 0.5; ước lượng thô ban đầu 5-7 tuần"
+dependencies: [0]
+---
+
+# Phase 1: Thanh bar
+
+<!-- Updated: Red Team Session 1 - bỏ thư viện hình khối khỏi giai đoạn này; thêm mặt nạ/font/easing, ghi cấu hình, cầu nối trạng thái, đa ngôn ngữ, tên lớp quickshell:* -->
+
+## Goal
+
+Thanh bar ngang của end-4 chạy bằng `nitinol` trên phiên thật, đạt so sánh với ảnh chuẩn, thay bar của `qs` mà không làm hỏng panel nào còn ở shell cũ. Giai đoạn này chứng minh trọn kiến trúc và tạo ra "công thức port một panel" cho mọi giai đoạn sau.
+
+## Context
+
+- Nguồn: `II/modules/ii/bar/` (3.110 dòng, 29 file) và các widget `II/modules/common/widgets` mà chúng dùng.
+- Đầu vào từ giai đoạn 0: `ShellUi`, lớp mặt nạ, trục font, bezier, cầu nối Rust, `tokens.h`, mặc định cấu hình, ảnh chuẩn, `legacy-sync`, `just deploy`.
+- `verticalBar` thuộc giai đoạn 2.
+
+## Key insights
+
+- Bar không dùng thư viện hình khối Material: không file nào trong `II/modules/ii/bar` tham chiếu `MaterialShape`, `Shape` hay `Canvas`. Góc lõm làm bằng shader chữ nhật sẵn có (`invertFill` trong `lib/render/core/render_styles.h`).
+- Thứ bar cần ở engine là mặt nạ alpha và mặt nạ đảo (`ClippedProgressBar.qml`, `ClippedFilledCircularProgress.qml`, `RippleButton.qml`), blur trên lớp ngoài màn hình (`Workspaces.qml:87`), font biến thiên (`MaterialSymbol.qml:15-19`) và đường cong bezier (`Appearance.qml:252-263`).
+- Bar điều khiển panel khác qua singleton `GlobalStates` trong cùng tiến trình (`BarContent.qml:67,146,164,207,252`, `Media.qml:40`, `UtilButtons.qml:76`, `Workspaces.qml:68`). Khi bar sang `nitinol`, cần cầu nối sang `qs`.
+- Hiệu ứng mờ và trượt của mọi lớp đến từ quy tắc Hyprland khớp tên `quickshell:*` (`~/.config/hypr/hyprland/rules.lua:136-166`).
+- Bar ghi cấu hình (ghim tray tại `II/services/TrayService.qml:34`), nên phần ghi `config.json` phải có từ giai đoạn này.
+- `qs` ghi lại toàn bộ `config.json` mỗi khi cấu hình đổi (`II/modules/common/Config.qml:55-70`); trong thời gian song hành có hai bên ghi.
+
+## Quyết định thiết kế
+
+| Chủ đề | Quyết định |
+|---|---|
+| Engine | Làm lại cho sạch ba thứ đã thử ở 0.5: lớp ngoài màn hình có mặt nạ và blur, trục font biến thiên, bezier. Đây là thay đổi trong `lib/`, có test riêng |
+| Icon | Bảng mã Material Symbols trong `src/ii/kit/material_symbol.*`; không dùng bảng Tabler của engine |
+| Kit | `src/ii/kit/`: widget riêng của end-4. Màu lấy từ `ii::Appearance`, không lấy vai trò màu mặc định của engine |
+| Bar | `src/ii/bar/`, cài đặt qua `ShellUi`; nhận dịch vụ qua hàm truy cập `BarServices` của `Application` |
+| Tên lớp | Mỗi bề mặt dùng đúng chuỗi namespace của end-4 (`quickshell:bar`, `quickshell:popup`, ...). Kiểm bằng `hyprctl layers` |
+| Phím tắt | Đăng ký `hyprland-global-shortcuts-v1` với app id `quickshell` và tên y hệt bản gốc cho các phím thuộc panel đã chuyển. Không sửa cấu hình Hyprland ở giai đoạn này. Bước 1.0 kiểm chứng Hyprland có chấp nhận khi panel tương ứng đã gỡ khỏi `ii-legacy`; nếu không, phương án dự phòng là `hl.unbind` rồi gán lại trong `custom/keybinds.lua` (kiểm API có tồn tại trong Hyprland 0.57) |
+| IPC cũ | Mẩu chuyển tiếp trong `ii-legacy` giữ `IpcHandler` của panel đã chuyển, nên các lệnh `qs -c $qsConfig ipc call bar ...` trong `keybinds.lua` vẫn chạy |
+| Cầu nối trạng thái | `src/ii/legacy_panel_proxy.*`: nút trên bar gọi `qs -c ii-legacy ipc call <target> toggle` cho panel chưa chuyển (`sidebarLeft`, `sidebarRight`, `mediaControls`, `osk`, `search`). Chiều ngược lại: bản vá `GlobalStates.qml` trong `ii-legacy` đẩy `screenLocked`, trạng thái sidebar, overview, `superDown` sang `nitinol msg` |
+| Khi khóa | `nitinol` ẩn mọi bề mặt của mình khi nhận `screenLocked` từ `qs` |
+| Cấu hình | Module `config` trong `nitinol-services`: đọc, theo dõi (chịu được file bị thay thế), và ghi nguyên tử giữ nguyên khóa lạ. Mặc định từ `reference/end4/defaults/config.json` |
+| Trạng thái | Module `persistent`: tương đương `II/modules/common/Persistent.qml` (states.json), giữ định dạng |
+| Màu | Module `theme` đọc file màu do `matugen` sinh; `ii::Appearance` tính các màu dẫn xuất (port `ColorUtils.mix`, `transparentize`, `solveOverlayColor`) |
+| Thời tiết | Module `weather` gọi `wttr.in` như `II/services/Weather.qml:84`; thêm tên miền này vào danh sách cho phép. Không dùng `WeatherService` của Noctalia |
+| Ánh sáng đêm | Module `hyprsunset` (tương đương `II/services/Hyprsunset.qml`); không dùng `GammaService` của Noctalia để tránh hai bên cùng giữ gamma |
+| Đa ngôn ngữ | Nạp 15 file trong `II/translations/` qua `lib/i18n`; mọi chuỗi giao diện đi qua hàm dịch ngay từ widget đầu tiên |
+| Dịch vụ C++ dùng tạm | Pin, âm thanh, tray, MPRIS, tài nguyên hệ thống, Hyprland: dùng dịch vụ Noctalia nguyên trạng; việc thay bằng Rust thuộc giai đoạn 9 |
+
+## File inventory
+
+| File | Hành động | Test |
+|---|---|---|
+| `lib/render/scene/node.h`, `lib/render/backend/*`, `lib/render/programs/layer_program.*` | sửa/tạo: lớp ngoài màn hình, mặt nạ, blur | test render |
+| `lib/render/text/cairo_text_renderer.*` | sửa: trục biến thiên + khóa cache | test đo chữ |
+| `lib/render/animation/*` hoặc `src/ii/kit/anim.*` | tạo: bezier nhiều đoạn | test nội suy |
+| `src/ii/kit/{appearance,styled_text,material_symbol,ripple_button,bar_group,popup,tooltip,clipped_progress,circular_progress,round_corner}.{h,cpp}` | tạo | test layout |
+| `src/ii/bar/bar_panel.*`, `workspaces.*`, `systray.*`, `systray_menu.*` | tạo | ảnh chuẩn + test trạng thái |
+| `src/ii/bar/{clock,battery,resources,active_window,media,xkb,notif_count,util_buttons,weather,left_sidebar_button}.*` | tạo | test dữ liệu + ảnh |
+| `src/ii/bar/popups/{battery,clock,resources,weather}.*` | tạo | ảnh chuẩn |
+| `src/ii/legacy_panel_proxy.*` | tạo | test tích hợp với `qs` trong compositor lồng |
+| `protocols/hyprland-global-shortcuts-v1.xml`, `src/shell/wayland/hyprland/global_shortcuts.*` | thêm/tạo | test trong compositor lồng |
+| `core/crates/nitinol-services/src/{config,persistent,theme,weather,hyprsunset}/` | tạo | `cargo test` |
+| `core/crates/nitinol-core/src/bridge/{config,persistent,theme,weather,hyprsunset}.rs` | tạo | test tích hợp |
+| `src/core_bridge/*_store.{h,cpp}` | tạo | test tích hợp |
+| `tools/legacy-patches/{bar-stub.qml,globalstates-push.patch}` | tạo | chạy `legacy-sync` |
+| `src/ii/panels.tsv` | sửa: thêm `Bar` | - |
+| `docs/PORTING.md` | sửa: bảng QML → C++, công thức port | - |
+
+Kích thước từng mục được ước lượng lại ở bước 1.0, sau khi có số liệu từ 0.5.
+
+## Tasks & Steps
+
+### 1.0 Khảo sát riêng của giai đoạn
+
+- [ ] Đọc toàn bộ 29 file bar và các widget dùng chung chúng import; hoàn tất bảng "hiệu ứng QML → khả năng engine" bắt đầu ở 0.5.
+- [ ] Liệt kê mọi chỗ bar đọc/ghi `GlobalStates`, `Config`, `Persistent`.
+- [ ] Kiểm chứng đăng ký phím với app id `quickshell` khi `qs` đang chạy; ghi kết quả.
+- [ ] Liệt kê trường dữ liệu bar cần ở mỗi dịch vụ C++ và trường nào còn thiếu.
+- [ ] Ước lượng lại giai đoạn; ghi `reports/phase-01-scout.md`.
+
+### 1.1 Nhánh A: engine (C++)
+
+- [ ] Lớp ngoài màn hình + mặt nạ + blur, bản sạch.
+- [ ] Trục font biến thiên, bản sạch.
+- [ ] Bezier.
+
+### 1.2 Nhánh B: lõi Rust (song song với A sau khi chốt file cầu nối)
+
+- [ ] Chốt các file `bridge/*.rs` trước (kiểu dữ liệu, hàm snapshot, mã sự kiện).
+- [ ] `config`: đọc, theo dõi, ghi nguyên tử; test khứ hồi trên tệp mặc định sinh ra và trên tệp có khóa lạ; test hai bên cùng ghi.
+- [ ] `persistent`, `theme`, `weather`, `hyprsunset`.
+
+### 1.3 Nhánh C: kit, đa ngôn ngữ, bar
+
+- [ ] `ii::Appearance` và nạp bản dịch.
+- [ ] Kit theo danh sách chốt ở 1.0.
+- [ ] `bar_panel`: bề mặt, vùng dành riêng, nền, bóng, góc theo `bar.cornerStyle`, `bar.bottom`, `bar.borderless`, `bar.showBackground`, tự ẩn.
+- [ ] Widget: clock → workspaces → active_window → battery → resources → media → xkb → notif_count → util_buttons → weather → left_sidebar_button.
+- [ ] Systray và menu ngữ cảnh.
+- [ ] Popup: battery, clock, resources, weather.
+- [ ] Sau mỗi widget: so với ảnh chuẩn trong compositor lồng.
+
+### 1.4 Phím tắt, IPC, cầu nối trạng thái
+
+- [ ] Extension `global_shortcuts`; `quickshell:barToggle`, `quickshell:workspaceNumber` (nhấn/nhả).
+- [ ] `legacy_panel_proxy` cho các nút mở panel chưa chuyển.
+- [ ] Bản vá `GlobalStates.qml` đẩy trạng thái sang `nitinol`; `nitinol` ẩn bề mặt khi khóa.
+- [ ] Mẩu chuyển tiếp IPC `bar` trong `ii-legacy`.
+
+### 1.5 Chuyển giao trên phiên thật
+
+- [ ] `just deploy`; `legacy-sync` với `Bar`; `custom/variables.lua` đặt `qsConfig = "ii-legacy"`; `custom/execs.lua` khởi động `nitinol.service`.
+- [ ] Kiểm tra sau đăng nhập: `busctl --user status org.freedesktop.Notifications` thuộc `qs`; `hyprctl layers` có `quickshell:bar` của `nitinol`; mỗi phím của bar gây đúng một hành động.
+- [ ] Dùng thật ít nhất 3 ngày; ghi lỗi.
+- [ ] Thử đường lùi: bỏ hai dòng trong `custom/`, đăng nhập lại.
+
+### 1.6 Đo và chốt
+
+- [ ] Đo PSS của `nitinol` (bản release) và của `qs` (ii-legacy); theo dõi tổng hai số qua các giai đoạn.
+- [ ] Chốt ngưỡng ảnh; viết "Công thức port một panel" trong `docs/PORTING.md`.
+- [ ] Tag `p1-done`.
+
+## Dependency map
+
+- 1.0 → {1.1 ∥ 1.2}; 1.3 cần 1.1 và dùng dữ liệu giả cho đến khi 1.2 xong; 1.4 song song với 1.3; 1.5 cần 1.3 + 1.4.
+- Xuất sang giai đoạn sau: kit, `ii::Appearance`, lớp mặt nạ, đa ngôn ngữ, `config`/`persistent`, `global_shortcuts`, `legacy_panel_proxy`, công thức port.
+
+## Test scenario matrix
+
+| Mức | Kịch bản | Cách kiểm |
+|---|---|---|
+| Critical | Bar chạy 3 ngày trên phiên thật không crash; nếu crash thì tự khởi động lại | dùng thật + `journalctl --user` |
+| Critical | Khi `qs` khóa màn hình, không bề mặt nào của `nitinol` hiển thị | khóa thử với bar và một popup đang mở |
+| Critical | Thông báo vẫn tới `qs` trong suốt giai đoạn | `notify-send` + `busctl` |
+| Critical | Lùi về bar cũ trong một lần đăng nhập | kịch bản 1.5 |
+| Critical | Ghi cấu hình không làm mất khóa nào, kể cả khi `qs` ghi đồng thời | test khứ hồi + test hai bên ghi |
+| High | Nút trên bar mở được sidebar trái/phải, media, bàn phím ảo, tìm kiếm ở shell cũ | thủ công theo kịch bản |
+| High | Bar và 4 popup đạt so sánh cấu trúc | `tools/golden-diff.sh` |
+| High | Bar có blur và hiệu ứng trượt như bản gốc | `hyprctl layers` + quan sát |
+| High | Mỗi phím của bar gây đúng một hành động | thủ công |
+| High | Đổi `config.json` áp dụng không cần khởi động lại | test tích hợp |
+| High | Tray: icon, click trái/phải, menu lồng nhau; ghim được lưu | thủ công với 3 ứng dụng |
+| Medium | Đổi ngôn ngữ giao diện đổi chuỗi trên bar | thủ công |
+| Medium | Scale 1.25 và 2 | compositor lồng |
+
+## Verification
+
+```
+just check
+cargo test --manifest-path core/Cargo.toml
+tools/golden-diff.sh bar bar-popup-battery bar-popup-clock bar-popup-resources bar-popup-weather
+tools/mem-measure.sh "$(pgrep -x nitinol)"
+```
+
+## Risk Assessment
+
+| Rủi ro | Tín hiệu | Phản ứng |
+|---|---|---|
+| Hyprland từ chối đăng ký `quickshell:*` từ `nitinol` | lỗi ở 1.0 | dùng phương án `hl.unbind` + gán lại; nếu API không có, sửa trực tiếp file gốc và ghi vào danh sách việc sau cập nhật dots |
+| Chữ khác Qt làm lệch bố cục | so sánh cấu trúc trượt ở vùng chữ | chỉnh thước đo chữ trong kit; kiểm chữ bằng mắt theo quy trình 0.10 |
+| Dịch vụ C++ thiếu trường dữ liệu | phát hiện ở 1.0 | bổ sung tối thiểu vào dịch vụ C++; ghi vào danh sách giai đoạn 9 |
+| Hai bên cùng ghi `config.json` | mất thay đổi | `nitinol` đọc lại ngay trước khi ghi và chỉ đổi khóa mình sở hữu |
+| Vượt gấp đôi ước lượng đã tính lại | theo dõi ở 1.6 | dừng và báo lại |
+
+## Security
+
+- `config` không thực thi nội dung; các khóa chứa lệnh (`apps.*`, `search.prefix.shellCommand`) chỉ được chạy qua trình khởi chạy duy nhất định ở giai đoạn 0.
+- `legacy_panel_proxy` gọi `qs` bằng mảng tham số với tên target cố định trong mã.
+- `weather` chỉ gọi tên miền trong danh sách cho phép.
