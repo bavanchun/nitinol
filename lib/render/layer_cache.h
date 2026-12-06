@@ -20,7 +20,7 @@ struct LayerCacheKey {
   float renderScale = 1.0F;
   float textScale = 1.0F;
   std::uint64_t textMetricsGeneration = 0;
-  std::uint64_t gpuResourceGeneration = 0;
+  std::uint64_t glyphTextureGeneration = 0;
   bool hasMask = false;
   bool clipChildren = false;
   // Gaussian radius in buffer pixels (0 = none).

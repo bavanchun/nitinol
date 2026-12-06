@@ -259,7 +259,16 @@ void RenderContext::releaseSurfaceLayers(const RenderTarget& target) {
 bool RenderContext::renderSceneToFramebuffer(
     RenderFramebuffer& framebuffer, Node* sceneRoot, float logicalWidth, float logicalHeight, float renderScale
 ) {
-  if (m_backend == nullptr || m_graphicsResetPending || !framebuffer.valid() || !m_backend->makeCurrentNoSurface()) {
+  if (m_backend == nullptr
+      || m_graphicsResetPending
+      || !framebuffer.valid()
+      || !std::isfinite(logicalWidth)
+      || logicalWidth <= 0.0F
+      || !std::isfinite(logicalHeight)
+      || logicalHeight <= 0.0F
+      || !std::isfinite(renderScale)
+      || renderScale <= 0.0F
+      || !m_backend->makeCurrentNoSurface()) {
     return false;
   }
   m_layerCache.collect();
@@ -272,6 +281,7 @@ bool RenderContext::renderSceneToFramebuffer(
 
   const auto bw = static_cast<float>(framebuffer.width());
   const auto bh = static_cast<float>(framebuffer.height());
+  UiPhaseScope renderPhase(UiPhase::Render);
   m_targetStack.push_back({&framebuffer, framebuffer.width(), framebuffer.height()});
   bindTarget(&framebuffer, framebuffer.width(), framebuffer.height());
   m_backend->setBlendMode(RenderBlendMode::PremultipliedAlpha);
@@ -364,7 +374,10 @@ TextureManager& RenderContext::textureManager() {
   return m_backend->textureManager();
 }
 
-void RenderContext::invalidateGpuResourcesNextFrame() noexcept { invalidateGlyphTexturesNextFrame(); }
+void RenderContext::invalidateGpuResourcesNextFrame() noexcept {
+  ++m_gpuResourceGeneration;
+  invalidateGlyphTexturesNextFrame();
+}
 
 void RenderContext::handleGraphicsReset(RenderGraphicsResetStatus status) {
   if (m_graphicsResetPending) {
@@ -655,7 +668,9 @@ void RenderContext::renderLayer(
   if (opacity <= 0.0F) {
     return;
   }
-  if (!(left >= std::numeric_limits<std::int32_t>::min()
+  if (!(layer->width() > 0.0F
+        && layer->height() > 0.0F
+        && left >= std::numeric_limits<std::int32_t>::min()
         && top >= std::numeric_limits<std::int32_t>::min()
         && right <= std::numeric_limits<std::int32_t>::max()
         && bottom <= std::numeric_limits<std::int32_t>::max()
@@ -706,7 +721,7 @@ void RenderContext::renderLayer(
   key.renderScale = renderScale;
   key.textScale = m_frameTextScale;
   key.textMetricsGeneration = m_textMetricsGeneration;
-  key.gpuResourceGeneration = m_gpuResourceGeneration;
+  key.glyphTextureGeneration = m_glyphTextureGeneration;
   key.hasMask = layer->mask() != nullptr;
   key.clipChildren = layer->clipChildren();
   key.blurRadius = std::min(layer->blurRadius() * std::max(scaleX, scaleY), 40.0F);

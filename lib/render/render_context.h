@@ -63,7 +63,7 @@ public:
   // the context current. Used to recover from GPU memory loss across
   // suspend/resume.
   void invalidateGlyphTexturesNextFrame() noexcept {
-    ++m_gpuResourceGeneration;
+    ++m_glyphTextureGeneration;
     m_glyphTexturesDirty = true;
   }
   void invalidateGpuResourcesNextFrame() noexcept;
@@ -141,6 +141,7 @@ private:
   bool m_textBaseDirRtl = false;
   std::uint64_t m_textMetricsGeneration = 1;
   std::uint64_t m_gpuResourceGeneration = 0;
+  std::uint64_t m_glyphTextureGeneration = 0;
   bool m_glyphTexturesDirty = false;
   bool m_graphicsResetPending = false;
   GlSharedContext* m_shared = nullptr;

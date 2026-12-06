@@ -90,7 +90,7 @@ void LayerCompositeProgram::draw(
     return;
   }
   if (maskMode != LayerMaskMode::None && !mask.valid()) {
-    maskMode = LayerMaskMode::None;
+    return;
   }
 
   const auto tw = static_cast<float>(targetWidth);

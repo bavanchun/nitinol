@@ -168,12 +168,19 @@ namespace {
     clip->setClipChildren(true);
     auto layer = std::make_unique<LayerNode>();
     layer->setSize(60, 20);
+    layer->setMask(rect(0, 0, 60, 20, kRed));
     layer->addChild(rect(0, 0, 60, 20, kRed));
     clip->addChild(std::move(layer));
+    clip->addChild(rect(25, 5, 20, 10, kGreen));
     root.addChild(std::move(clip));
-    const Image img = h.render(root, 60, 20, 1.0F);
-    TEST_CHECK(near(img.at(10, 10).a, 1.0F));
-    TEST_CHECK(img.at(40, 10).a == 0.0F);
+    root.addChild(rect(50, 5, 10, 10, kGreen));
+    for (int frame = 0; frame < 2; ++frame) {
+      const Image img = h.render(root, 60, 20, 1.0F);
+      TEST_CHECK(near(img.at(10, 10).r, 1.0F));
+      TEST_CHECK(near(img.at(27, 10).g, 1.0F));
+      TEST_CHECK(img.at(40, 10).a == 0.0F);
+      TEST_CHECK(near(img.at(55, 10).g, 1.0F));
+    }
   }
 
   void transformedScissorCase(Harness& h) {
@@ -260,6 +267,25 @@ namespace {
     layer->setMask(nullptr); // mask removed: its texture is released
     h.render(root, 80, 40, 2.0F);
     TEST_CHECK(layer->layerTextureBytes() == 100U * 60U * 4U);
+    const auto beforeGlyphRefresh = layer->layerRenderCount();
+    h.context.invalidateGlyphTexturesNextFrame();
+    h.render(root, 80, 40, 2.0F);
+    TEST_CHECK(layer->layerRenderCount() == beforeGlyphRefresh + 1);
+  }
+
+  void emptyBoundsCase(Harness& h) {
+    LayerNode layer;
+    layer.setPosition(10, 10);
+    layer.setSize(30, 20);
+    layer.setRotation(0.5F);
+    layer.addChild(rect(0, 0, 30, 20, kRed));
+    TEST_CHECK(near(h.render(layer, 60, 40, 1.0F).at(25, 20).r, 1.0F));
+    layer.setSize(0, 20);
+    const Image empty = h.render(layer, 60, 40, 1.0F);
+    for (std::size_t i = 3; i < empty.data.size(); i += 4) {
+      TEST_CHECK(empty.data[i] == 0);
+    }
+    TEST_CHECK(layer.layerTextureBytes() == 0);
   }
 
   void childRemovalCase(Harness& h) {
@@ -369,6 +395,7 @@ int main() {
   scissorCase(h);
   transformedScissorCase(h);
   cacheCase(h);
+  emptyBoundsCase(h);
   childRemovalCase(h);
   hiddenChangeCase(h);
   blurCase(h);
