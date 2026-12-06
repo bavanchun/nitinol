@@ -1,4 +1,5 @@
 #include "system/weather_service.h"
+#include "app/shell_identity.h"
 
 #include "config/config_service.h"
 #include "core/log.h"
@@ -690,16 +691,16 @@ bool WeatherService::coordinatesValid() const noexcept {
       && m_resolvedLongitude <= 180.0;
 }
 
-std::filesystem::path WeatherService::transportCacheDir() { return std::filesystem::path("/tmp") / "noctalia-weather"; }
+std::filesystem::path WeatherService::transportCacheDir() { return std::filesystem::path("/tmp") / NITINOL_NAME "-weather"; }
 
 std::filesystem::path WeatherService::stateCacheFilePath() {
   if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg != nullptr && xdg[0] != '\0') {
-    return std::filesystem::path(xdg) / "noctalia" / "weather.json";
+    return std::filesystem::path(xdg) / NITINOL_NAME / "weather.json";
   }
   if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
-    return std::filesystem::path(home) / ".cache" / "noctalia" / "weather.json";
+    return std::filesystem::path(home) / ".cache" / NITINOL_NAME / "weather.json";
   }
-  return std::filesystem::path("/tmp") / "noctalia-weather-cache.json";
+  return std::filesystem::path("/tmp") / NITINOL_NAME "-weather-cache.json";
 }
 
 std::string WeatherService::formatCoordinate(double value) { return std::format("{:.4F}", value); }

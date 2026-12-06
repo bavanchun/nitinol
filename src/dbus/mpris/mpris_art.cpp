@@ -1,4 +1,5 @@
 #include "dbus/mpris/mpris_art.h"
+#include "app/shell_identity.h"
 
 #include "dbus/mpris/mpris_service.h"
 #include "net/http_client.h"
@@ -212,7 +213,7 @@ namespace mpris {
   std::string normalizeArtPath(std::string_view artUrl) { return uri::normalizeFileUrl(artUrl); }
 
   std::filesystem::path artCachePath(std::string_view artUrl) {
-    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / "noctalia-media-art";
+    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / NITINOL_NAME "-media-art";
     const std::size_t hash = std::hash<std::string_view>{}(artUrl);
     return cacheDir / (std::to_string(hash) + ".img");
   }

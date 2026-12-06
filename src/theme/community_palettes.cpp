@@ -1,4 +1,5 @@
 #include "theme/community_palettes.h"
+#include "app/shell_identity.h"
 
 #include "core/deferred_call.h"
 #include "core/log.h"
@@ -168,7 +169,7 @@ namespace noctalia::theme {
     if (!state.empty()) {
       return std::filesystem::path(state) / "community-palettes";
     }
-    return std::filesystem::path("/tmp") / "noctalia" / "community-palettes";
+    return std::filesystem::path("/tmp") / NITINOL_NAME / "community-palettes";
   }
 
   std::filesystem::path communityPaletteCachePath(std::string_view name) {

@@ -20,7 +20,7 @@ namespace {
   // Anonymous file backing for a tiny SHM pool. We use memfd_create so the fd
   // is never visible on the filesystem.
   int createAnonFd(std::size_t size) {
-    int fd = memfd_create("noctalia-click-shield", MFD_CLOEXEC);
+    int fd = memfd_create("nitinol-click-shield", MFD_CLOEXEC);
     if (fd < 0) {
       return -1;
     }

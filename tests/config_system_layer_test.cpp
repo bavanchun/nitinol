@@ -17,18 +17,18 @@ namespace {
         : m_root(std::filesystem::temp_directory_path() / (std::string(name) + "-" + std::to_string(::getpid()))) {
       std::filesystem::remove_all(m_root);
       std::filesystem::create_directories(userDir());
-      std::filesystem::create_directories(m_root / "state" / "noctalia");
+      std::filesystem::create_directories(m_root / "state" / "nitinol");
       std::filesystem::create_directories(m_root / "data");
-      ::setenv("NOCTALIA_CONFIG_HOME", (m_root / "config").c_str(), 1);
-      ::setenv("NOCTALIA_STATE_HOME", (m_root / "state").c_str(), 1);
-      ::setenv("NOCTALIA_DATA_HOME", (m_root / "data").c_str(), 1);
+      ::setenv("NITINOL_CONFIG_HOME", (m_root / "config").c_str(), 1);
+      ::setenv("NITINOL_STATE_HOME", (m_root / "state").c_str(), 1);
+      ::setenv("NITINOL_DATA_HOME", (m_root / "data").c_str(), 1);
     }
 
     ~TestRoot() {
       ::unsetenv("XDG_CONFIG_DIRS");
-      ::unsetenv("NOCTALIA_CONFIG_HOME");
-      ::unsetenv("NOCTALIA_STATE_HOME");
-      ::unsetenv("NOCTALIA_DATA_HOME");
+      ::unsetenv("NITINOL_CONFIG_HOME");
+      ::unsetenv("NITINOL_STATE_HOME");
+      ::unsetenv("NITINOL_DATA_HOME");
       std::filesystem::remove_all(m_root);
     }
 
@@ -36,7 +36,7 @@ namespace {
     TestRoot& operator=(const TestRoot&) = delete;
 
     [[nodiscard]] std::filesystem::path base(const std::string_view name) const { return m_root / name; }
-    [[nodiscard]] std::filesystem::path userDir() const { return m_root / "config" / "noctalia"; }
+    [[nodiscard]] std::filesystem::path userDir() const { return m_root / "config" / "nitinol"; }
 
   private:
     std::filesystem::path m_root;
@@ -57,7 +57,7 @@ namespace {
   void checkSystemLayerKeepsBuiltinDefaults() {
     const TestRoot root("noctalia-system-layer-defaults");
     setSystemBases(root.base("vendor").string());
-    writeWallpaper(root.base("vendor") / "noctalia" / "10-vendor.toml", "/usr/share/backgrounds/vendor.png");
+    writeWallpaper(root.base("vendor") / "nitinol" / "10-vendor.toml", "/usr/share/backgrounds/vendor.png");
 
     const ConfigService config;
     TEST_CHECK(config.getWallpaperPath("DP-1") == "/usr/share/backgrounds/vendor.png");
@@ -69,8 +69,8 @@ namespace {
   void checkFirstSystemBaseIsMostImportant() {
     const TestRoot root("noctalia-system-layer-order");
     setSystemBases(root.base("admin").string() + ":" + root.base("vendor").string());
-    writeWallpaper(root.base("admin") / "noctalia" / "config.toml", "/admin.png");
-    writeWallpaper(root.base("vendor") / "noctalia" / "config.toml", "/vendor.png");
+    writeWallpaper(root.base("admin") / "nitinol" / "config.toml", "/admin.png");
+    writeWallpaper(root.base("vendor") / "nitinol" / "config.toml", "/vendor.png");
 
     const ConfigService config;
     TEST_CHECK(config.getWallpaperPath("DP-1") == "/admin.png");
@@ -80,8 +80,8 @@ namespace {
     const TestRoot root("noctalia-system-layer-repeat");
     const std::string admin = root.base("admin").string();
     setSystemBases(admin + ":" + root.base("vendor").string() + ":" + admin + "/");
-    writeWallpaper(root.base("admin") / "noctalia" / "config.toml", "/admin.png");
-    writeWallpaper(root.base("vendor") / "noctalia" / "config.toml", "/vendor.png");
+    writeWallpaper(root.base("admin") / "nitinol" / "config.toml", "/admin.png");
+    writeWallpaper(root.base("vendor") / "nitinol" / "config.toml", "/vendor.png");
 
     const ConfigService config;
     TEST_CHECK(config.getWallpaperPath("DP-1") == "/admin.png");
@@ -90,7 +90,7 @@ namespace {
   void checkUserAndSettingsOutrankSystem() {
     const TestRoot root("noctalia-system-layer-precedence");
     setSystemBases(root.base("vendor").string());
-    writeWallpaper(root.base("vendor") / "noctalia" / "config.toml", "/vendor.png");
+    writeWallpaper(root.base("vendor") / "nitinol" / "config.toml", "/vendor.png");
     writeWallpaper(root.userDir() / "config.toml", "/user.png");
 
     ConfigService config;
@@ -103,7 +103,7 @@ namespace {
   void checkUserAutoloadOptOutKeepsSystemLayer() {
     const TestRoot root("noctalia-system-layer-autoload");
     setSystemBases(root.base("vendor").string());
-    writeFile(root.base("vendor") / "noctalia" / "config.toml", "[theme]\nmode = \"light\"\n");
+    writeFile(root.base("vendor") / "nitinol" / "config.toml", "[theme]\nmode = \"light\"\n");
     writeFile(root.userDir() / "config.toml", "[include]\nautoload = false\n");
     writeWallpaper(root.userDir() / "other.toml", "/skipped.png");
 
@@ -115,7 +115,7 @@ namespace {
   void checkUserDirListedAsSystemBaseKeepsUserPrecedence() {
     const TestRoot root("noctalia-system-layer-user-dir");
     setSystemBases(root.base("vendor").string() + ":" + root.userDir().parent_path().string());
-    writeWallpaper(root.base("vendor") / "noctalia" / "config.toml", "/vendor.png");
+    writeWallpaper(root.base("vendor") / "nitinol" / "config.toml", "/vendor.png");
     writeWallpaper(root.userDir() / "config.toml", "/user.png");
 
     const ConfigService config;

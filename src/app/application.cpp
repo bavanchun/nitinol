@@ -2,6 +2,7 @@
 
 #include "app/build_info.h"
 #include "app/main_loop.h"
+#include "app/shell_identity.h"
 #include "compositors/umbriel/umbriel_audio_provider.h"
 #include "config/config_types.h"
 #include "core/deferred_call.h"
@@ -164,7 +165,7 @@ Application::~Application() {
 void Application::run(const std::function<void()>& startupReadyCallback) {
   initLogFile();
   initLogLevelFromEnvironment();
-  kLog.info("noctalia {}", noctalia::build_info::displayVersion());
+  kLog.info(NITINOL_NAME " {}", noctalia::build_info::displayVersion());
   // Claim the tray watcher name first. The tray UI itself is wired up later.
   // Item callbacks run from deferred work on the main loop, after the shell
   // is initialized.

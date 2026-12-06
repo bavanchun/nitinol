@@ -1,4 +1,5 @@
 #include "shell/notification/notification_toast.h"
+#include "app/shell_identity.h"
 
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
@@ -543,7 +544,7 @@ namespace {
   }
 
   std::filesystem::path remoteIconCachePath(std::string_view url) {
-    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / "noctalia-notification-icons";
+    const std::filesystem::path cacheDir = std::filesystem::path("/tmp") / NITINOL_NAME "-notification-icons";
     const std::size_t hash = std::hash<std::string_view>{}(url);
     return cacheDir / (std::to_string(hash) + ".img");
   }

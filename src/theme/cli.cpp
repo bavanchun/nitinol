@@ -1,6 +1,7 @@
 #include "theme/cli.h"
 
 #include "cli/parse.h"
+#include "app/shell_identity.h"
 #include "cli/schema_theme.h"
 #include "config/config_service.h"
 #include "config/toml.h" // IWYU pragma: keep
@@ -385,7 +386,7 @@ namespace noctalia::theme {
 
   int runCli(int argc, char* argv[]) {
     auto parsed = cli::parseOrReport(
-        cli::kThemeCmd, "noctalia theme", std::span<char* const>{argv + 2, static_cast<std::size_t>(argc - 2)}
+        cli::kThemeCmd, NITINOL_NAME " theme", std::span<char* const>{argv + 2, static_cast<std::size_t>(argc - 2)}
     );
     if (!parsed) {
       return 1;
@@ -436,7 +437,7 @@ namespace noctalia::theme {
     }
 
     if (!imagePath && !themeJsonPath) {
-      std::println(stderr, "error: theme requires an image path or --theme-json (try: noctalia theme --help)");
+      std::println(stderr, "error: theme requires an image path or --theme-json (try: " NITINOL_NAME " theme --help)");
       return 1;
     }
 

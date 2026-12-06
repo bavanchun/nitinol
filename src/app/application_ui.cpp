@@ -131,7 +131,7 @@ void Application::initUiRenderSurfacesAndSettings() {
     m_desktopWidgetsController.toggleEdit();
     if (!wasEditing && m_desktopWidgetsController.isEditing()) {
       notify::info(
-          "Noctalia", i18n::tr("notifications.internal.desktop-widgets-editor"),
+          "Nitinol", i18n::tr("notifications.internal.desktop-widgets-editor"),
           i18n::tr("notifications.internal.desktop-widgets-editor-enabled")
       );
     }
@@ -142,7 +142,7 @@ void Application::initUiRenderSurfacesAndSettings() {
     }
     if (m_lockScreen.isActive()) {
       notify::info(
-          "Noctalia", i18n::tr("notifications.internal.lockscreen-widgets-editor"),
+          "Nitinol", i18n::tr("notifications.internal.lockscreen-widgets-editor"),
           i18n::tr("notifications.internal.lockscreen-widgets-editor-blocked-locked")
       );
       return;
@@ -154,7 +154,7 @@ void Application::initUiRenderSurfacesAndSettings() {
     m_lockscreenWidgetsController.toggleEdit();
     if (!wasEditing && m_lockscreenWidgetsController.isEditing()) {
       notify::info(
-          "Noctalia", i18n::tr("notifications.internal.lockscreen-widgets-editor"),
+          "Nitinol", i18n::tr("notifications.internal.lockscreen-widgets-editor"),
           i18n::tr("notifications.internal.lockscreen-widgets-editor-enabled")
       );
     }
@@ -172,7 +172,7 @@ void Application::initUiRenderSurfacesAndSettings() {
     m_settingsWindow.onExternalOptionsChanged();
     m_settingsWindow.markSettingsWriteSuccess(true);
     notify::info(
-        "Noctalia", i18n::tr("notifications.internal.wallpaper-palette-export"),
+        "Nitinol", i18n::tr("notifications.internal.wallpaper-palette-export"),
         i18n::tr("notifications.internal.wallpaper-palette-export-success", "name", paletteName)
     );
   });
@@ -194,7 +194,7 @@ void Application::performGreeterSync(bool quiet) {
       if (success) {
         if (!quiet) {
           notify::info(
-              "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
+              "Nitinol", i18n::tr("notifications.internal.greeter-sync"),
               i18n::tr("notifications.internal.greeter-sync-success")
           );
         }
@@ -202,7 +202,7 @@ void Application::performGreeterSync(bool quiet) {
       }
       if (quiet) {
         notify::error(
-            "Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
+            "Nitinol", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
         );
       } else {
         m_settingsWindow.markSettingsWriteError(i18n::tr("settings.errors.sync-greeter"));
@@ -222,7 +222,7 @@ void Application::performGreeterSync(bool quiet) {
   if (launch == greeter::GreeterSyncLaunch::Failed) {
     if (quiet) {
       notify::error(
-          "Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
+          "Nitinol", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
       );
     } else {
       m_settingsWindow.markSettingsWriteError(i18n::tr("settings.errors.sync-greeter"));
@@ -232,11 +232,11 @@ void Application::performGreeterSync(bool quiet) {
   if (launch == greeter::GreeterSyncLaunch::StagedOnly) {
     if (quiet) {
       notify::error(
-          "Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
+          "Nitinol", i18n::tr("notifications.internal.greeter-sync"), i18n::tr("settings.errors.sync-greeter")
       );
     } else {
       notify::info(
-          "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
+          "Nitinol", i18n::tr("notifications.internal.greeter-sync"),
           i18n::tr("notifications.internal.greeter-sync-pending-manual")
       );
     }
@@ -255,7 +255,7 @@ void Application::performGreeterSync(bool quiet) {
     } else if (!legacySync && !customPrivilege && !polkitAgentActive) {
       pendingBodyKey = "notifications.internal.greeter-sync-pending-console";
     }
-    notify::info("Noctalia", i18n::tr("notifications.internal.greeter-sync"), i18n::tr(pendingBodyKey));
+    notify::info("Nitinol", i18n::tr("notifications.internal.greeter-sync"), i18n::tr(pendingBodyKey));
   }
 
   if (!quiet) {
@@ -269,7 +269,7 @@ void Application::performGreeterSync(bool quiet) {
           return;
         }
         notify::error(
-            "Noctalia", i18n::tr("notifications.internal.greeter-sync"),
+            "Nitinol", i18n::tr("notifications.internal.greeter-sync"),
             i18n::tr(
                 inSessionPolkit  ? "notifications.internal.greeter-sync-timeout"
                     : legacySync ? "notifications.internal.greeter-sync-timeout-manual"
@@ -720,14 +720,14 @@ void Application::initPanelManagerAndPanels() {
       m_launcherPanel->clearUsage();
     }
     notify::info(
-        "Noctalia", i18n::tr("notifications.internal.launcher-usage-reset"),
+        "Nitinol", i18n::tr("notifications.internal.launcher-usage-reset"),
         i18n::tr("notifications.internal.launcher-usage-reset-success")
     );
   });
   m_settingsWindow.setResetScreenTime([this] {
     m_screenTimeService.clearAll();
     notify::info(
-        "Noctalia", i18n::tr("notifications.internal.screen-time-reset"),
+        "Nitinol", i18n::tr("notifications.internal.screen-time-reset"),
         i18n::tr("notifications.internal.screen-time-reset-success")
     );
   });

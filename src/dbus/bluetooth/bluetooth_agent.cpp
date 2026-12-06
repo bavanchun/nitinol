@@ -1,4 +1,5 @@
 #include "dbus/bluetooth/bluetooth_agent.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 #include "dbus/system_bus.h"
@@ -17,7 +18,7 @@ namespace {
 
   const sdbus::ServiceName kBluezBusName{"org.bluez"};
   const sdbus::ObjectPath kBluezRoot{"/org/bluez"};
-  const sdbus::ObjectPath kAgentObjectPath{"/org/noctalia/BluetoothAgent"};
+  const sdbus::ObjectPath kAgentObjectPath{NITINOL_DBUS_PATH_PREFIX "/BluetoothAgent"};
   constexpr auto kAgentInterface = "org.bluez.Agent1";
   constexpr auto kAgentManagerInterface = "org.bluez.AgentManager1";
   constexpr auto kCapability = "KeyboardDisplay";

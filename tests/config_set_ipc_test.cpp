@@ -34,9 +34,9 @@ int main() {
   const std::filesystem::path root =
       std::filesystem::temp_directory_path() / ("noctalia-config-set-ipc-" + std::to_string(::getpid()));
   std::filesystem::remove_all(root);
-  writeFile(root / "config" / "noctalia" / "config.toml", "[plugins]\nenabled = [\"me/demo\"]\n");
+  writeFile(root / "config" / "nitinol" / "config.toml", "[plugins]\nenabled = [\"me/demo\"]\n");
   writeFile(
-      root / "data" / "noctalia" / "plugins" / "demo" / "plugin.toml",
+      root / "data" / "nitinol" / "plugins" / "demo" / "plugin.toml",
       "id = \"me/demo\"\n"
       "name = \"Demo\"\n"
       "version = \"1.0.0\"\n"
@@ -55,10 +55,10 @@ int main() {
       "id = \"main\"\n"
       "entry = \"main.luau\"\n"
   );
-  ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
-  ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+  ::setenv("NITINOL_CONFIG_HOME", (root / "config").c_str(), 1);
+  ::setenv("NITINOL_DATA_HOME", (root / "data").c_str(), 1);
   ::setenv("XDG_STATE_HOME", (root / "state").c_str(), 1);
-  const std::filesystem::path overridesPath = root / "state" / "noctalia" / "settings.toml";
+  const std::filesystem::path overridesPath = root / "state" / "nitinol" / "settings.toml";
 
   {
     ConfigService config;

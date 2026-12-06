@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/poll_source.h"
+#include "app/shell_identity.h"
 #include "security/secure_buffer.h"
 
 #include <functional>
@@ -13,7 +14,7 @@
 
 namespace security {
 
-  inline constexpr std::string_view SecretStoreSchemaName = "dev.noctalia.Secret";
+  inline constexpr std::string_view SecretStoreSchemaName = NITINOL_DBUS_PREFIX ".Secret";
 
   struct SecretId {
     std::string scope;

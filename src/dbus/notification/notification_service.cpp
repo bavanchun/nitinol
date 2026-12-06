@@ -1,4 +1,5 @@
 #include "notification_service.h"
+#include "app/shell_identity.h"
 
 #include "compositors/compositor_detect.h"
 #include "core/log.h"
@@ -622,5 +623,5 @@ void NotificationService::emitNotificationReplied(
 }
 
 std::tuple<std::string, std::string, std::string, std::string> NotificationService::onGetServerInformation() {
-  return {"noctalia", "noctalia-dev", NOCTALIA_VERSION, "1.2"};
+  return {NITINOL_NAME, NITINOL_NAME, NOCTALIA_VERSION, "1.2"};
 }

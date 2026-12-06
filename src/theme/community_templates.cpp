@@ -1,4 +1,5 @@
 #include "theme/community_templates.h"
+#include "app/shell_identity.h"
 
 #include "config/toml.h" // IWYU pragma: keep
 #include "core/deferred_call.h"
@@ -30,7 +31,7 @@ namespace noctalia::theme {
 
     constexpr Logger kLog("community_templates");
     constexpr std::string_view kCatalogUrl = "https://api.noctalia.dev/templates";
-    constexpr std::string_view kCacheMetadataFilename = ".noctalia-cache.json";
+    constexpr std::string_view kCacheMetadataFilename = "." NITINOL_NAME "-cache.json";
 
     std::string templateReadmeUrl(std::string_view id) {
       return std::format("https://github.com/noctalia-dev/community-templates/blob/main/{}/README.md", id);
@@ -992,7 +993,7 @@ namespace noctalia::theme {
     if (!state.empty()) {
       return std::filesystem::path(state) / "community-templates";
     }
-    return std::filesystem::path("/tmp") / "noctalia" / "community-templates";
+    return std::filesystem::path("/tmp") / NITINOL_NAME / "community-templates";
   }
 
   std::filesystem::path communityTemplateDir(std::string_view id) {

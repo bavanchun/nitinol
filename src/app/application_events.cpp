@@ -1,5 +1,6 @@
 #include "application.h"
 #include "application_internal.h"
+#include "app/shell_identity.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "dbus/bluetooth/bluetooth_service.h"
@@ -26,7 +27,7 @@ namespace {
   std::string_view powerProfileOriginName(PowerProfilesChangeOrigin origin) {
     switch (origin) {
     case PowerProfilesChangeOrigin::Noctalia:
-      return "noctalia";
+      return NITINOL_NAME;
     case PowerProfilesChangeOrigin::External:
       return "external";
     }
@@ -223,9 +224,9 @@ void Application::onPowerProfileChangedForEvents(const PowerProfilesState& state
     }
     m_hookManager.fire(
         HookKind::PowerProfileChanged,
-        {{"NOCTALIA_POWER_PROFILE", state.activeProfile},
-         {"NOCTALIA_POWER_PROFILE_PREVIOUS", prev},
-         {"NOCTALIA_POWER_PROFILE_ORIGIN", std::string(powerProfileOriginName(origin))}}
+        {{"NITINOL_POWER_PROFILE", state.activeProfile},
+         {"NITINOL_POWER_PROFILE_PREVIOUS", prev},
+         {"NITINOL_POWER_PROFILE_ORIGIN", std::string(powerProfileOriginName(origin))}}
     );
   }
   m_prevPowerProfileActiveForEvents = state.activeProfile;

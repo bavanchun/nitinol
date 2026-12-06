@@ -1,4 +1,5 @@
 #include "cli/help.h"
+#include "app/shell_identity.h"
 
 #include <algorithm>
 #include <string>
@@ -159,7 +160,7 @@ namespace noctalia::cli {
       for (const Command* child : children) {
         std::string left{child->name};
         const std::string args =
-            command.name == "noctalia" && !child->subcommands.empty() ? "<command>" : renderArgsSpec(*child);
+            command.name == NITINOL_NAME && !child->subcommands.empty() ? "<command>" : renderArgsSpec(*child);
         if (!args.empty()) {
           left.push_back(' ');
           left.append(args);

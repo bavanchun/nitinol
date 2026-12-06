@@ -1,4 +1,5 @@
 #include "system/internal_app_metadata.h"
+#include "app/shell_identity.h"
 
 #include "core/files/resource_paths.h"
 #include "system/desktop_entry.h"
@@ -10,10 +11,10 @@ namespace internal_apps {
 
     constexpr InternalAppDefinition kInternalApps[] = {
         {
-            .appId = "dev.noctalia.Noctalia",
-            .windowTitle = "Noctalia Settings",
-            .displayName = "Noctalia",
-            .iconAssetPath = "noctalia.svg",
+            .appId = NITINOL_APP_ID,
+            .windowTitle = NITINOL_DISPLAY_NAME " Settings",
+            .displayName = NITINOL_DISPLAY_NAME,
+            .iconAssetPath = "nitinol.svg",
         },
     };
 

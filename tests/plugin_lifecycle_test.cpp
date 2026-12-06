@@ -256,9 +256,9 @@ int main() {
   std::filesystem::create_directories(root / "config");
   std::filesystem::create_directories(root / "state");
   std::filesystem::create_directories(root / "data");
-  ::setenv("NOCTALIA_CONFIG_HOME", (root / "config").c_str(), 1);
-  ::setenv("NOCTALIA_STATE_HOME", (root / "state").c_str(), 1);
-  ::setenv("NOCTALIA_DATA_HOME", (root / "data").c_str(), 1);
+  ::setenv("NITINOL_CONFIG_HOME", (root / "config").c_str(), 1);
+  ::setenv("NITINOL_STATE_HOME", (root / "state").c_str(), 1);
+  ::setenv("NITINOL_DATA_HOME", (root / "data").c_str(), 1);
   const auto modulePluginDir = root / "module-plugin";
   TEST_CHECK(
       writeText(modulePluginDir / "main.luau", "return true\n")
@@ -1001,8 +1001,8 @@ int main() {
   TEST_CHECK(drainUntil([&] { return clearedWallpaperMaskOwners.size() == 1; }));
   TEST_CHECK(clearedWallpaperMaskOwners.front() == wallpaperMaskRequests.front().ownerId);
 
-  ::unsetenv("NOCTALIA_CONFIG_HOME");
-  ::unsetenv("NOCTALIA_STATE_HOME");
-  ::unsetenv("NOCTALIA_DATA_HOME");
+  ::unsetenv("NITINOL_CONFIG_HOME");
+  ::unsetenv("NITINOL_STATE_HOME");
+  ::unsetenv("NITINOL_DATA_HOME");
   return 0;
 }

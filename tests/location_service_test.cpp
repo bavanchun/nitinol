@@ -33,7 +33,7 @@ int main() {
   const auto configHome = root / "config";
   const auto stateHome = root / "state";
   const auto cacheHome = root / "cache";
-  const auto configDir = configHome / "noctalia";
+  const auto configDir = configHome / "nitinol";
   const auto configPath = configDir / "config.toml";
 
   std::filesystem::remove_all(root);
@@ -41,8 +41,8 @@ int main() {
   std::atexit(removeRoot);
   std::filesystem::create_directories(stateHome);
   std::filesystem::create_directories(cacheHome);
-  ::setenv("NOCTALIA_CONFIG_HOME", configHome.c_str(), 1);
-  ::setenv("NOCTALIA_STATE_HOME", stateHome.c_str(), 1);
+  ::setenv("NITINOL_CONFIG_HOME", configHome.c_str(), 1);
+  ::setenv("NITINOL_STATE_HOME", stateHome.c_str(), 1);
   ::setenv("XDG_CACHE_HOME", cacheHome.c_str(), 1);
 
   writeConfig(configPath, "auto_locate = false\naddress = \"\"\nlatitude = 52.52\nlongitude = 13.405\n");

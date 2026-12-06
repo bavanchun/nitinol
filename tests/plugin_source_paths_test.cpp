@@ -7,8 +7,8 @@
 #include <string>
 
 int main() {
-  ::setenv("NOCTALIA_STATE_HOME", "/tmp/noctalia-path-test-state", 1);
-  ::setenv("NOCTALIA_DATA_HOME", "/tmp/noctalia-path-test-data", 1);
+  ::setenv("NITINOL_STATE_HOME", "/tmp/noctalia-path-test-state", 1);
+  ::setenv("NITINOL_DATA_HOME", "/tmp/noctalia-path-test-data", 1);
 
   const PluginSourceConfig gitSource{
       .kind = PluginSourceKind::Git,
@@ -21,10 +21,10 @@ int main() {
       .location = "~/dev/noctalia-plugins",
   };
 
-  const std::filesystem::path stateRoot = "/tmp/noctalia-path-test-state/noctalia";
+  const std::filesystem::path stateRoot = "/tmp/noctalia-path-test-state/nitinol";
   TEST_CHECK(
       scripting::plugin_paths::localSourceRoot()
-      == std::filesystem::path("/tmp/noctalia-path-test-data/noctalia/plugins")
+      == std::filesystem::path("/tmp/noctalia-path-test-data/nitinol/plugins")
   );
   TEST_CHECK(scripting::plugin_paths::sourceStorageRoot(gitSource) == stateRoot / "plugins/sources/official");
   TEST_CHECK(scripting::plugin_paths::gitRepoRoot(gitSource) == stateRoot / "plugins/sources/official/repo");

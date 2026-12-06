@@ -40,15 +40,15 @@ namespace {
 
   void readsLogLevelEnvironment() {
     setLogLevel(LogLevel::Info);
-    TEST_CHECK(setenv("NOCTALIA_LOG_LEVEL", "warn", 1) == 0);
+    TEST_CHECK(setenv("NITINOL_LOG_LEVEL", "warn", 1) == 0);
     initLogLevelFromEnvironment();
     TEST_CHECK(currentLogLevel() == LogLevel::Warn);
 
     setLogLevel(LogLevel::Error);
-    TEST_CHECK(setenv("NOCTALIA_LOG_LEVEL", "WRN", 1) == 0);
+    TEST_CHECK(setenv("NITINOL_LOG_LEVEL", "WRN", 1) == 0);
     initLogLevelFromEnvironment();
     TEST_CHECK(currentLogLevel() == LogLevel::Error);
-    unsetenv("NOCTALIA_LOG_LEVEL");
+    unsetenv("NITINOL_LOG_LEVEL");
   }
 
   void writesCappedLogLines() {
@@ -62,7 +62,7 @@ namespace {
     initLogFile();
     logWarn("{}", std::string(10'000, 'x'));
 
-    const auto logPath = cacheRoot / "noctalia" / "noctalia.log";
+    const auto logPath = cacheRoot / "nitinol" / "nitinol.log";
     std::error_code ec;
     const auto size = std::filesystem::file_size(logPath, ec);
     const std::string log = readFile(logPath);
@@ -81,10 +81,10 @@ namespace {
       std::filesystem::remove_all(cacheRoot);
     }
     TEST_CHECK(cacheHomeSet);
-    const auto logDir = cacheRoot / "noctalia";
+    const auto logDir = cacheRoot / "nitinol";
     std::filesystem::create_directories(logDir);
 
-    const auto logPath = logDir / "noctalia.log";
+    const auto logPath = logDir / "nitinol.log";
     const std::size_t initialSize = kMaxLogBytes - 8;
     {
       std::ofstream out(logPath, std::ios::binary);
@@ -101,7 +101,7 @@ namespace {
     initLogFile();
     logWarn("rotate-now");
 
-    const auto backupPath = logDir / "noctalia.log.1";
+    const auto backupPath = logDir / "nitinol.log.1";
     std::error_code ec;
     const auto backupSize = std::filesystem::file_size(backupPath, ec);
     const std::string currentLog = readFile(logPath);

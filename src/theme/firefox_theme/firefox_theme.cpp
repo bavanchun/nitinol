@@ -1,4 +1,5 @@
 #include "theme/firefox_theme/firefox_theme.h"
+#include "app/shell_identity.h"
 
 #include "cli/help.h"
 #include "cli/parse.h"
@@ -107,9 +108,9 @@ namespace noctalia::theme {
     // reach all Firefox profiles, not only the process that owns the Unix socket.
     std::filesystem::path commandNotifyDir() {
       if (const char* runtime = std::getenv("XDG_RUNTIME_DIR"); runtime != nullptr && runtime[0] != '\0') {
-        return std::filesystem::path(runtime) / "noctalia" / "firefox-theme";
+        return std::filesystem::path(runtime) / NITINOL_NAME / "firefox-theme";
       }
-      return std::filesystem::temp_directory_path() / ("noctalia-firefox-theme-" + std::to_string(::getuid()));
+      return std::filesystem::temp_directory_path() / (NITINOL_NAME "-firefox-theme-" + std::to_string(::getuid()));
     }
 
     std::filesystem::path commandNotifyPath() { return commandNotifyDir() / "command"; }
@@ -196,7 +197,7 @@ namespace noctalia::theme {
         return self;
       }
 #ifdef NOCTALIA_INSTALL_PREFIX
-      auto installed = std::filesystem::path(NOCTALIA_INSTALL_PREFIX) / "bin" / "noctalia";
+      auto installed = std::filesystem::path(NOCTALIA_INSTALL_PREFIX) / "bin" / NITINOL_NAME;
       std::error_code ec;
       if (std::filesystem::is_regular_file(installed, ec)) {
         return installed;
@@ -242,7 +243,7 @@ namespace noctalia::theme {
       const auto host = resolveNoctaliaExecutable();
       if (host.empty()) {
         if (error != nullptr) {
-          *error = "noctalia executable not found";
+          *error = NITINOL_NAME " executable not found";
         }
         return false;
       }
@@ -705,7 +706,7 @@ namespace noctalia::theme {
 
   int runFirefoxThemeCli(int argc, char* argv[]) {
     auto parsed = cli::parseOrReport(
-        cli::kFirefoxThemeCmd, "noctalia firefox-theme",
+        cli::kFirefoxThemeCmd, NITINOL_NAME " firefox-theme",
         std::span<char* const>{argv + 2, static_cast<std::size_t>(argc - 2)}
     );
     if (!parsed) {
@@ -716,7 +717,7 @@ namespace noctalia::theme {
     }
     const std::string_view action = parsed->positionals.front();
     if (action == "help") {
-      std::print("{}", cli::renderHelp(cli::kFirefoxThemeCmd, "noctalia firefox-theme"));
+      std::print("{}", cli::renderHelp(cli::kFirefoxThemeCmd, NITINOL_NAME " firefox-theme"));
       return 0;
     }
     if (action == "host" || action == "start") {

@@ -350,7 +350,7 @@ void PolkitPanel::resolveIcon(Renderer& renderer, const PolkitRequest& request) 
   }
 
   if (request.isInternal) {
-    const auto logoPath = paths::assetPath("noctalia.svg");
+    const auto logoPath = paths::assetPath("nitinol.svg");
     loadIcon(renderer, logoPath.string(), iconSize);
     return;
   }

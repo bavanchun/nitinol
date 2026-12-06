@@ -436,7 +436,7 @@ void SetupWizardPanel::create() {
 void SetupWizardPanel::doLayout(Renderer& renderer, float width, float height) {
   if (m_logo != nullptr && m_logo->loadState() == ImageLoadState::Empty) {
     m_logo->setSourceFile(
-        renderer, paths::assetPath("noctalia.svg").string(), {.targetSize = 48 * static_cast<int>(contentScale())}
+        renderer, paths::assetPath("nitinol.svg").string(), {.targetSize = 48 * static_cast<int>(contentScale())}
     );
   }
   if (m_root != nullptr) {

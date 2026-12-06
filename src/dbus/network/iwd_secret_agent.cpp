@@ -1,4 +1,5 @@
 #include "dbus/network/iwd_secret_agent.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 #include "dbus/system_bus.h"
@@ -18,7 +19,7 @@ namespace {
 
   // No well-known name on the system bus — iwd tracks the agent by the sender's
   // unique name from RegisterAgent, and claiming a name would need a dbus policy.
-  const sdbus::ObjectPath kAgentObjectPath{"/net/connman/iwd/Agent"};
+  const sdbus::ObjectPath kAgentObjectPath{NITINOL_DBUS_PATH_PREFIX "/IwdAgent"};
   constexpr auto kAgentInterface = "net.connman.iwd.Agent";
 
   const sdbus::ServiceName kIwdBusName{"net.connman.iwd"};

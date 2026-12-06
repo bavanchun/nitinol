@@ -47,3 +47,26 @@ Three defaults are QML expressions, not literals, and are written as `null`; the
 ## Build of the unmodified fork
 
 Not recorded yet (phase 0, step 0.3).
+
+## Identity rename
+
+At the identity commit, a case-insensitive search for `noctalia` in `src/` and
+`lib/` counted lines by first matching category. The count excludes docs,
+assets, tests, and vendored code.
+
+| Category | Matching lines |
+|---|---:|
+| Wayland layer-shell namespaces | 21 |
+| Upstream addresses and identifiers | 16 |
+| Scripting and plugin compatibility | 113 |
+| Internal code, library, and build identifiers | 1161 |
+| Other compatibility, asset, palette, and historical strings | 238 |
+
+The XDG identity resolves system configuration under `/etc/xdg/nitinol` by
+default. The new Secret Service schema starts with its own keyring entries.
+
+Installed executables resolve PAM at the compiled-in
+`<libexecdir>/nitinol/nitinol-pam-helper`. A non-release executable launched
+from its configured build directory uses the adjacent helper. For development
+in that directory, `NITINOL_PAM_HELPER_PATH` accepts an absolute executable
+path.

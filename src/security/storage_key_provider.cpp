@@ -1,4 +1,5 @@
 #include "security/storage_key_provider.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 
@@ -252,7 +253,7 @@ namespace security {
     auto key = std::make_shared<SecureKey>(std::move(*generated));
     SecureBuffer storedValue(key->bytes());
     m_operation = m_secretStore.store(
-        kStorageMasterKeyId, std::move(storedValue), "Noctalia encrypted storage key",
+        kStorageMasterKeyId, std::move(storedValue), NITINOL_DISPLAY_NAME " encrypted storage key",
         [this, key = std::move(key)](SecretStoreStatus status) mutable {
           if (status == SecretStoreStatus::Success) {
             activateKey(std::move(*key));

@@ -1,4 +1,5 @@
 #include "dbus/notification/kde_notification_client.h"
+#include "app/shell_identity.h"
 
 #include "compositors/compositor_detect.h"
 #include "core/log.h"
@@ -56,7 +57,7 @@ KdeNotificationClient::KdeNotificationClient(SessionBus& bus, NotificationManage
     m_plasmaProxy->callMethod("Inhibit")
         .onInterface(kFdoNotificationsInterface)
         .withArguments(
-            std::string{}, std::string{"Noctalia handles notifications"}, std::map<std::string, sdbus::Variant>{}
+            std::string{}, std::string{NITINOL_DISPLAY_NAME " handles notifications"}, std::map<std::string, sdbus::Variant>{}
         )
         .storeResultsTo(m_inhibitCookie);
   } catch (const sdbus::Error& e) {

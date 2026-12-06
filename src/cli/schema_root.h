@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cli/schema.h"
+#include "app/shell_identity.h"
 #include "cli/schema_config.h"
 #include "cli/schema_dmenu.h"
 #include "cli/schema_firefox_theme.h"
@@ -21,8 +22,8 @@ namespace noctalia::cli {
       "Generate shell completion scripts",
       "Generate a completion script from the live CLI schema.\n\n"
       "Examples:\n"
-      "  source <(noctalia completions bash)\n"
-      "  noctalia completions fish > ~/.config/fish/completions/noctalia.fish",
+      "  source <(" NITINOL_NAME " completions bash)\n"
+      "  " NITINOL_NAME " completions fish > ~/.config/fish/completions/" NITINOL_NAME ".fish",
       {},
       {},
       kCompletionsPositionals,
@@ -40,10 +41,10 @@ namespace noctalia::cli {
   };
 
   inline constexpr Command kRootCmd{
-      "noctalia",
-      "A sleek, customizable desktop shell crafted for Wayland",
+      NITINOL_NAME,
+      "A Wayland desktop shell (hard fork of Noctalia)",
       {},
-      "For more information and documentation, visit:\n  https://noctalia.dev",
+      {},
       kRootFlags,
       {},
       kRootSubcommands,

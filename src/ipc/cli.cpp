@@ -1,4 +1,5 @@
 #include "ipc/cli.h"
+#include "app/shell_identity.h"
 
 #include "cli/help.h"
 #include "cli/schema_msg.h"
@@ -15,18 +16,18 @@ namespace noctalia::ipc {
 
   int runCli(int argc, char* argv[]) {
     if (argc < 3) {
-      std::fputs("error: msg requires a command (try: noctalia msg --help)\n", stderr);
+      std::fputs("error: msg requires a command (try: " NITINOL_NAME " msg --help)\n", stderr);
       return 1;
     }
 
     const std::string_view command = argv[2];
     if (command == "--help" || command == "-h") {
-      std::print("{}", cli::renderHelp(cli::kMsgCmd, "noctalia msg"));
+      std::print("{}", cli::renderHelp(cli::kMsgCmd, NITINOL_NAME " msg"));
       return 0;
     }
     if (argc >= 4 && (std::string_view(argv[argc - 1]) == "--help" || std::string_view(argv[argc - 1]) == "-h")) {
       if (const cli::Command* spec = cli::findMsgCommand(command); spec != nullptr) {
-        std::string path = "noctalia msg ";
+        std::string path = NITINOL_NAME " msg ";
         path.append(command);
         std::print("{}", cli::renderHelp(*spec, path));
         return 0;

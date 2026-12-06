@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/shell_identity.h"
 #include "cli/schema.h"
 
 #include <array>
@@ -36,7 +37,7 @@ namespace noctalia::cli {
       "plugins",
       "Offline plugin author tools",
       "Offline tools for plugin authors (no running shell required).\n"
-      "To manage installed plugins on the running instance, use 'noctalia msg plugins'.",
+      "To manage installed plugins on the running instance, use '" NITINOL_NAME " msg plugins'.",
       {},
       {},
       {},

@@ -871,7 +871,7 @@ namespace settings {
             state->push_back(
                 SessionPanelActionConfig{
                     .action = "command",
-                    .command = "notify-send 'Noctalia' 'Custom session entry'",
+                    .command = "notify-send 'Nitinol' 'Custom session entry'",
                 }
             );
             commit();

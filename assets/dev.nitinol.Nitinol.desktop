@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Noctalia
+Name=Nitinol
 Comment=A sleek, customizable desktop shell crafted for Wayland.
-Exec=noctalia --daemon
-Icon=noctalia
+Exec=nitinol --daemon
+Icon=nitinol
 Terminal=false
 Categories=Settings;DesktopSettings;
 StartupNotify=false
@@ -12,4 +12,4 @@ Keywords=desktop;shell;wayland;
 
 [Desktop Action Settings]
 Name=Open Settings
-Exec=sh -c "noctalia msg settings-open || { noctalia --daemon && noctalia msg settings-open; }"
+Exec=sh -c "nitinol msg settings-open || { nitinol --daemon && nitinol msg settings-open; }"

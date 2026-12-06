@@ -1,4 +1,5 @@
 #include "app/single_instance_lock.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 
@@ -62,5 +63,5 @@ std::string SingleInstanceLock::resolveLockPath() {
   if (display == nullptr || display[0] == '\0') {
     display = "wayland-0";
   }
-  return std::string(runtime) + "/noctalia-" + display + ".lock";
+  return std::string(runtime) + "/" NITINOL_NAME "-" + display + ".lock";
 }

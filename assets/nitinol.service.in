@@ -1,6 +1,5 @@
 [Unit]
-Description=Noctalia Wayland shell
-Documentation=https://github.com/noctalia-dev/noctalia
+Description=nitinol Wayland shell
 PartOf=graphical-session.target
 Before=graphical-session.target
 
@@ -13,7 +12,7 @@ After=wayland-session-waitenv.service
 
 [Service]
 Type=notify
-ExecStart=@NOCTALIA_EXECUTABLE@
+ExecStart=@NITINOL_EXECUTABLE@
 Restart=on-failure
 
 [Install]

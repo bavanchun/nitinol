@@ -1,4 +1,5 @@
 #include "shell/wayland/virtual_keyboard_service.h"
+#include "app/shell_identity.h"
 
 #include "core/log.h"
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
@@ -152,7 +153,7 @@ bool VirtualKeyboardService::ensureKeymap() {
     return false;
   }
 
-  char path[] = "/tmp/noctalia-virtual-keyboard-XXXXXX";
+  char path[] = "/tmp/" NITINOL_NAME "-virtual-keyboard-XXXXXX";
   const int fd = mkstemp(path);
   if (fd < 0) {
     std::free(keymapString);
