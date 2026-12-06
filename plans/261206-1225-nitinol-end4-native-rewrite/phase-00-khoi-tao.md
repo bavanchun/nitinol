@@ -149,8 +149,8 @@ Mục đích: trả lời "engine này dựng được giao diện end-4 không"
 
 - [ ] `just deploy`; unit systemd người dùng `nitinol.service` với `Restart=on-failure`; trình bọc khởi động rơi về `qs -c ii` nếu `nitinol` không chạy được.
 - [ ] `docs/WORKFLOW.md`: danh sách việc sau mỗi lần `pacman -Syu` (build lại, chạy kiểm tra khói, build lại gói Quickshell nếu cần).
-- [ ] `gitleaks` + quy tắc dữ liệu cá nhân trên toàn repo.
-- [ ] `gh repo create nitinol --public --source . --remote origin` rồi đẩy `main`. Bước này công khai nội dung: chỉ chạy sau khi bạn đồng ý tại thời điểm đó.
+- [x] `gitleaks` + quy tắc dữ liệu cá nhân trên toàn repo.
+- [x] `gh repo create nitinol --public --source . --remote origin` rồi đẩy `main` (2026-12-06, bạn đồng ý, giữ email hiện tại trong lịch sử commit; chỉ đẩy `main`, các nhánh `p0/*` đẩy sau khi nghiệm thu). Bước này công khai nội dung: chỉ chạy sau khi bạn đồng ý tại thời điểm đó.
 - [ ] Tag `p0-done`.
 
 ## File inventory
