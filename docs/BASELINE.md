@@ -80,8 +80,9 @@ ordinary defaults. The `shell.integration` connection and ownership settings
 take effect at startup. Plugins and the removed upstream requests stay disabled.
 Weather requires configured coordinates, `weather.enabled`, and an allowlisted
 HTTPS host. Remote album art requires an allowlisted HTTPS host.
-`shell.allowed_https_hosts` accepts complete hostnames, compared
-case-insensitively. The empty list allows no requests. HTTP redirects and
+`shell.allowed_https_hosts` accepts bare hostnames (no scheme, path or port),
+compared case-insensitively and ignoring one trailing dot; other entries are
+logged and skipped. The empty list allows no requests. HTTP redirects and
 environment proxy settings are disabled.
 
 | Audit item | Final default state |

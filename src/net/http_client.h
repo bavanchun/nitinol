@@ -63,7 +63,12 @@ public:
   HttpClient& operator=(const HttpClient&) = delete;
 
   void setOfflineMode(bool offline) { m_offlineMode = offline; }
+  // Each entry is one bare hostname (or bracketed IPv6 literal), compared case-insensitively and
+  // ignoring one trailing dot. Entries with a scheme, path, port or whitespace are logged and skipped.
   void setAllowedHttpsHosts(std::vector<std::string> hosts);
+  // True when url is https, has no userinfo or IPv6 zone id, and its host is on the allowlist.
+  // Always false in offline mode or with an empty allowlist.
+  bool allowsUrl(std::string_view url) const;
 
   // Start an async download of url to destPath.
   // cb is always invoked on the main loop thread on a later iteration — never
@@ -168,7 +173,6 @@ private:
   // Applies the client certificate and key of cert; no-op when cert is null.
   static void applyTlsClientCert(CURL* easy, const std::shared_ptr<const HttpTlsClientCert>& cert);
   bool hasActiveTransfers() const;
-  bool allowsUrl(std::string_view url) const;
 
   CURLM* m_multi = nullptr;
   std::filesystem::path m_caBundlePath;

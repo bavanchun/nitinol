@@ -62,6 +62,30 @@ namespace {
     );
   }
 
+  // Lowercases a host and drops one trailing dot, so "Example.com." matches "example.com".
+  std::string normalizeHost(std::string_view host) {
+    std::string out = StringUtils::toLower(host);
+    if (out.size() > 1 && out.back() == '.') {
+      out.pop_back();
+    }
+    return out;
+  }
+
+  // True when entry is a bare hostname or bracketed IPv6 literal: no scheme, path, port or whitespace.
+  bool isPlainHostEntry(std::string_view entry) {
+    const std::string host = normalizeHost(entry);
+    if (host.empty() || host == ".") {
+      return false;
+    }
+    const bool bracketed = host.front() == '[' && host.back() == ']';
+    for (const char c : host) {
+      if (c == '/' || std::isspace(static_cast<unsigned char>(c)) != 0 || (c == ':' && !bracketed)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   void deferFailure(HttpClient::CompletionCallback cb) {
     if (!cb) {
       return;
@@ -145,10 +169,16 @@ namespace {
 } // namespace
 
 void HttpClient::setAllowedHttpsHosts(std::vector<std::string> hosts) {
-  for (auto& host : hosts) {
-    host = StringUtils::toLower(host);
+  m_allowedHttpsHosts.clear();
+  for (const auto& entry : hosts) {
+    if (!isPlainHostEntry(entry)) {
+      kLog.warn(
+          "ignoring allowed_https_hosts entry \"{}\": use a bare hostname without scheme, path, port or spaces", entry
+      );
+      continue;
+    }
+    m_allowedHttpsHosts.push_back(normalizeHost(entry));
   }
-  m_allowedHttpsHosts = std::move(hosts);
 }
 
 bool HttpClient::allowsUrl(std::string_view url) const {
@@ -181,7 +211,7 @@ bool HttpClient::allowsUrl(std::string_view url) const {
     curl_free(zone);
     return false;
   }
-  return std::ranges::contains(m_allowedHttpsHosts, StringUtils::toLower(host));
+  return std::ranges::contains(m_allowedHttpsHosts, normalizeHost(host));
 }
 
 void HttpClient::applyCommonOptions(CURL* easy) const {

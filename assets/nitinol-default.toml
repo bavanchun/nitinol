@@ -7,6 +7,9 @@
 
 [shell]
 offline_mode = false
+# One bare hostname per entry, e.g. "api.open-meteo.com" (or a bracketed IPv6 literal). Matching is
+# case-insensitive and ignores one trailing dot. Entries with a scheme, path, port or whitespace
+# are logged and skipped. An empty list allows no requests.
 allowed_https_hosts = []
 telemetry_enabled = false
 external_ip_enabled = false
