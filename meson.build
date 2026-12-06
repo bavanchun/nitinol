@@ -311,10 +311,11 @@ _noctalia_compile_definitions = [
   '-DNOCTALIA_VERSION="' + meson.project_version() + '"',
 ] + jemalloc_cpp_args
 
-# Non-release builds remember their build directory so a binary run from it can use the PAM helper
+# Debug builds remember their build directory so a binary run from it can use the PAM helper
 # built beside it (src/auth/pam_authenticator.cpp). Installed binaries never match it and use only
-# the libexec path above. Release builds omit it, so no build path is embedded in deployed binaries.
-if get_option('buildtype') != 'release'
+# the libexec path above. Every other build type (release, plain, debugoptimized, ...) omits it, so
+# no build path or helper override is embedded in packaged binaries.
+if get_option('buildtype') == 'debug'
   _noctalia_compile_definitions += ['-DNITINOL_BUILD_DIR="' + meson.current_build_dir() + '"']
 endif
 
