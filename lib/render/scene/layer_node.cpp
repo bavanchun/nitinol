@@ -35,6 +35,15 @@ void LayerNode::setMaskInverted(bool inverted) {
   markPaintDirty();
 }
 
+void LayerNode::setBlurRadius(float radius) {
+  radius = radius > 0.0F ? radius : 0.0F;
+  if (m_blurRadius == radius) {
+    return;
+  }
+  m_blurRadius = radius;
+  markPaintDirty();
+}
+
 void LayerNode::setCacheEnabled(bool enabled) {
   if (m_cacheEnabled == enabled) {
     return;

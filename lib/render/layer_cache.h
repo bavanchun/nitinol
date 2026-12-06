@@ -22,6 +22,8 @@ struct LayerCacheKey {
   std::uint64_t textMetricsGeneration = 0;
   std::uint64_t gpuResourceGeneration = 0;
   bool hasMask = false;
+  // Gaussian radius in buffer pixels (0 = none).
+  float blurRadius = 0.0F;
 
   bool operator==(const LayerCacheKey&) const = default;
 };
@@ -32,6 +34,8 @@ struct LayerCacheEntry {
   std::uint64_t ownerId = 0;
   std::unique_ptr<RenderFramebuffer> content;
   std::unique_ptr<RenderFramebuffer> mask;
+  // Ping-pong target of the blur passes; only held while the layer blurs.
+  std::unique_ptr<RenderFramebuffer> scratch;
   LayerCacheKey key;
   bool valid = false;
   // Number of times the subtree was rendered into the framebuffers (diagnostics and tests).

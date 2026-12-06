@@ -34,6 +34,11 @@ public:
   void setMaskInverted(bool inverted);
   bool maskInverted() const noexcept { return m_maskInverted; }
 
+  // Gaussian blur of the layer's content (logical pixels, at most 40 buffer pixels), applied before the
+  // mask. The blur stays inside the layer's bounds: content is not spread beyond them.
+  void setBlurRadius(float radius);
+  float blurRadius() const noexcept { return m_blurRadius; }
+
   // With the cache disabled the subtree is re-rendered every frame. For content that changes
   // without marking itself paint-dirty.
   void setCacheEnabled(bool enabled);
@@ -62,6 +67,7 @@ private:
 
   Node* m_mask = nullptr;
   bool m_maskInverted = false;
+  float m_blurRadius = 0.0F;
   bool m_cacheEnabled = true;
 
   // Render-side state; written by RenderContext while drawing.

@@ -223,6 +223,21 @@ namespace {
     TEST_CHECK(near(img.at(20, 10).r, 0.0F));
   }
 
+  void blurCase(Harness& h) {
+    Node root;
+    root.setSize(60, 60);
+    auto layer = std::make_unique<LayerNode>();
+    layer->setSize(60, 60);
+    layer->setBlurRadius(4.0F);
+    layer->addChild(rect(20, 4, 20, 20, kRed)); // near the top: a vertical flip would move it to the bottom
+    root.addChild(std::move(layer));
+    const Image img = h.render(root, 60, 60, 1.0F);
+    TEST_CHECK(img.at(30, 14).a > 0.9F);                             // core stays solid
+    TEST_CHECK(img.at(18, 14).a > 0.05F && img.at(18, 14).a < 0.9F); // edge is soft, left of the rect
+    TEST_CHECK(img.at(30, 26).a > 0.05F && img.at(30, 26).a < 0.9F); // and below it
+    TEST_CHECK(img.at(30, 50).a < 0.02F);                            // nothing at the bottom
+  }
+
   void lifetimeCase(Harness& h) {
     Node root;
     root.setSize(40, 20);
@@ -264,6 +279,7 @@ int main() {
   scissorCase(h);
   cacheCase(h);
   hiddenChangeCase(h);
+  blurCase(h);
   lifetimeCase(h);
   nonLayerUnchangedCase(h);
   return 0;

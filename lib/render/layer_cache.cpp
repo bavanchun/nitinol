@@ -26,16 +26,20 @@ namespace {
 void LayerCacheEntry::releaseFramebuffers() noexcept {
   content.reset();
   mask.reset();
+  scratch.reset();
   valid = false;
 }
 
 void LayerCacheEntry::abandonFramebuffers() noexcept {
   abandonFramebuffer(content);
   abandonFramebuffer(mask);
+  abandonFramebuffer(scratch);
   valid = false;
 }
 
-std::size_t LayerCacheEntry::framebufferBytes() const noexcept { return bytesOf(content) + bytesOf(mask); }
+std::size_t LayerCacheEntry::framebufferBytes() const noexcept {
+  return bytesOf(content) + bytesOf(mask) + bytesOf(scratch);
+}
 
 LayerCache::LayerCache() : m_id(g_nextLayerCacheId.fetch_add(1)) {}
 

@@ -709,6 +709,7 @@ void RenderContext::renderLayer(
   key.textMetricsGeneration = m_textMetricsGeneration;
   key.gpuResourceGeneration = m_gpuResourceGeneration;
   key.hasMask = layer->mask() != nullptr;
+  key.blurRadius = std::min(layer->blurRadius() * std::max(scaleX, scaleY), 40.0F);
 
   LayerCacheEntry& entry = *m_layerCache.acquire(layer->m_cache);
   const bool needsRender = !entry.valid
@@ -734,7 +735,11 @@ void RenderContext::renderLayer(
     if (!key.hasMask) {
       entry.mask.reset();
     }
-    if (!ensure(entry.content) || (key.hasMask && !ensure(entry.mask))) {
+    const bool blurs = key.blurRadius > 0.0F;
+    if (!blurs) {
+      entry.scratch.reset();
+    }
+    if (!ensure(entry.content) || (key.hasMask && !ensure(entry.mask)) || (blurs && !ensure(entry.scratch))) {
       entry.valid = false;
       restoreClip();
       return;
@@ -762,6 +767,18 @@ void RenderContext::renderLayer(
           lLeft, lTop, lRight, lBottom, layer->clipChildren(), paintContained
       );
     });
+    if (blurs) {
+      // Two separable passes through the scratch texture. The blur program flips rows once per pass, so
+      // the pair restores the orientation. Blending is off: each pass overwrites its target.
+      drawInto(*entry.scratch, [&] {
+        m_backend->setBlendMode(RenderBlendMode::Disabled);
+        m_backend->drawFramebufferBlur(entry.content->colorTexture(), w, h, 1.0F, 0.0F, key.blurRadius);
+      });
+      drawInto(*entry.content, [&] {
+        m_backend->setBlendMode(RenderBlendMode::Disabled);
+        m_backend->drawFramebufferBlur(entry.scratch->colorTexture(), w, h, 0.0F, 1.0F, key.blurRadius);
+      });
+    }
     if (key.hasMask) {
       drawInto(*entry.mask, [&] {
         renderNode(
