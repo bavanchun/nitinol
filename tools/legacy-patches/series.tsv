@@ -1,0 +1,17 @@
+# Singleton patches for ii-legacy, applied by tools/legacy-sync.sh in file order.
+#
+# Format: tab-separated; `#` lines and blank lines are ignored. Columns:
+#   1 name         Patch file is <name>.patch next to this file: a unified diff
+#                  with paths relative to the Quickshell config root (`-p1`).
+#   2 state        `on` (applied on every sync) or `off` (applied only when
+#                  `--patch <name>` is passed).
+#   3 phase        Plan phase that turns the patch on (informational).
+#   4 description  Free text.
+#
+# Patches are applied with `patch --forward --fuzz=0` after a dry run; if a
+# patch does not apply cleanly to the source, the sync aborts and the output
+# directory is left untouched.
+#
+# name	state	phase	description
+notifications-no-server	off	notifications	Remove the NotificationServer block from services/Notifications.qml (nitinol owns org.freedesktop.Notifications); keeps the singleton API loadable with an always-empty placeholder.
+globalstates-push	off	1	GlobalStates.qml pushes screenLocked, sidebarLeftOpen, sidebarRightOpen and overviewOpen to `nitinol msg state set <key> <true|false>` on change and once at startup.

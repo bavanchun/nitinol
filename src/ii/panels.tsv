@@ -1,0 +1,57 @@
+# nitinol panel manifest: one row per panel of the end-4 "ii" panel family.
+#
+# Source: every `PanelLoader { ... component: <Name> {} }` line in
+# reference/end4/panelFamilies/IllogicalImpulseFamily.qml. Read by
+# tools/legacy-sync.sh (which panels to strip from ii-legacy); later also the
+# source of the C++ panel registry and the golden-image list.
+#
+# Format: tab-separated, UTF-8. Lines starting with `#` and blank lines are
+# ignored. Columns, in order (extra trailing columns are ignored by tools):
+#   1 name        Exact QML component name as written in the PanelLoader line.
+#                 Matching is whole-name: `Bar` never matches `VerticalBar`.
+#   2 status      `legacy` (still drawn by Quickshell in ii-legacy) or
+#                 `ported` (drawn by nitinol; legacy-sync removes the panel and
+#                 installs an IPC forwarding stub).
+#   3 ipc         Comma-separated `IpcHandler` targets the panel owns, or `-`.
+#   4 shortcuts   Comma-separated `GlobalShortcut` names the panel owns (app id
+#                 `quickshell`, i.e. Hyprland `quickshell:<name>`), or `-`.
+#                 The stub does not keep these; nitinol must register them.
+#   5 namespaces  Comma-separated `WlrLayershell.namespace` values of the
+#                 layer surfaces the panel creates, or `-`.
+#   6 notes       Free text.
+#
+# Columns 3 and 4 are verified against the QML by `tools/legacy-sync.sh --check`.
+# Column 5 was derived by grepping `WlrLayershell.namespace` in each panel's
+# directory and in the files it instantiates; it is not machine-checked.
+#
+# Not panels, so not listed (they stay in ii-legacy whatever the status here):
+#   shell.qml       IpcHandler `panelFamily`, GlobalShortcut `panelFamilyCycle`
+#   GlobalStates    GlobalShortcut `workspaceNumber` (sets superDown)
+#   services/*      IpcHandler `brightness`, `theme`, `mpris`, `wallpapers`,
+#                   `cliphistService`; GlobalShortcut `brightnessIncrease`,
+#                   `brightnessDecrease`, `toggleLightDark`
+#   ReloadPopup     namespace `quickshell:reloadPopup`
+#   services/Notifications.qml NotificationServer, services/PolkitService.qml
+#                   PolkitAgent: handled by tools/legacy-patches, not by status.
+#
+# name	status	ipc	shortcuts	namespaces	notes
+Bar	legacy	bar	barToggle,barOpen,barClose	quickshell:bar,quickshell:popup	Loaded only when !Config.options.bar.vertical. Shares IPC target `bar` and all three shortcut names with VerticalBar (the two are mutually exclusive). quickshell:popup comes from bar/StyledPopup.qml (hover popups), which VerticalBar also uses.
+Background	legacy	-	-	quickshell:background	Variants, one window per screen; includes the desktop widgets in background/widgets.
+Cheatsheet	legacy	cheatsheet	cheatsheetToggle,cheatsheetOpen,cheatsheetClose	quickshell:cheatsheet
+Dock	legacy	-	-	quickshell:dock	Loaded only when Config.options.dock.enable. Context menu in DockApps.qml is a PopupWindow (xdg popup, no layer namespace).
+Lock	legacy	lock	lock,lockFocus	-	Root type LockScreen: the IpcHandler and shortcuts are in modules/common/panels/lock/LockScreen.qml, not in lock/Lock.qml. Uses WlSessionLock (ext-session-lock), no layer surface. Sets GlobalStates.screenLocked.
+MediaControls	legacy	mediaControls	mediaControlsToggle,mediaControlsOpen,mediaControlsClose	quickshell:mediaControls
+NotificationPopup	legacy	-	-	quickshell:notificationPopup	Only draws popups. The NotificationServer (D-Bus name) is in services/Notifications.qml; release it with legacy patch notifications-no-server.
+OnScreenDisplay	legacy	osdVolume	osdVolumeTrigger,osdVolumeHide	quickshell:onScreenDisplay	Brightness IPC/shortcuts are owned by services/Brightness.qml, not by this panel.
+OnScreenKeyboard	legacy	osk	oskToggle,oskOpen,oskClose	quickshell:osk
+Overlay	legacy	overlay	overlayToggle	quickshell:overlay
+Overview	legacy	search	searchToggle,overviewWorkspacesClose,overviewWorkspacesToggle,searchToggleRelease,searchToggleReleaseInterrupt,overviewClipboardToggle,overviewEmojiToggle	quickshell:overview	IPC target is `search`, not `overview`.
+Polkit	legacy	-	-	quickshell:polkit	Root type FullscreenPolkitWindow (modules/common/widgets), which sets the namespace. The PolkitAgent is in services/PolkitService.qml and needs its own legacy patch (not written yet).
+RegionSelector	legacy	region	regionScreenshot,regionSearch,regionOcr,regionRecord,regionRecordWithSound	quickshell:regionSelector	Namespace set in regionSelector/RegionSelection.qml.
+ScreenCorners	legacy	-	-	quickshell:screenCorners	Four CornerPanelWindow instances share one namespace.
+ScreenTranslator	legacy	screenTranslator	screenTranslate	quickshell:regionSelector	ScreenTranslatorPanel.qml reuses the regionSelector namespace (upstream quirk); a namespace match alone cannot tell it from RegionSelector.
+SessionScreen	legacy	session	sessionToggle,sessionOpen,sessionClose	quickshell:session
+SidebarLeft	legacy	sidebarLeft	sidebarLeftToggle,sidebarLeftOpen,sidebarLeftClose,sidebarLeftToggleDetach	quickshell:sidebarLeft
+SidebarRight	legacy	sidebarRight	sidebarRightToggle,sidebarRightOpen,sidebarRightClose	quickshell:sidebarRight
+VerticalBar	legacy	bar	barToggle,barOpen,barClose	quickshell:verticalBar,quickshell:popup	Loaded only when Config.options.bar.vertical. See Bar.
+WallpaperSelector	legacy	wallpaperSelector	wallpaperSelectorToggle,wallpaperSelectorRandom	quickshell:wallpaperSelector
