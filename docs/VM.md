@@ -2,7 +2,7 @@
 
 The session domain `nitinol-vm` uses KVM, four host-passthrough vCPUs, 6 GiB RAM, a 40 GiB qcow2 disk, UEFI, passt networking (127.0.0.1:2222 to guest port 22), and a virtio GPU with virgl on `/dev/dri/renderD129`. Shared memfd memory supports virtiofs; the host checkout is mounted read-only at `/mnt/nitinol`. The serial guest agent channel is available for commands even when SSH is unavailable. VM data and the console password are in `~/VMs/nitinol/`; the SSH identity is `~/.ssh/nitinol-vm`.
 
-Run `tools/vm.sh up`, `down`, `status`, `ssh [command...]`, `exec 'command'`, `shot /path/to/file.png`, `key KEY_LEFTCTRL KEY_LEFTALT KEY_F2`, `type 'text'`, or `viewer`. `key` passes Linux key names to `virsh send-key`; `type` supports ASCII keyboard characters. Guest-agent commands run as root and capture output and the exit status; the agent may truncate large output. Screenshot conversion requires ImageMagick. Settings can be overridden with `VM_URI`, `VM_NAME`, `VM_SSH_PORT`, `VM_SSH_KEY`, `VM_SSH_USER`, and `VM_DIR`. The SSH user defaults to the contents of `~/VMs/nitinol/ssh-user`.
+Run `tools/vm.sh up`, `down`, `status`, `ssh [command...]`, `exec 'command'`, `shot /path/to/file.png`, `key KEY_LEFTCTRL KEY_LEFTALT KEY_F2`, `type 'text'`, or `viewer`. `key` passes Linux key names to `virsh send-key`; `type` supports ASCII keyboard characters. Guest-agent commands run as root and capture output and the exit status; the agent may truncate large output. `shot` tries `virsh screenshot` (with ImageMagick `convert`) first and falls back to `grim` via the guest agent when `virtio-gpu-gl` has no 2D scanout surface for QMP `screendump`. Settings can be overridden with `VM_URI`, `VM_NAME`, `VM_SSH_PORT`, `VM_SSH_KEY`, `VM_SSH_USER`, and `VM_DIR`. The SSH user defaults to the contents of `~/VMs/nitinol/ssh-user` (or `dev`).
 
 For snapshots, shut down and wait for `tools/vm.sh status` to report `shut off`. Run `tools/vm.sh snapshot name` and later `tools/vm.sh revert name` while shut off. A revert discards subsequent guest disk changes. Keep a separate backup if those changes matter. Snapshot support depends on the installed libvirt/QEMU version and the VM's firmware configuration.
 
@@ -74,7 +74,7 @@ x = f'''<domain type='kvm'>
 <devices>
 <disk type='file' device='disk'><driver name='qemu' type='qcow2'/><source file='{escape(str(d / 'disk.qcow2'))}'/><target dev='vda' bus='virtio'/></disk>
 <disk type='file' device='cdrom'><driver name='qemu' type='raw'/><source file='{escape(str(d / 'seed.iso'))}'/><target dev='sda' bus='sata'/><readonly/></disk>
-<interface type='user'><backend type='passt'/><model type='virtio'/><portForward proto='tcp' address='127.0.0.1'><range start='2222' to='22'/></portForward></interface>
+<interface type='user'><mac address='52:54:00:36:29:a8'/><backend type='passt'/><model type='virtio'/><portForward proto='tcp' address='127.0.0.1'><range start='2222' to='22'/></portForward></interface>
 <filesystem type='mount' accessmode='passthrough'><driver type='virtiofs'/><source dir='{escape(str(source))}'/><target dir='nitinol'/><readonly/></filesystem>
 <channel type='unix'><target type='virtio' name='org.qemu.guest_agent.0'/></channel>
 <graphics type='spice'><listen type='none'/><gl enable='yes' rendernode='/dev/dri/renderD129'/></graphics>
@@ -87,7 +87,7 @@ virsh -c qemu:///session define --validate "$HOME/VMs/nitinol/domain.xml"
 virsh -c qemu:///session start nitinol-vm
 ```
 
-Wait for SSH and cloud-init. If first boot waits indefinitely for NTP, confirm the guest clock is correct and run `tools/vm.sh exec 'systemctl stop systemd-time-wait-sync.service'`. Then, from the worktree:
+Wait for SSH and cloud-init. If first boot waits indefinitely for NTP, confirm the guest clock is correct and run `tools/vm.sh exec 'systemctl stop systemd-time-wait-sync.service && systemctl disable systemd-time-wait-sync.service'`. Then, from the worktree:
 
 ```bash
 tools/vm.sh ssh 'cloud-init status --wait; sudo pacman -Syu --noconfirm --needed base-devel git hyprland qemu-guest-agent'
