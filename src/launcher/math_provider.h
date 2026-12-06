@@ -9,12 +9,11 @@
 
 class ClipboardService;
 class ConfigService;
-class HttpClient;
 class Calculator;
 
 class MathProvider : public LauncherProvider {
 public:
-  MathProvider(ClipboardService* clipboard, ConfigService* config, HttpClient* httpClient);
+  MathProvider(ClipboardService* clipboard, ConfigService* config);
   ~MathProvider() override;
 
   std::string_view defaultPrefix() const override { return "calc"; }
@@ -42,9 +41,6 @@ private:
 
   // Start watching the user definitions directory if it exists. Returns whether a watch was added.
   bool watchDefinitionsDir();
-
-  // Download fresh exchange rates over the async HTTP client, gated on
-  // shell.launcher.fetch_exchange_rates and shell.offline_mode.
 
   ClipboardService* m_clipboard = nullptr;
   ConfigService* m_config = nullptr;

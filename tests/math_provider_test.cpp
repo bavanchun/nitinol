@@ -44,7 +44,7 @@ int main() {
   setenv("QALCULATE_USER_DIR", root.c_str(), 1);
 
   // Starts without a definitions directory, so no watch is set up.
-  MathProvider provider(nullptr, nullptr, nullptr);
+  MathProvider provider(nullptr, nullptr);
   provider.initialize();
 
   TEST_CHECK(provider.query("EUR").empty());

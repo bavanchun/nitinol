@@ -32,9 +32,6 @@ bluetooth_agent = false
 clipboard_transport = false
 kwin = false
 
-[shell.launcher]
-fetch_exchange_rates = false
-
 [shell.screen_corners]
 enabled = false
 

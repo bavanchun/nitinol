@@ -3,7 +3,6 @@
 #include "config/config_service.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
-#include "net/http_client.h"
 #include "shell/wayland/clipboard_service.h"
 
 #include <algorithm>
@@ -46,7 +45,7 @@ namespace {
 
 } // namespace
 
-MathProvider::MathProvider(ClipboardService* clipboard, ConfigService* config, HttpClient*)
+MathProvider::MathProvider(ClipboardService* clipboard, ConfigService* config)
     : m_clipboard(clipboard), m_config(config) {}
 
 MathProvider::~MathProvider() = default;

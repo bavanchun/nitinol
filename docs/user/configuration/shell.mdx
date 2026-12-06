@@ -124,7 +124,6 @@ track_usage     = true   # record launcher history for Recent and usage-based so
 sort_by_usage   = true   # boost frequently used results
 ignore_mouse    = false  # ignore mouse hover and clicks inside the launcher
 pinned          = []     # ordered desktop entry IDs shown in the Pinned view
-fetch_exchange_rates = true  # refresh currency rates from third-party online sources
 provider_prefix = "/"    # common prefix character for provider trigger words (e.g. "/" or ".")
 auto_paste      = "auto" # off | auto | ctrl_v | ctrl_shift_v | shift_insert (after copy activations)
 
@@ -382,8 +381,6 @@ Notes:
 - `shell.launcher.ignore_mouse` makes the launcher and its menus ignore pointer hover, motion, clicks, scrolling, and touch taps, so navigation is keyboard-only. Clicking outside the launcher still closes it. Disabled by default.
 
 - `shell.launcher.pinned` is an ordered list of desktop entry IDs shown in the **Pinned** view. Launcher pins are independent from `dock.pinned` and each taskbar widget's `pinned` list.
-
-- `shell.launcher.fetch_exchange_rates` refreshes currency exchange rates in the background from libqalculate's third-party online sources (enabled by default). Disable it to opt out of those requests; the last cached rates are still used for conversion. Refresh is also skipped when `[shell].offline_mode` is enabled.
 
 - `shell.launcher.auto_paste` controls virtual-keyboard paste after copy-style activations (calculator, emoji, copy-mode dmenu). Providers that copy opt in with `supportsAutoPaste`. Same values as `shell.clipboard_auto_paste` (`off` | `auto` | `ctrl_v` | `ctrl_shift_v` | `shift_insert`). Default `auto`.
 

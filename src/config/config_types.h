@@ -1247,8 +1247,6 @@ struct ShellConfig {
     bool ignoreMouse = false;
     // Desktop entry IDs shown in manual order in the Pinned view.
     std::vector<std::string> pinned;
-    /// When true, refresh currency exchange rates from libqalculate's online sources.
-    bool fetchExchangeRates = true;
     std::string providerPrefix = "/";
     /// Paste shortcut after a copy-style launcher activation (calculator, emoji, …).
     ClipboardAutoPasteMode autoPaste = ClipboardAutoPasteMode::Auto;
