@@ -5,6 +5,7 @@
 #include "render/scene/node.h"
 
 #include <string>
+#include <vector>
 
 class TextNode : public Node {
 public:
@@ -19,6 +20,7 @@ public:
   FontWeight fontWeight() const noexcept { return m_font.weight; }
   const std::string& fontFamily() const noexcept { return m_font.family; }
   const std::string& fontFeatures() const noexcept { return m_font.features; }
+  const std::vector<FontVariation>& fontVariations() const noexcept { return m_font.variations; }
 
   void setText(std::string text) {
     if (m_text == text) {
@@ -81,6 +83,15 @@ public:
       return;
     }
     m_font.features = std::move(features);
+    markLayoutDirty();
+  }
+
+  // Variable-font axes (see TextFont::variations); values are quantized by the renderer.
+  void setFontVariations(std::vector<FontVariation> variations) {
+    if (m_font.variations == variations) {
+      return;
+    }
+    m_font.variations = std::move(variations);
     markLayoutDirty();
   }
 

@@ -1,10 +1,14 @@
 #include "render/text/cairo_text_renderer.h"
 #include "tests/test_check.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <fontconfig/fontconfig.h>
+#include <print>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -90,6 +94,127 @@ namespace {
     }
   }
 
+  // Families fontconfig reports as variable fonts (FC_VARIABLE), in fontconfig order.
+  std::vector<std::string> variableFontFamilies() {
+    std::vector<std::string> families;
+    FcPattern* pattern = FcPatternCreate();
+    FcPatternAddBool(pattern, FC_VARIABLE, FcTrue);
+    FcObjectSet* objects = FcObjectSetBuild(FC_FAMILY, nullptr);
+    FcFontSet* set = FcFontList(nullptr, pattern, objects);
+    if (set != nullptr) {
+      for (int i = 0; i < set->nfont; ++i) {
+        FcChar8* family = nullptr;
+        if (FcPatternGetString(set->fonts[i], FC_FAMILY, 0, &family) == FcResultMatch && family != nullptr) {
+          std::string name(reinterpret_cast<const char*>(family));
+          if (std::ranges::find(families, name) == families.end()) {
+            families.push_back(std::move(name));
+          }
+        }
+      }
+      FcFontSetDestroy(set);
+    }
+    FcObjectSetDestroy(objects);
+    FcPatternDestroy(pattern);
+    return families;
+  }
+
+  bool sameExtents(const CairoTextRenderer::TextMetrics& lhs, const CairoTextRenderer::TextMetrics& rhs) {
+    constexpr float epsilon = 0.0001F;
+    return sameMetrics(lhs, rhs)
+        && std::abs(lhs.inkLeft - rhs.inkLeft) < epsilon
+        && std::abs(lhs.inkRight - rhs.inkRight) < epsilon
+        && std::abs(lhs.inkTop - rhs.inkTop) < epsilon
+        && std::abs(lhs.inkBottom - rhs.inkBottom) < epsilon;
+  }
+
+  TextFont withVariations(std::string family, std::vector<FontVariation> variations) {
+    return TextFont{.family = std::move(family), .variations = std::move(variations)};
+  }
+
+  void variationQuantizationCase() {
+    TEST_NEAR(quantizeFontVariation(450.0F), 450.0F, 0.0F);
+    TEST_NEAR(quantizeFontVariation(-25.0F), -25.0F, 0.0F);
+    TEST_NEAR(quantizeFontVariation(0.5F), 0.5F, 0.0F);
+    TEST_NEAR(quantizeFontVariation(0.51F), 0.5F, 0.0F);
+    TEST_NEAR(quantizeFontVariation(0.99F), 1.0F, 0.0F);
+    TEST_NEAR(quantizeFontVariation(0.01F), 0.0F, 0.0F);
+    // A FILL sweep 0..1 at any frame rate yields at most 1/step + 1 distinct values.
+    std::vector<float> distinct;
+    for (int i = 0; i <= 1000; ++i) {
+      const float q = quantizeFontVariation(static_cast<float>(i) / 1000.0F);
+      if (std::ranges::find(distinct, q) == distinct.end()) {
+        distinct.push_back(q);
+      }
+    }
+    TEST_CHECK(distinct.size() == static_cast<std::size_t>(1.0F / kFontVariationStep) + 1);
+  }
+
+  // Measuring one string at two `wght` values of an installed variable font must give different
+  // extents, and cached results must stay distinct per axis value. Skipped when fontconfig lists
+  // no variable font.
+  void variableFontWeightCase(CairoTextRenderer& renderer) {
+    const auto families = variableFontFamilies();
+    if (families.empty()) {
+      std::println("SKIP variableFontWeightCase: no variable font installed (fontconfig FC_VARIABLE)");
+      return;
+    }
+
+    constexpr std::string_view text = "Hamburgefonstiv 0123";
+    constexpr float fontSize = 20.0F;
+    bool anyDiffers = false;
+    for (const auto& family : families) {
+      const auto light = renderer.measure(1.0F, text, fontSize, withVariations(family, {{"wght", 300.0F}}));
+      const auto heavy = renderer.measure(1.0F, text, fontSize, withVariations(family, {{"wght", 800.0F}}));
+      // Cache round trip: re-measuring each must return its own entry, not the other's.
+      const auto lightAgain = renderer.measure(1.0F, text, fontSize, withVariations(family, {{"wght", 300.0F}}));
+      const auto heavyAgain = renderer.measure(1.0F, text, fontSize, withVariations(family, {{"wght", 800.0F}}));
+      TEST_CHECK(sameExtents(light, lightAgain));
+      TEST_CHECK(sameExtents(heavy, heavyAgain));
+      // A sub-step difference lands on the same quantized value and the same metrics.
+      const auto lightJitter = renderer.measure(1.0F, text, fontSize, withVariations(family, {{"wght", 300.004F}}));
+      TEST_CHECK(sameExtents(light, lightJitter));
+
+      const bool differs = !sameExtents(light, heavy);
+      std::println(
+          "variable font '{}': wght 300 width {:.3f} ink {:.3f}..{:.3f}; wght 800 width {:.3f} ink {:.3f}..{:.3f}{}",
+          family, light.width, light.inkLeft, light.inkRight, heavy.width, heavy.inkLeft, heavy.inkRight,
+          differs ? "" : " (no difference)"
+      );
+      anyDiffers = anyDiffers || differs;
+    }
+    TEST_CHECK(anyDiffers);
+  }
+
+  // Material Symbols Rounded resolves "memory" to a single ligature glyph through the normal text
+  // path: the whole word is about one em wide. Skipped when the font is not installed.
+  void materialSymbolsLigatureCase(CairoTextRenderer& renderer) {
+    const std::string family = "Material Symbols Rounded";
+    const auto families = variableFontFamilies();
+    if (std::ranges::find(families, family) == families.end()) {
+      std::println("SKIP materialSymbolsLigatureCase: '{}' not installed", family);
+      return;
+    }
+    constexpr float fontSize = 24.0F;
+    const std::vector<FontVariation> axes{{"FILL", 0.0F}, {"opsz", 24.0F}, {"wght", 400.0F}, {"GRAD", 0.0F}};
+    const auto icon = renderer.measure(1.0F, "memory", fontSize, withVariations(family, axes));
+    const auto plain = renderer.measure(1.0F, "memory", fontSize, TextFont{.family = "sans-serif"});
+    std::println(
+        "'{}' \"memory\": width {:.3f}, ink {:.3f} x {:.3f}; sans-serif \"memory\" width {:.3f}", family, icon.width,
+        icon.inkRight - icon.inkLeft, icon.inkBottom - icon.inkTop, plain.width
+    );
+    // One icon glyph: a one-em advance, with ink no wider than the em box.
+    TEST_NEAR(icon.width, fontSize, 0.5F);
+    TEST_CHECK(icon.inkRight - icon.inkLeft > fontSize * 0.5F);
+    TEST_CHECK(icon.inkRight - icon.inkLeft <= fontSize + 0.5F);
+    TEST_CHECK(plain.width > icon.width * 2.0F);
+
+    // FILL changes outlines, not the advance, so the filled variant measures the same width.
+    std::vector<FontVariation> filled = axes;
+    filled[0].value = 1.0F;
+    const auto filledIcon = renderer.measure(1.0F, "memory", fontSize, withVariations(family, filled));
+    TEST_NEAR(filledIcon.width, icon.width, 0.5F);
+  }
+
 } // namespace
 
 int main() {
@@ -99,5 +224,8 @@ int main() {
   scaleKeyedCacheCase(renderer);
   wrappingBoundaryCase(renderer);
   middleEllipsisSpacingCase(renderer);
+  variationQuantizationCase();
+  variableFontWeightCase(renderer);
+  materialSymbolsLigatureCase(renderer);
   return 0;
 }

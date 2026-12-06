@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class Renderer;
 
@@ -44,6 +45,8 @@ public:
   void setFontSize(float size);
   void setFontFamily(std::string family);
   void setFontFeatures(std::string features);
+  // Variable-font axes, e.g. {{"wght", 450}} or Material Symbols {{"FILL", 1}, {"opsz", 24}}.
+  void setFontVariations(std::vector<FontVariation> variations);
   void setColor(const ColorSpec& color);
   // Explicit fixed color.
   void setColor(const Color& color);

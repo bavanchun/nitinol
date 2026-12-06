@@ -33,13 +33,36 @@ enum class FontWeight : int {
   UltraHeavy = 1000,
 };
 
+// One OpenType variation-axis setting of a variable font, e.g. {"wght", 450} or {"FILL", 1}.
+// `tag` is the 4-character axis tag (case-sensitive); other tags are ignored by the renderer.
+struct FontVariation {
+  std::string tag;
+  float value = 0.0F;
+
+  bool operator==(const FontVariation&) const = default;
+};
+
+// The text renderer snaps every variation value to a multiple of this step before shaping and
+// before keying its caches, so an animated axis (Material Symbols FILL 0..1) produces at most 33
+// distinct rasters per string instead of one per frame. 1/32 is exact in binary, so integral
+// values (wght 450, opsz 24, GRAD -25) pass through unchanged.
+inline constexpr float kFontVariationStep = 1.0F / 32.0F;
+
+[[nodiscard]] inline float quantizeFontVariation(float value) noexcept {
+  return std::round(value / kFontVariationStep) * kFontVariationStep;
+}
+
 // Font selection for a run of text. An empty family means the renderer-global
 // family (shell.font_family). `features` is an OpenType feature list in Pango's
 // font-features syntax (e.g. "tnum"); empty applies the font defaults.
+// `variations` sets variable-font axes (applied through Pango font variations, in
+// order; a later duplicate tag wins). An explicit "wght" axis overrides `weight`
+// for the variable font's outlines; `weight` still drives font matching.
 struct TextFont {
   FontWeight weight = FontWeight::Normal;
   std::string family;
   std::string features;
+  std::vector<FontVariation> variations;
 
   bool operator==(const TextFont&) const = default;
 };
