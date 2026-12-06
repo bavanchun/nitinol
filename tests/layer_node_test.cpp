@@ -367,6 +367,63 @@ namespace {
     TEST_CHECK(near(h.render(layer, 40, 20, 1.0F).at(20, 10).r, 1.0F));
   }
 
+  void oversizedLayerCase(Harness& h) {
+    // The layer is wider than any texture the backend can allocate; nothing is allocated for it.
+    const auto huge = static_cast<float>(h.context.backend().maxTextureSize() + 100);
+    const auto build = [&](bool masked, bool blurred, bool clipped) {
+      auto root = std::make_unique<Node>();
+      root->setSize(40, 20);
+      auto layer = std::make_unique<LayerNode>();
+      layer->setSize(huge, 10);
+      layer->setOpacity(0.5F);
+      layer->setClipChildren(clipped);
+      layer->addChild(rect(0, 0, huge, 20, kRed));
+      if (masked) {
+        layer->setMask(rect(0, 0, huge, 10, kRed));
+      }
+      if (blurred) {
+        layer->setBlurRadius(2.0F);
+      }
+      root->addChild(std::move(layer));
+      return root;
+    };
+    const auto layerOf = [](Node& root) { return static_cast<LayerNode*>(root.children().front().get()); };
+
+    // No mask, no blur: the children are drawn directly at the layer's opacity, and the failure is logged.
+    auto plain = build(false, false, false);
+    TEST_CHECK(!layerOf(*plain)->targetFailureReported());
+    for (int frame = 0; frame < 2; ++frame) {
+      const Image img = h.render(*plain, 40, 20, 1.0F);
+      TEST_CHECK(near(img.at(10, 5).a, 0.5F));
+      TEST_CHECK(near(img.at(10, 15).a, 0.5F)); // the child is taller than the layer and not clipped
+    }
+    TEST_CHECK(layerOf(*plain)->targetFailureReported());
+    TEST_CHECK(layerOf(*plain)->layerTextureBytes() == 0);
+    TEST_CHECK(h.context.layerCache().framebufferBytes() == 0);
+
+    // clipChildren is honoured by the fallback.
+    auto clipped = build(false, false, true);
+    const Image clippedImg = h.render(*clipped, 40, 20, 1.0F);
+    TEST_CHECK(near(clippedImg.at(10, 5).a, 0.5F));
+    TEST_CHECK(clippedImg.at(10, 15).a == 0.0F);
+
+    // A mask or a blur means the children must not be drawn without the layer.
+    for (const bool masked : {true, false}) {
+      auto skipped = build(masked, !masked, false);
+      const Image img = h.render(*skipped, 40, 20, 1.0F);
+      TEST_CHECK(img.at(10, 5).a == 0.0F);
+      TEST_CHECK(layerOf(*skipped)->targetFailureReported());
+    }
+
+    // Shrinking the layer allocates a target again and clears the failure.
+    layerOf(*plain)->setSize(30, 10);
+    layerOf(*plain)->children().front()->setSize(30, 20);
+    const Image recovered = h.render(*plain, 40, 20, 1.0F);
+    TEST_CHECK(near(recovered.at(10, 5).a, 0.5F));
+    TEST_CHECK(recovered.at(10, 15).a < 0.02F);
+    TEST_CHECK(!layerOf(*plain)->targetFailureReported());
+  }
+
   void nonLayerUnchangedCase(Harness& h) {
     // No LayerNode: the output equals a direct rect draw and no layer resources exist.
     Node root;
@@ -400,6 +457,7 @@ int main() {
   hiddenChangeCase(h);
   blurCase(h);
   lifetimeCase(h);
+  oversizedLayerCase(h);
   nonLayerUnchangedCase(h);
   contextCleanupCase(h);
   return 0;

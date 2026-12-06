@@ -19,6 +19,9 @@ struct LayerCacheEntry;
 // - Caching: the textures are kept across frames and re-rendered only when the subtree (or the
 //   mask) is paint-dirty, or the layer's size, buffer scale, sub-pixel position or transform
 //   changed. Moving the layer, or an ancestor, by whole buffer pixels reuses the textures.
+// - No offscreen target (bounds beyond the maximum texture size, or allocation failure): the failure is
+//   logged once, a layer without mask and blur draws its children directly into the current target, and
+//   a masked or blurred layer is skipped.
 // - Nesting works: a LayerNode inside another renders into its own texture, then composites into
 //   the outer layer's texture.
 class LayerNode : public Node {
@@ -56,6 +59,10 @@ public:
   // opacity and inversion are applied during composite.
   bool subtreeDirty() const noexcept;
 
+  // True once the layer could not get an offscreen target (too large, or allocation failed) and said so
+  // in the log; reset by the next successful render (diagnostics and tests).
+  bool targetFailureReported() const noexcept { return m_targetFailureReported; }
+
   // How many times the subtree was rendered into the cached textures (diagnostics and tests).
   std::uint64_t layerRenderCount() const noexcept;
   // Bytes of GPU texture memory the layer currently holds (content, mask and blur scratch).
@@ -79,4 +86,6 @@ private:
   mutable bool m_contentStale = true;
   // True when the last paint consumed a dirty subtree; the following clearDirty() is then expected.
   mutable bool m_dirtyConsumed = false;
+  // Set when the missing offscreen target was logged, so a persistent failure logs once, not per frame.
+  mutable bool m_targetFailureReported = false;
 };

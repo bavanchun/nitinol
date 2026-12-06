@@ -668,20 +668,61 @@ void RenderContext::renderLayer(
   if (opacity <= 0.0F) {
     return;
   }
-  if (!(layer->width() > 0.0F
-        && layer->height() > 0.0F
-        && left >= std::numeric_limits<std::int32_t>::min()
+  const auto releaseTextures = [&] {
+    if (layer->m_cache != nullptr && layer->m_cache->ownerId == m_layerCache.id()) {
+      layer->m_cache->releaseFramebuffers();
+      layer->m_cache->valid = false;
+    }
+  };
+  if (!(layer->width() > 0.0F && layer->height() > 0.0F && right > left && bottom > top)) {
+    releaseTextures();
+    return;
+  }
+
+  // Without an offscreen target a layer with neither mask nor blur can still draw its children straight
+  // into the current target. A masked or blurred layer stays skipped: drawing its children would expose
+  // content the mask is meant to hide.
+  const auto drawWithoutTarget = [&](const char* reason) {
+    releaseTextures();
+    const bool canFallBack = layer->mask() == nullptr && layer->blurRadius() <= 0.0F;
+    if (!layer->m_targetFailureReported) {
+      layer->m_targetFailureReported = true;
+      kLog.warn(
+          "layer {:.0F}x{:.0F} has no offscreen target ({}); {}", layer->width(), layer->height(), reason,
+          canFallBack ? "drawing its children directly" : "skipping it"
+      );
+    }
+    if (!canFallBack) {
+      return;
+    }
+    float childClipLeft = clipLeft;
+    float childClipTop = clipTop;
+    float childClipRight = clipRight;
+    float childClipBottom = clipBottom;
+    bool childHasClip = hasClip;
+    if (layer->clipChildren()) {
+      childClipLeft = hasClip ? std::max(childClipLeft, boundsLeft) : boundsLeft;
+      childClipTop = hasClip ? std::max(childClipTop, boundsTop) : boundsTop;
+      childClipRight = hasClip ? std::min(childClipRight, boundsRight) : boundsRight;
+      childClipBottom = hasClip ? std::min(childClipBottom, boundsBottom) : boundsBottom;
+      childHasClip = true;
+    }
+    if (childHasClip && (childClipRight <= childClipLeft || childClipBottom <= childClipTop)) {
+      return;
+    }
+    renderLayerChildren(
+        renderScale, layer, worldTransform, opacity, sw, sh, bw, bh, childClipLeft, childClipTop, childClipRight,
+        childClipBottom, childHasClip, paintContained
+    );
+  };
+
+  if (!(left >= std::numeric_limits<std::int32_t>::min()
         && top >= std::numeric_limits<std::int32_t>::min()
         && right <= std::numeric_limits<std::int32_t>::max()
         && bottom <= std::numeric_limits<std::int32_t>::max()
-        && right > left
-        && bottom > top
         && right - left <= maxSize
         && bottom - top <= maxSize)) {
-    // Without an offscreen target, drawing the children could expose masked content.
-    if (layer->m_cache != nullptr && layer->m_cache->ownerId == m_layerCache.id()) {
-      layer->m_cache->releaseFramebuffers();
-    }
+    drawWithoutTarget("larger than the maximum texture size");
     return;
   }
   const auto x0 = static_cast<std::int32_t>(left);
@@ -760,6 +801,7 @@ void RenderContext::renderLayer(
       const auto& previous = m_targetStack.back();
       bindTarget(previous.framebuffer, previous.width, previous.height);
       restoreClip();
+      drawWithoutTarget("framebuffer allocation failed");
       return;
     }
 
@@ -814,6 +856,7 @@ void RenderContext::renderLayer(
     entry.valid = true;
     ++entry.renderCount;
     layer->m_contentStale = false;
+    layer->m_targetFailureReported = false;
     layer->m_dirtyConsumed = layer->subtreeDirty();
   }
 
