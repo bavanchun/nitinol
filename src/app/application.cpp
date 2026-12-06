@@ -138,6 +138,8 @@ Application::Application()
 }
 
 Application::~Application() {
+  // Join every Rust thread before any state they could reach is torn down.
+  m_rustPollSource.stop();
   m_compositorPlatform.setOutputPowerChangeCallback({});
   ++m_outputPowerRequestGeneration;
   m_lockScreen.cancelOutputPowerOff();
@@ -219,6 +221,7 @@ void Application::run(const std::function<void()>& startupReadyCallback) {
     m_pluginManager.setOnEnabled([this](std::string_view pluginId) { m_pluginServiceHost.enablePlugin(pluginId); });
   });
   runStartupPhase("initIpc", [this] { initIpc(); });
+  runStartupPhase("rustCore", [this] { (void)m_rustPollSource.start(); });
   runStartupPhase("buildPollSources", [this] { (void)buildPollSources(); });
 
   runStartupPhase("startup hooks", [this] {

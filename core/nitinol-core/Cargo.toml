@@ -1,0 +1,18 @@
+[package]
+name = "nitinol-core"
+description = "Rust core of the nitinol shell: runtime lifecycle and the C++ bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The only staticlib of the workspace: the C++ executable links exactly one Rust
+# archive, so every other crate is pulled in through this one.
+crate-type = ["staticlib"]
+
+[dependencies]
+cxx.workspace = true
+libc.workspace = true
+tokio.workspace = true
+nitinol-services.workspace = true

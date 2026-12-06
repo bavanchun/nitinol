@@ -15,6 +15,7 @@
 #include "config/config_service.h"
 #include "core/files/file_watcher.h"
 #include "core/timer_manager.h"
+#include "core_bridge/rust_poll_source.h"
 #include "dbus/network/external_ip_service.h"
 #include "dbus/notification/notification_poll_source.h"
 #include "dbus/secret/secret_collection_probe.h"
@@ -443,6 +444,9 @@ private:
   WeatherPollSource m_weatherPollSource{m_weatherService};
   CalendarPollSource m_calendarPollSource{m_calendarService};
   CalendarReminderPollSource m_calendarReminderPollSource{m_calendarReminderMonitor};
+  // Always present (never optional): owns the Rust core's lifecycle. ~Application stops the core
+  // first; the source itself is destroyed only after core_stop() has returned.
+  noctalia::core_bridge::RustPollSource m_rustPollSource;
   Timer m_polkitInitTimer;
   Timer m_polkitIdleCloseTimer;
   Timer m_greeterSyncTimeoutTimer;

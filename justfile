@@ -8,6 +8,22 @@ cpp-std := "c++23"
 default:
     @just --list
 
+# Install build tools pinned by the repo: cxxbridge-cmd at exactly the cxx version core/Cargo.toml pins,
+# into .tools/ (core/meson.build looks there first).
+setup:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version="$(sed -n 's/^cxx = "=\([^"]*\)".*/\1/p' core/Cargo.toml)"
+    if [[ -z "$version" ]]; then
+        echo "error: core/Cargo.toml must pin cxx exactly (cxx = \"=x.y.z\")" >&2
+        exit 1
+    fi
+    if [[ "$(.tools/bin/cxxbridge --version 2>/dev/null || true)" == "cxxbridge $version" ]]; then
+        echo "cxxbridge $version already installed"
+        exit 0
+    fi
+    cargo install --locked --version "$version" --root .tools cxxbridge-cmd
+
 configure m=mode install_prefix=prefix:
     #!/usr/bin/env bash
     set -euo pipefail

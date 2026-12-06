@@ -31,5 +31,6 @@ node_modules/
 # nitinol: never publish
 reference/golden/
 core/target/
+.tools/
 plans/**/reports/
 *.local.*
