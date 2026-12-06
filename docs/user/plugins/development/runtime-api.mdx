@@ -574,11 +574,10 @@ A wrong `opts` type, or a wrong `progress` or `inactive` type, raises an error a
   headers = { "Accept: application/json" },
   basic_username = "user",
   basic_password = "pass",
-  allow_insecure_tls = false,
 }
 ```
 
-`allow_insecure_tls` requires <PluginApiBadge feature="allow-insecure-tls" />. When true, it disables certificate-chain and hostname verification for the request, including any HTTPS redirects. Keep it false unless the endpoint is explicitly trusted and cannot use a publicly trusted certificate. The option applies to both `http()` and `httpStream()` and does not disable HTTPS proxy certificate verification.
+Certificate and hostname verification are always on, and redirects are never followed: a 3xx response is returned as-is. `http()` and `httpStream()` also refuse any URL whose host is not in `allowed_https_hosts`.
 
 Only `url` is required. `http()` calls `cb(response)` once with:
 
