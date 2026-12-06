@@ -436,6 +436,7 @@ void Node::notifyInvalidated(NodeInvalidation invalidation) {
 }
 
 void Node::clearDirty() {
+  onClearDirty();
   m_paintDirty = false;
   m_layoutDirty = false;
   for (auto& child : m_children) {

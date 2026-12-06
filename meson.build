@@ -1223,6 +1223,7 @@ if build_tests
     'image_resize',
     'inotify',
     'input_area',
+    'layer_node',
     'input_bidi',
     'input_composition',
     'input_dispatcher',

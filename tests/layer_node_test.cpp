@@ -1,0 +1,270 @@
+// Headless pixel tests for LayerNode: EGL_MESA_platform_surfaceless + the real GLES backend.
+// Exits 77 (meson: skipped) when no surfaceless EGL/GLES context can be created.
+
+#include "render/backend/render_backend.h"
+#include "render/gl_shared_context.h"
+#include "render/render_context.h"
+#include "render/scene/layer_node.h"
+#include "render/scene/rect_node.h"
+#include "render/spike/layer_spike_scenes.h"
+#include "tests/test_check.h"
+
+#include <GLES2/gl2.h>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <memory>
+#include <vector>
+
+namespace {
+
+  struct Pixel {
+    float r = 0.0F;
+    float g = 0.0F;
+    float b = 0.0F;
+    float a = 0.0F;
+  };
+
+  struct Image {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::vector<std::uint8_t> data;
+    // Premultiplied RGBA at (x, y) counted from the top-left.
+    Pixel at(std::uint32_t x, std::uint32_t y) const {
+      const std::size_t i = (static_cast<std::size_t>(height - 1U - y) * width + x) * 4U;
+      return {data[i] / 255.0F, data[i + 1] / 255.0F, data[i + 2] / 255.0F, data[i + 3] / 255.0F};
+    }
+  };
+
+  bool near(float a, float b, float tol = 0.03F) { return std::abs(a - b) <= tol; }
+
+  std::unique_ptr<RectNode> rect(float x, float y, float w, float h, Color fill, float radius = 0.0F) {
+    auto node = std::make_unique<RectNode>();
+    RoundedRectStyle style;
+    style.fill = fill;
+    style.radius = Radii(radius);
+    node->setStyle(style);
+    node->setPosition(x, y);
+    node->setSize(w, h);
+    return node;
+  }
+
+  struct Harness {
+    GlSharedContext shared;
+    RenderContext context;
+    std::unique_ptr<RenderFramebuffer> framebuffer;
+
+    bool init() {
+      try {
+        shared.initializeSurfaceless();
+        context.initialize(shared);
+      } catch (const std::exception& e) {
+        std::fprintf(stderr, "skipping: %s\n", e.what());
+        return false;
+      }
+      return true;
+    }
+
+    // Renders `root` (logical size w x h) at `scale` and reads the buffer back.
+    Image render(Node& root, float w, float h, float scale) {
+      const auto bw = static_cast<std::uint32_t>(std::ceil(w * scale));
+      const auto bh = static_cast<std::uint32_t>(std::ceil(h * scale));
+      if (framebuffer == nullptr || framebuffer->width() != bw || framebuffer->height() != bh) {
+        framebuffer = context.backend().createFramebuffer(bw, bh);
+      }
+      TEST_CHECK(framebuffer != nullptr);
+      TEST_CHECK(context.renderSceneToFramebuffer(*framebuffer, &root, w, h, scale));
+      Image image{bw, bh, std::vector<std::uint8_t>(static_cast<std::size_t>(bw) * bh * 4U)};
+      glReadPixels(
+          0, 0, static_cast<GLsizei>(bw), static_cast<GLsizei>(bh), GL_RGBA, GL_UNSIGNED_BYTE, image.data.data()
+      );
+      TEST_CHECK(glGetError() == GL_NO_ERROR);
+      root.clearDirty();
+      return image;
+    }
+  };
+
+  const Color kRed = rgba(1.0F, 0.0F, 0.0F, 1.0F);
+  const Color kBlack = rgba(0.0F, 0.0F, 0.0F, 1.0F);
+
+  void opacityCase(Harness& h) {
+    Node root;
+    root.setSize(40, 20);
+    auto layer = std::make_unique<LayerNode>();
+    layer->setSize(40, 20);
+    layer->setOpacity(0.5F);
+    layer->addChild(rect(0, 0, 30, 20, kRed));
+    layer->addChild(rect(10, 0, 30, 20, kRed)); // overlaps x 10..30
+    root.addChild(std::move(layer));
+    const Image img = h.render(root, 40, 20, 1.0F);
+    // Group opacity: the overlap is 0.5, not 1 - 0.5 * 0.5 = 0.75 as per-child opacity would give.
+    for (const std::uint32_t x : {5U, 20U, 35U}) {
+      const Pixel p = img.at(x, 10);
+      TEST_CHECK(near(p.a, 0.5F));
+      TEST_CHECK(near(p.r, 0.5F)); // premultiplied
+    }
+  }
+
+  void roundedClipCase(Harness& h, float scale) {
+    Node root;
+    root.setSize(60, 40);
+    auto layer = spike::makeRoundedClip(40, 20, 10, rect(0, 0, 40, 20, kRed));
+    layer->setPosition(10, 10);
+    root.addChild(std::move(layer));
+    const Image img = h.render(root, 60, 40, scale);
+    const auto px = [&](float x, float y) {
+      return img.at(static_cast<std::uint32_t>(x * scale), static_cast<std::uint32_t>(y * scale));
+    };
+    TEST_CHECK(px(10.5F, 10.5F).a < 0.05F); // corner is cut away
+    TEST_CHECK(px(49.5F, 29.5F).a < 0.05F);
+    TEST_CHECK(px(10.5F, 29.5F).a < 0.05F);
+    TEST_CHECK(near(px(30.0F, 20.0F).a, 1.0F)); // centre keeps the content
+    TEST_CHECK(near(px(30.0F, 20.0F).r, 1.0F));
+    TEST_CHECK(near(px(20.5F, 20.0F).a, 1.0F)); // left edge midpoint is inside the pill
+    TEST_CHECK(px(5.0F, 5.0F).a == 0.0F);       // outside the layer
+  }
+
+  void knockoutCase(Harness& h, float scale) {
+    Node root;
+    root.setSize(100, 20);
+    // The "glyph" is a block at x 20..30, y 5..15; fill covers 50% of a 20px-radius... pill.
+    auto layer = spike::makeKnockoutProgress(100, 20, 10, 0.5F, kRed, rect(20, 5, 10, 10, kBlack));
+    root.addChild(std::move(layer));
+    const Image img = h.render(root, 100, 20, scale);
+    const auto px = [&](float x, float y) {
+      return img.at(static_cast<std::uint32_t>(x * scale), static_cast<std::uint32_t>(y * scale));
+    };
+    TEST_CHECK(px(25, 10).a < 0.02F);     // under the glyph: nothing, not even the track
+    TEST_CHECK(near(px(40, 10).a, 1.0F)); // fill elsewhere
+    TEST_CHECK(near(px(40, 10).r, 1.0F));
+    TEST_CHECK(near(px(15, 10).a, 1.0F));
+    TEST_CHECK(px(70, 10).a < 0.02F);     // beyond the progress
+    TEST_CHECK(px(0.5F, 0.5F).a < 0.05F); // pill's rounded corner
+    TEST_CHECK(near(px(25, 3).a, 1.0F));  // above the glyph, inside the fill
+  }
+
+  void scissorCase(Harness& h) {
+    Node root;
+    root.setSize(60, 20);
+    auto clip = std::make_unique<Node>();
+    clip->setSize(30, 20);
+    clip->setClipChildren(true);
+    auto layer = std::make_unique<LayerNode>();
+    layer->setSize(60, 20);
+    layer->addChild(rect(0, 0, 60, 20, kRed));
+    clip->addChild(std::move(layer));
+    root.addChild(std::move(clip));
+    const Image img = h.render(root, 60, 20, 1.0F);
+    TEST_CHECK(near(img.at(10, 10).a, 1.0F));
+    TEST_CHECK(img.at(40, 10).a == 0.0F);
+  }
+
+  void cacheCase(Harness& h) {
+    Node root;
+    root.setSize(80, 40);
+    auto layerOwner = spike::makeRoundedClip(40, 20, 10, rect(0, 0, 40, 20, kRed));
+    LayerNode* layer = layerOwner.get();
+    Node* content = layer->children().front().get() == layer->mask() ? layer->children().back().get()
+                                                                     : layer->children().front().get();
+    layer->setPosition(10, 10);
+    root.addChild(std::move(layerOwner));
+
+    h.render(root, 80, 40, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 1);
+    TEST_CHECK(layer->layerTextureBytes() == 2U * 40U * 20U * 4U); // content + mask
+    h.render(root, 80, 40, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 1); // clean frame: composited from the cache
+    layer->setPosition(25, 14);                 // whole-pixel move: reused
+    h.render(root, 80, 40, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 1);
+    layer->setPosition(25.5F, 14); // sub-pixel phase changes the raster
+    h.render(root, 80, 40, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 2);
+    content->markPaintDirty();
+    h.render(root, 80, 40, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 3);
+    layer->setSize(50, 30); // resize: texture re-created at the new size
+    h.render(root, 80, 40, 1.0F);
+    TEST_CHECK(layer->layerRenderCount() == 4);
+    TEST_CHECK(layer->layerTextureBytes() == 2U * 51U * 30U * 4U);
+    h.render(root, 80, 40, 2.0F); // scale change
+    TEST_CHECK(layer->layerRenderCount() == 5);
+    layer->setCacheEnabled(false);
+    h.render(root, 80, 40, 2.0F);
+    h.render(root, 80, 40, 2.0F);
+    TEST_CHECK(layer->layerRenderCount() == 7);
+    layer->setCacheEnabled(true);
+    layer->setMask(nullptr); // mask removed: its texture is released
+    h.render(root, 80, 40, 2.0F);
+    TEST_CHECK(layer->layerTextureBytes() == 100U * 60U * 4U);
+  }
+
+  void hiddenChangeCase(Harness& h) {
+    Node root;
+    root.setSize(40, 20);
+    auto layerOwner = std::make_unique<LayerNode>();
+    LayerNode* layer = layerOwner.get();
+    layer->setSize(40, 20);
+    Node* r = layer->addChild(rect(0, 0, 40, 20, kRed));
+    root.addChild(std::move(layerOwner));
+    h.render(root, 40, 20, 1.0F);
+    layer->setVisible(false);
+    h.render(root, 40, 20, 1.0F);
+    static_cast<RectNode*>(r)->setStyle([&] {
+      RoundedRectStyle s;
+      s.fill = rgba(0.0F, 1.0F, 0.0F, 1.0F);
+      return s;
+    }());
+    h.render(root, 40, 20, 1.0F); // change lands while hidden; clearDirty consumes it
+    layer->setVisible(true);
+    const Image img = h.render(root, 40, 20, 1.0F);
+    TEST_CHECK(near(img.at(20, 10).g, 1.0F));
+    TEST_CHECK(near(img.at(20, 10).r, 0.0F));
+  }
+
+  void lifetimeCase(Harness& h) {
+    Node root;
+    root.setSize(40, 20);
+    auto layerOwner = spike::makeRoundedClip(40, 20, 4, rect(0, 0, 40, 20, kRed));
+    LayerNode* layer = layerOwner.get();
+    root.addChild(std::move(layerOwner));
+    h.render(root, 40, 20, 1.0F);
+    TEST_CHECK(h.context.layerCache().entryCount() == 1);
+    (void)root.removeChild(layer);
+    h.render(root, 40, 20, 1.0F);
+    TEST_CHECK(h.context.layerCache().entryCount() == 0);
+    TEST_CHECK(h.context.layerCache().framebufferBytes() == 0);
+  }
+
+  void nonLayerUnchangedCase(Harness& h) {
+    // No LayerNode: the output equals a direct rect draw and no layer resources exist.
+    Node root;
+    root.setSize(40, 20);
+    root.addChild(rect(5, 5, 20, 10, kRed, 4.0F));
+    const Image img = h.render(root, 40, 20, 1.0F);
+    TEST_CHECK(near(img.at(15, 10).r, 1.0F));
+    TEST_CHECK(img.at(30, 10).a == 0.0F);
+    TEST_CHECK(h.context.layerCache().entryCount() == 0);
+  }
+
+} // namespace
+
+int main() {
+  Harness h;
+  if (!h.init()) {
+    return 77;
+  }
+  opacityCase(h);
+  roundedClipCase(h, 1.0F);
+  roundedClipCase(h, 2.0F);
+  roundedClipCase(h, 1.5F);
+  knockoutCase(h, 1.0F);
+  knockoutCase(h, 2.0F);
+  scissorCase(h);
+  cacheCase(h);
+  hiddenChangeCase(h);
+  lifetimeCase(h);
+  nonLayerUnchangedCase(h);
+  return 0;
+}

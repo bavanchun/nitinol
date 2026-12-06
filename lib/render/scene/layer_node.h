@@ -1,0 +1,74 @@
+#pragma once
+
+#include "render/scene/node.h"
+
+#include <cstdint>
+#include <memory>
+
+struct LayerCacheEntry;
+
+// Renders its children into an offscreen texture and composites that texture back as one quad
+// (Qt's `layer.enabled`). The texture covers the node's transformed bounds, snapped outward to
+// whole buffer pixels, at the target's buffer scale; children outside the bounds are clipped.
+//
+// - Group opacity: the node's opacity() applies once to the composited result, not per child.
+// - Mask (Qt's OpacityMask): an optional subtree, rendered into its own texture with the same
+//   transform as the children. Its alpha multiplies the layer; with setMaskInverted(true) the
+//   layer is multiplied by 1 - alpha instead (knockout). The mask is owned by the layer and laid
+//   out in the layer's local coordinates, but it is never painted directly and never hit-tested.
+// - Caching: the textures are kept across frames and re-rendered only when the subtree (or the
+//   mask) is paint-dirty, or the layer's size, buffer scale, sub-pixel position or transform
+//   changed. Moving the layer, or an ancestor, by whole buffer pixels reuses the textures.
+// - Nesting works: a LayerNode inside another renders into its own texture, then composites into
+//   the outer layer's texture.
+class LayerNode : public Node {
+public:
+  LayerNode();
+  ~LayerNode() override;
+
+  // Installs (or with nullptr removes) the mask subtree and returns it. The previous mask is destroyed.
+  Node* setMask(std::unique_ptr<Node> mask);
+  Node* mask() const noexcept { return m_mask; }
+
+  // Knockout: the layer keeps only the pixels the mask does not cover.
+  void setMaskInverted(bool inverted);
+  bool maskInverted() const noexcept { return m_maskInverted; }
+
+  // With the cache disabled the subtree is re-rendered every frame. For content that changes
+  // without marking itself paint-dirty.
+  void setCacheEnabled(bool enabled);
+  bool cacheEnabled() const noexcept { return m_cacheEnabled; }
+
+  // Forces the next frame to re-render the subtree.
+  void invalidateLayer();
+
+  std::unique_ptr<Node> removeChild(Node* child) override;
+
+  // True when a descendant (or the mask) changed since the last clearDirty(). Dirtiness propagates to
+  // every ancestor, so a dirty descendant always shows up on a direct child; the layer's own position,
+  // opacity or size changes do not count, they never alter the cached pixels' content.
+  bool subtreeDirty() const noexcept;
+
+  // How many times the subtree was rendered into the cached textures (diagnostics and tests).
+  std::uint64_t layerRenderCount() const noexcept;
+  // Bytes of GPU texture memory the layer currently holds (content plus mask).
+  std::size_t layerTextureBytes() const noexcept;
+
+protected:
+  void onClearDirty() override;
+
+private:
+  friend class RenderContext;
+
+  Node* m_mask = nullptr;
+  bool m_maskInverted = false;
+  bool m_cacheEnabled = true;
+
+  // Render-side state; written by RenderContext while drawing.
+  mutable std::shared_ptr<LayerCacheEntry> m_cache;
+  // Set when the subtree changed but the frame that cleared the dirty flags did not paint the
+  // layer (an ancestor was hidden or culled), so the cached texture is stale.
+  mutable bool m_contentStale = true;
+  // True when the last paint consumed a dirty subtree; the following clearDirty() is then expected.
+  mutable bool m_dirtyConsumed = false;
+};

@@ -27,6 +27,9 @@ public:
   GlSharedContext& operator=(const GlSharedContext&) = delete;
 
   void initialize(wl_display* display, bool createSharedContext = true);
+  // Headless variant for tests: EGL_MESA_platform_surfaceless display, no Wayland connection.
+  // Throws std::runtime_error when the platform or a suitable config is unavailable.
+  void initializeSurfaceless();
   void cleanup();
   void recreateRootContext();
 

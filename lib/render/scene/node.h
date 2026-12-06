@@ -19,6 +19,7 @@ enum class NodeType : std::uint8_t {
   Spinner,
   RenderProxy,
   CustomDraw,
+  Layer,
 };
 
 enum class NodeInvalidation : std::uint8_t {
@@ -184,6 +185,9 @@ protected:
   // Refreshes any Renderer pointer this node retains; no layout side effects.
   virtual void doRebindRenderer(Renderer& renderer) { (void)renderer; }
   virtual bool containsLocalPoint(float localX, float localY, bool includeHitOutset) const;
+  // Runs in clearDirty() just before this node's dirty flags reset, so a node that caches its subtree's
+  // pixels (LayerNode) can remember a change it did not paint, e.g. while an ancestor was hidden.
+  virtual void onClearDirty() {}
 
 private:
   static bool

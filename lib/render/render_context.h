@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/core/renderer.h"
+#include "render/layer_cache.h"
 #include "render/text/cairo_glyph_renderer.h"
 #include "render/text/cairo_text_renderer.h"
 
@@ -9,10 +10,13 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 class GlSharedContext;
+class LayerNode;
 class Node;
 class RenderBackend;
+class RenderFramebuffer;
 class RenderTarget;
 enum class RenderGraphicsResetStatus;
 struct Mat3;
@@ -33,6 +37,13 @@ public:
 
   // overlay renders after sceneRoot in surface coordinates, for content that must cover the whole scene.
   void renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay = nullptr);
+  // Renders a scene into an offscreen framebuffer instead of a surface, with the context current
+  // surfacelessly. logicalWidth x logicalHeight maps onto the whole framebuffer; renderScale is the
+  // content scale used to rasterize text. Used by headless tests; leaves the framebuffer bound.
+  // Returns false when the context could not be made current.
+  bool renderSceneToFramebuffer(
+      RenderFramebuffer& framebuffer, Node* sceneRoot, float logicalWidth, float logicalHeight, float renderScale
+  );
   // Returns false if the surface could not be made current (e.g. teardown);
   // best-effort callers may ignore it, render paths must skip the frame.
   bool makeCurrent(RenderTarget& target);
@@ -52,6 +63,9 @@ public:
   // suspend/resume.
   void invalidateGlyphTexturesNextFrame() noexcept { m_glyphTexturesDirty = true; }
   void invalidateGpuResourcesNextFrame() noexcept;
+
+  // Offscreen layer resources (LayerNode). Entries of destroyed nodes are released every frame.
+  const LayerCache& layerCache() const noexcept { return m_layerCache; }
 
   RenderBackend& backend() noexcept { return *m_backend; }
   const RenderBackend& backend() const noexcept { return *m_backend; }
@@ -93,6 +107,25 @@ private:
       float bw, float bh, float clipLeft, float clipTop, float clipRight, float clipBottom, bool hasClip,
       bool ignoreNodeOpacity, bool parentPaintContained
   );
+  void renderLayer(
+      float renderScale, const LayerNode* layer, const Mat3& worldTransform, float opacity, float sw, float sh,
+      float bw, float bh, float boundsLeft, float boundsTop, float boundsRight, float boundsBottom, float clipLeft,
+      float clipTop, float clipRight, float clipBottom, bool hasClip, bool paintContained
+  );
+  // Draws the layer's children (never its mask) in zIndex order, as renderNode would for a plain node.
+  void renderLayerChildren(
+      float renderScale, const LayerNode* layer, const Mat3& worldTransform, float opacity, float sw, float sh,
+      float bw, float bh, float clipLeft, float clipTop, float clipRight, float clipBottom, bool hasClip,
+      bool paintContained
+  );
+  void bindTarget(const RenderFramebuffer* framebuffer, std::uint32_t width, std::uint32_t height);
+
+  // Framebuffer the scene is drawing into: nullptr for the surface. Layers push their own.
+  struct TargetState {
+    const RenderFramebuffer* framebuffer = nullptr;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+  };
 
   std::unique_ptr<RenderBackend> m_backend;
   CairoTextRenderer m_textRenderer;
@@ -108,4 +141,6 @@ private:
   bool m_graphicsResetPending = false;
   GlSharedContext* m_shared = nullptr;
   AsyncTextureCache* m_asyncTextureCache = nullptr;
+  LayerCache m_layerCache;
+  std::vector<TargetState> m_targetStack;
 };
