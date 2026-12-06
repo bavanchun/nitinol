@@ -190,6 +190,23 @@ namespace {
     }
   }
 
+  float maxPixelDifference(const Image& a, const Image& b) {
+    TEST_CHECK(a.width == b.width && a.height == b.height);
+    float worst = 0.0F;
+    for (std::uint32_t y = 0; y < a.height; ++y) {
+      for (std::uint32_t x = 0; x < a.width; ++x) {
+        const Pixel pa = a.at(x, y);
+        const Pixel pb = b.at(x, y);
+        const float d = std::max({std::abs(pa.a - pb.a), std::abs(pa.r - pb.r), std::abs(pa.g - pb.g)});
+        worst = std::max(worst, d);
+      }
+    }
+    return worst;
+  }
+
+  // Measured max alpha difference on Mesa radeonsi: 0.1020, so the bound sits just above it.
+  constexpr float kTransformedEdgeTolerance = 0.11F;
+
   void transformedScissorCase(Harness& h) {
     Node root;
     auto clip = std::make_unique<Node>();
@@ -220,12 +237,73 @@ namespace {
 
     TEST_CHECK(composite.at(44, 28).a > 0.98F);
     TEST_CHECK(composite.at(54, 29).a == 0.0F);
+    // Separate rasterizations (different FBO dimensions, 2x2 quad dFdx/dFdy) can shift the AA ramp of a
+    // rotated edge. Pixels next to an edge get the looser bound; everything else must match tightly.
+    const auto nearEdge = [&](std::uint32_t x, std::uint32_t y) {
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          const auto nx = static_cast<std::int64_t>(x) + dx;
+          const auto ny = static_cast<std::int64_t>(y) + dy;
+          if (nx < 0 || ny < 0 || nx >= reference.width || ny >= reference.height) {
+            continue;
+          }
+          const float a = reference.at(static_cast<std::uint32_t>(nx), static_cast<std::uint32_t>(ny)).a;
+          if (a > 0.02F && a < 0.98F) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+    float worstEdge = 0.0F;
+    float worstInterior = 0.0F;
     for (std::uint32_t y = 0; y < reference.height; ++y) {
       for (std::uint32_t x = 0; x < reference.width; ++x) {
-        // Separate rasterizations (different FBO dimensions / 2x2 quad dFdx/dFdy) can shift transformed AA edges slightly.
-        TEST_CHECK(near(composite.at(x, y).a, reference.at(x, y).a, 0.12F));
+        const float diff = std::abs(composite.at(x, y).a - reference.at(x, y).a);
+        float& worst = nearEdge(x, y) ? worstEdge : worstInterior;
+        worst = std::max(worst, diff);
       }
     }
+    std::printf("transformedScissor max alpha difference: edge %.4f, interior %.4f\n", worstEdge, worstInterior);
+    TEST_CHECK(worstInterior <= 0.03F);
+    TEST_CHECK(worstEdge <= kTransformedEdgeTolerance);
+  }
+
+  // The same comparison without rotation, with every edge on a whole buffer pixel and the layer origin on an odd
+  // pixel. Coverage is then 0 or 1 on both paths, so any offset in the layer path (half a pixel or more) shows up
+  // far above the bound.
+  void axisAlignedTransformedCase(Harness& h) {
+    Node root;
+    auto clip = std::make_unique<Node>();
+    clip->setPosition(3.5F, 4.5F);
+    clip->setSize(31, 25);
+    clip->setClipChildren(true);
+    auto layer = std::make_unique<LayerNode>();
+    layer->setPosition(12.5F, 2.5F);
+    layer->setSize(27, 24);
+    layer->setScale(1.5F, 0.5F);
+    layer->setTransformOrigin(0.0F, 0.0F);
+    layer->addChild(rect(2, 4, 23, 16, kRed));
+    Node* layerNode = clip->addChild(std::move(layer));
+    root.addChild(std::move(clip));
+    const Image composite = h.render(root, 51, 37, 2.0F);
+
+    auto direct = std::make_unique<Node>();
+    direct->setPosition(layerNode->x(), layerNode->y());
+    direct->setSize(layerNode->width(), layerNode->height());
+    direct->setScale(layerNode->scaleX(), layerNode->scaleY());
+    direct->setTransformOrigin(0.0F, 0.0F);
+    direct->addChild(rect(2, 4, 23, 16, kRed));
+    Node* parent = layerNode->parent();
+    (void)parent->removeChild(layerNode);
+    parent->addChild(std::move(direct));
+    const Image reference = h.render(root, 51, 37, 2.0F);
+
+    const float worst = maxPixelDifference(composite, reference);
+    std::printf("axisAlignedTransformed max difference: %.4f\n", worst);
+    TEST_CHECK(composite.at(50, 25).a > 0.98F);
+    TEST_CHECK(composite.at(2, 2).a == 0.0F);
+    TEST_CHECK(worst <= 0.02F);
   }
 
   void cacheCase(Harness& h) {
@@ -496,20 +574,6 @@ namespace {
     TEST_CHECK(near(h.render(root, 40, 20, 1.0F).at(15, 10).g, 1.0F));
   }
 
-  float maxPixelDifference(const Image& a, const Image& b) {
-    TEST_CHECK(a.width == b.width && a.height == b.height);
-    float worst = 0.0F;
-    for (std::uint32_t y = 0; y < a.height; ++y) {
-      for (std::uint32_t x = 0; x < a.width; ++x) {
-        const Pixel pa = a.at(x, y);
-        const Pixel pb = b.at(x, y);
-        const float d = std::max({std::abs(pa.a - pb.a), std::abs(pa.r - pb.r), std::abs(pa.g - pb.g)});
-        worst = std::max(worst, d);
-      }
-    }
-    return worst;
-  }
-
   // Text and image content inside a layer must land on the same buffer pixels as when drawn directly,
   // including when the buffer-to-logical ratio differs from the content scale (odd logical size).
   void snapParityCase(Harness& h, float scale) {
@@ -608,6 +672,7 @@ int main() {
   knockoutCase(h, 1.5F);
   scissorCase(h);
   transformedScissorCase(h);
+  axisAlignedTransformedCase(h);
   cacheCase(h);
   clipSizeCase(h);
   emptyBoundsCase(h);
