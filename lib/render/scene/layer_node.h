@@ -44,6 +44,9 @@ public:
 
   // With the cache disabled the subtree is re-rendered every frame. For content that changes
   // without marking itself paint-dirty. Disable caching on enclosing layers as well.
+  // The cache only sees paint-dirty marks inside the layer's own subtree. RenderProxyNode content (it paints
+  // a subtree elsewhere in the scene) and CustomDrawNode content that changes without marking itself dirty
+  // are not tracked, so a cached layer containing either goes stale: disable the cache for such layers.
   void setCacheEnabled(bool enabled);
   bool cacheEnabled() const noexcept { return m_cacheEnabled; }
 
