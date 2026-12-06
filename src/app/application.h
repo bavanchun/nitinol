@@ -37,8 +37,6 @@
 #include "render/core/shared_texture_cache.h"
 #include "render/gl_shared_context.h"
 #include "render/render_context.h"
-#include "scripting/plugin_manager.h"
-#include "scripting/plugin_recommendations.h"
 #include "scripting/plugin_service_host.h"
 #include "scripting/script_api_context.h"
 #include "security/secret_store.h"
@@ -197,17 +195,8 @@ private:
   // and on every output change so first-run stacking matches hot reload.
   void reconcileOutputSurfaces();
   void initIpc();
-  // (Re)register plugin-backed launcher providers from the enabled plugin set.
-  void reloadPluginLauncherProviders();
   // (Re)register config-driven dmenu launcher providers ([shell.launcher.dmenu.entry.*]).
   void reloadDmenuProviders();
-  // (Re)register plugin-backed panels from the enabled plugin set.
-  void reloadPluginPanels();
-  // Re-register plugin-backed [[layer]] entries from the enabled plugin set.
-  void reloadPluginLayers();
-  // When [plugins].auto_update is on, pull git sources per the configured mode. Run once at
-  // startup and on a 6h repeating timer so long-lived sessions pick up new plugin versions.
-  void runPluginAutoUpdate();
   void startTrayService();
   void syncNotificationDaemon();
   void installNotificationBusNameWatch();
@@ -275,8 +264,6 @@ private:
   noctalia::theme::TemplateApplyService m_templateApplyService{m_configService};
   scripting::ScriptApiContext m_scriptApi;
   std::function<void()> m_syncScriptApiOutputs;
-  scripting::PluginManager m_pluginManager{m_configService};
-  scripting::PluginRecommendations m_pluginRecommendations{m_configService, m_httpClient, m_pluginManager};
   scripting::PluginServiceHost m_pluginServiceHost{m_scriptApi, &m_httpClient, &m_clipboardService, &m_fileWatcher};
   TimeService m_timeService;
   LockKeysService m_lockKeysService;
@@ -380,11 +367,8 @@ private:
   LockscreenWidgetsController m_lockscreenWidgetsController;
   SessionActionRunner m_sessionActionRunner{m_compositorPlatform, m_lockScreen};
   PanelManager m_panelManager;
-  // Owned by m_panelManager; kept raw so plugin launcher providers can be re-applied.
+  // Owned by m_panelManager; kept raw to reload configurable dmenu providers.
   LauncherPanel* m_launcherPanel = nullptr;
-  // Ids of plugin-backed panels currently registered with m_panelManager, so a
-  // reload can retire the previous set before registering the new one.
-  std::vector<std::string> m_pluginPanelIds;
   PluginLayerHost m_pluginLayerHost{
       PluginLayerServices{
           .platform = m_compositorPlatform, .renderContext = &m_renderContext, .config = &m_configService
@@ -453,7 +437,6 @@ private:
   Timer m_greeterAutoSyncTimer;
   Timer m_clipboardAutoPasteTimer;
   Timer m_launcherAutoPasteTimer;
-  Timer m_pluginAutoUpdateTimer;
   Timer m_graphicsRecoveryTimer;
   std::uint64_t m_greeterSyncGeneration = 0;
   int m_graphicsRecoveryAttempts = 0;

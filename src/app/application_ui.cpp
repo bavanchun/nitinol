@@ -119,8 +119,6 @@ void Application::initUiRenderSurfacesAndSettings() {
       m_wayland, &m_configService, &m_renderContext, &m_dependencyService, m_upowerService.get(), &m_idleManager,
       &m_idleInhibitor, &m_compositorPlatform, m_accountsService.get()
   );
-  m_settingsWindow.setPluginManager(&m_pluginManager);
-  m_settingsWindow.setPluginRecommendations(&m_pluginRecommendations);
   m_settingsWindow.setIpcService(&m_ipcService);
   m_settingsWindow.setAsyncTextureCache(&m_asyncTextureCache);
   m_settingsWindow.setOpenDesktopWidgetEditor([this] {
@@ -731,11 +729,7 @@ void Application::initPanelManagerAndPanels() {
         i18n::tr("notifications.internal.screen-time-reset-success")
     );
   });
-  reloadPluginLauncherProviders();
   reloadDmenuProviders();
-  reloadPluginPanels();
-  reloadPluginLayers();
-  m_configService.addReloadCallback([this] { m_pluginLayerHost.onConfigReload(); });
   m_overviewLauncherCapture.initialize(m_wayland, &m_renderContext, m_compositorPlatform, m_panelManager);
   m_overviewLauncherCapture.setEnabled(overviewTypeToLaunchEnabled(m_configService));
   m_overviewLauncherCapture.setOpenLauncherCallback(
