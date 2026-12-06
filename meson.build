@@ -328,6 +328,11 @@ noctalia_ui_build_codecs = true
 noctalia_ui_system_wuffs = get_option('system_libraries')
 subdir('lib')
 
+# ── Rust core ─────────────────────────────────────────────────────────────────
+# Self-contained; see core/meson.build. Provides nitinol_core_dep.
+fs = import('fs')
+subdir('core')
+
 # ── Shell Wayland protocols ───────────────────────────────────────────────────
 # Generates a (header, source) pair from a protocol XML path/target.
 # Returns [h_target, c_target]: add c_target to sources.
@@ -908,6 +913,7 @@ _noctalia_sources = files(
   'src/shell/wayland/clipboard_service.cpp',
   'src/shell/wayland/virtual_keyboard_service.cpp',
   'src/compositors/compositor_platform.cpp',
+  'src/core_bridge/rust_poll_source.cpp',
   'src/compositors/workspace_alert_service.cpp',
   'src/compositors/compositor_detect.cpp',
   'src/compositors/compositor_event_subscriptions.cpp',
@@ -1052,6 +1058,7 @@ _noctalia_system_dependencies = [
   tomlplusplus_dep,
   libwebp_dep,
   sndfile_dep,
+  nitinol_core_dep,
 ] + jemalloc_deps + (dl_dep.found() ? [dl_dep] : [])
 
 _noctalia_dependencies = _noctalia_system_dependencies + [
@@ -1335,6 +1342,7 @@ if build_tests
     'plugin_source_locks',
     'plugin_source_paths',
     'pixel_stream_client',
+    'rust_poll_source',
     'scheme',
     'screenshot_region_badge',
     'screenshot_ipc_request',
