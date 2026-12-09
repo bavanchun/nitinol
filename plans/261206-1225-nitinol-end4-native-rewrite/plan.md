@@ -1,7 +1,7 @@
 ---
 title: "nitinol: viết lại end-4 (illogical-impulse) thành shell native C++ + lõi Rust"
 description: "Fork Noctalia v5.6.0 làm engine, dựng lại giao diện end-4 họ ii từng panel, gỡ Quickshell, rồi thay dịch vụ C++ bằng Rust."
-status: pending
+status: in-progress
 priority: P1
 effort: "chưa chốt; tính lại sau tuần thử nghiệm ở giai đoạn 0 (ước lượng thô ban đầu 4-6 tháng là quá thấp)"
 branch: main
@@ -32,7 +32,7 @@ Bằng chứng nền nằm ở `reports/scout-report.md` (cục bộ, không đ�
 
 | Phase | Name | Status | Phụ thuộc |
 |-------|------|--------|-----------|
-| 0 | [Khởi tạo, thử nghiệm kỹ thuật, nền móng](./phase-00-khoi-tao.md) | Pending | - |
+| 0 | [Khởi tạo, thử nghiệm kỹ thuật, nền móng](./phase-00-khoi-tao.md) | In progress | - |
 | 1 | [Thanh bar](./phase-01-thanh-bar.md) | Pending | 0 |
 | 2 | [Panel nhỏ: OSD, popup thông báo, bo góc, nền, bar dọc](./phase-02-panel-nho.md) | Pending | 1 |
 | 3 | [Sidebar phải](./phase-03-sidebar-phai.md) | Pending | 1 |

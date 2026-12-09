@@ -1,7 +1,7 @@
 ---
 phase: 0
 title: "Khởi tạo repo, thử nghiệm kỹ thuật và nền móng"
-status: pending
+status: in-progress
 priority: P1
 effort: "ước lượng thô 2-3 tuần (gồm 1 tuần thử nghiệm kỹ thuật)"
 dependencies: []
@@ -63,8 +63,8 @@ Phần còn lại của khoảng 318 chuỗi `noctalia` trong `src/` được li
 
 ### 0.1 Chuẩn bị máy (bạn chạy, cần sudo)
 
-- [ ] `sudo pacman -S --needed just mold ccache libical nlohmann-json hyprland-protocols`
-- [ ] Ghi phiên bản `rustc`, `gcc`, `meson` và các thư viện chính vào `docs/BASELINE.md`.
+- [x] `sudo pacman -S --needed just mold ccache libical nlohmann-json hyprland-protocols`
+- [x] Ghi phiên bản `rustc`, `gcc`, `meson` và các thư viện chính vào `docs/BASELINE.md`.
 
 ### 0.2 Riêng tư trước, rồi mới fork
 
@@ -77,10 +77,13 @@ Ghi chú thực thi: `--ff-only` cần nhánh rỗng, nên thứ tự thật là
 
 ### 0.3 Build nguyên trạng (cổng dừng 1)
 
-- [ ] `just configure debug && just build debug`; `just test debug --print-errorlogs`. Ghi thời gian, số test qua/trượt.
-- [ ] Nếu build thất bại vì thư viện hệ thống mới hơn: thử commit upstream mới hơn (không phải tag cũ hơn). Nếu vẫn thất bại: dừng và báo.
+- [x] `just configure debug && just build debug`; `just test debug --print-errorlogs`. Ghi thời gian, số test qua/trượt.
+- [x] (Không cần: build qua. Một test trượt sẵn từ upstream do định dạng số thực của tomlplusplus 3.5.1, đã sửa golden; số liệu ở `docs/BASELINE.md`.) Nếu build thất bại vì thư viện hệ thống mới hơn: thử commit upstream mới hơn (không phải tag cũ hơn). Nếu vẫn thất bại: dừng và báo.
 
 ### 0.4 Môi trường chạy cô lập
+
+Ghi chú thực thi: môi trường cô lập hiện là VM QEMU/KVM chạy end-4 (`tools/vm.sh`, `docs/VM.md`), không phải Hyprland lồng. VM có D-Bus và logind riêng nên kiểm tra cô lập D-Bus không còn cần.
+
 
 - [ ] `tools/nested-run.sh`: Hyprland lồng + `dbus-run-session` + `NITINOL_CONFIG_HOME=<repo>/tools/nested/config`. Cấu hình lồng tắt máy chủ thông báo, khóa, idle.
 - [ ] Chạy Noctalia nguyên trạng trong đó; xác nhận renderer hoạt động trên máy GPU lai.
@@ -90,10 +93,10 @@ Ghi chú thực thi: `--ff-only` cần nhánh rỗng, nên thứ tự thật là
 
 Mục đích: trả lời "engine này dựng được giao diện end-4 không" trước khi đầu tư tiếp. Code thử nghiệm nằm ở nhánh `p0/spike`; phần đạt sẽ được làm lại cho sạch ở giai đoạn 1.
 
-- [ ] Lập bảng "hiệu ứng QML → khả năng engine" cho mọi widget của bar (`OpacityMask`, mặt nạ đảo, `MultiEffect` blur, `layer.effect`, gradient, cắt bo tròn).
-- [ ] Lớp vẽ ngoài màn hình có mặt nạ alpha, mặt nạ đảo và blur trong `lib/render` (thêm kiểu nút, phương thức `RenderBackend`, cài đặt GLES).
-- [ ] Trục biến thiên của font trong `CairoTextRenderer` (thuộc tính Pango + khóa cache): `FILL`, `opsz`, `wght`, `wdth`.
-- [ ] Bộ nội suy đường cong bezier nhiều đoạn, chạy trên `Easing::Linear`.
+- [x] Lập bảng "hiệu ứng QML → khả năng engine" cho mọi widget của bar (`OpacityMask`, mặt nạ đảo, `MultiEffect` blur, `layer.effect`, gradient, cắt bo tròn).
+- [x] Lớp vẽ ngoài màn hình có mặt nạ alpha, mặt nạ đảo và blur trong `lib/render` (thêm kiểu nút, phương thức `RenderBackend`, cài đặt GLES).
+- [x] Trục biến thiên của font trong `CairoTextRenderer` (thuộc tính Pango + khóa cache): `FILL`, `opsz`, `wght`, `wdth`.
+- [x] Bộ nội suy đường cong bezier nhiều đoạn, chạy trên `Easing::Linear`.
 - [ ] Một widget thật: chỉ báo pin với chữ khoét trên thanh tiến độ, icon Material Symbols có `FILL` chuyển động.
 - [ ] Một đường cập nhật dữ liệu thật qua `ShellUi` (pin đổi trạng thái → widget vẽ lại).
 - [ ] Đo PSS của bản thử nghiệm (build release) trong compositor lồng.
@@ -105,26 +108,26 @@ Mục đích: trả lời "engine này dựng được giao diện end-4 không"
 - [ ] Định nghĩa `ShellUi` trong `src/app/shell_ui.h`: làm mới, đổi workspace, đổi output, sự kiện con trỏ, đóng tất cả, tải lại cấu hình.
 - [ ] Chuyển khoảng 78 chỗ dùng `m_bar` trong `src/app/application*.{h,cpp}` và `main_loop.*` sang gọi `ShellUi`. UI gốc Noctalia thành một cài đặt; `src/ii/ii_shell_ui.{h,cpp}` là cài đặt thứ hai.
 - [ ] `BarServices` trở thành hàm truy cập của `Application`, không dựng tại chỗ.
-- [ ] Rà mọi thành viên của `Application` có tạo bề mặt hoặc tác dụng phụ (`application.h:377-410`): lập bảng tên, mặc định, trạng thái mong muốn trong `docs/BASELINE.md`.
-- [ ] `assets/nitinol-default.toml` tắt: UI gốc, `lockscreen.enabled`, `lock_before_suspend`, máy chủ thông báo, hình nền, widget nền, OSD, trình cài đặt lần đầu, agent polkit, plugin.
+- [x] Rà mọi thành viên của `Application` có tạo bề mặt hoặc tác dụng phụ (`application.h:377-410`): lập bảng tên, mặc định, trạng thái mong muốn trong `docs/BASELINE.md`.
+- [x] `assets/nitinol-default.toml` tắt: UI gốc, `lockscreen.enabled`, `lock_before_suspend`, máy chủ thông báo, hình nền, widget nền, OSD, trình cài đặt lần đầu, agent polkit, plugin.
 - [ ] Kiểm: với danh sách panel rỗng, `hyprctl layers` không có lớp nào của `nitinol`; `loginctl lock-session` không làm `nitinol` khóa.
 
 ### 0.7 Đổi danh tính, mạng, plugin
 
-- [ ] Sửa đủ bảng "Điểm đổi tên" trong một commit.
+- [x] Sửa đủ bảng "Điểm đổi tên" trong một commit.
 - [ ] Test trong compositor lồng: khóa bằng lockscreen gốc và mở khóa qua helper đã đổi tên (bật tạm cho test này).
-- [ ] `HttpClient`: danh sách cho phép, mặc định rỗng. Xóa: telemetry, số liệu plugin, tra IP ngoài, định vị/tra thành phố qua `api.noctalia.dev`, OAuth lịch, palette/template cộng đồng.
-- [ ] Test build: `grep -rn "noctalia.dev\|noctalia-dev" src lib` không còn kết quả nào trong code được biên dịch.
-- [ ] Tắt cứng plugin; thêm kiểm tra UID cho IPC.
+- [x] `HttpClient`: danh sách cho phép, mặc định rỗng. Xóa: telemetry, số liệu plugin, tra IP ngoài, định vị/tra thành phố qua `api.noctalia.dev`, OAuth lịch, palette/template cộng đồng.
+- [x] Test build: `grep -rn "noctalia.dev\|noctalia-dev" src lib` không còn kết quả nào trong code được biên dịch.
+- [x] Tắt cứng plugin; thêm kiểm tra UID cho IPC.
 - [ ] Kiểm mạng bằng nhật ký nftables hoặc namespace mạng trong một phiên chạy dài (không chỉ `strace` lúc khởi động).
 
 ### 0.8 Cầu nối Rust
 
-- [ ] `core/` workspace; `nitinol-core` (`staticlib`), `nitinol-services`; ghim chính xác phiên bản `cxx`; `just setup` cài `cxxbridge-cmd` cùng phiên bản.
-- [ ] Giao kèo: `core_start() -> fd`, `core_stop()`, `core_version()`. Runtime tokio duy nhất; chặn tín hiệu trong luồng Rust; `catch_unwind` ở mọi điểm vào.
-- [ ] Meson: target cargo + target `cxxbridge`; liên kết bằng `mold`.
-- [ ] `src/core_bridge/rust_poll_source.{h,cpp}`: thành viên cố định của `Application`, hủy sau khi `core_stop()` trả về; `dispatch()` đọc cạn bộ đếm eventfd.
-- [ ] Test: khởi động, đánh thức, tắt theo đúng thứ tự, panic trong Rust không làm sập tiến trình.
+- [x] `core/` workspace; `nitinol-core` (`staticlib`), `nitinol-services`; ghim chính xác phiên bản `cxx`; `just setup` cài `cxxbridge-cmd` cùng phiên bản.
+- [x] Giao kèo: `core_start() -> fd`, `core_stop()`, `core_version()`. Runtime tokio duy nhất; chặn tín hiệu trong luồng Rust; `catch_unwind` ở mọi điểm vào.
+- [x] Meson: target cargo + target `cxxbridge`. (Liên kết bằng `mold` chưa bật.)
+- [x] `src/core_bridge/rust_poll_source.{h,cpp}`: thành viên cố định của `Application`, hủy sau khi `core_stop()` trả về; `dispatch()` đọc cạn bộ đếm eventfd.
+- [x] Test: khởi động, đánh thức, tắt theo đúng thứ tự, panic trong Rust không làm sập tiến trình.
 
 ### 0.9 Thông số thiết kế và mặc định cấu hình
 
@@ -143,7 +146,7 @@ Mục đích: trả lời "engine này dựng được giao diện end-4 không"
 ### 0.11 Song hành với shell cũ
 
 - [ ] Bảng song hành trong `docs/WORKFLOW.md`: với mỗi tài nguyên dùng chung (tên D-Bus thông báo, StatusNotifierWatcher, agent polkit, gamma, idle, clipboard, lớp hình nền, khóa phiên), ghi ai sở hữu ở từng giai đoạn và núm tắt tương ứng ở mỗi bên.
-- [ ] `tools/legacy-sync.sh` có hai cơ chế: (a) thay panel đã chuyển bằng một mẩu QML chỉ giữ `IpcHandler` và chuyển tiếp sang `nitinol msg`; (b) vá các singleton dịch vụ theo danh sách (ví dụ gỡ khối `NotificationServer`, `PolkitAgent`) nhưng giữ nguyên API của chúng. Khớp tên panel chính xác để `Bar` không trùng `VerticalBar`.
+- [x] `tools/legacy-sync.sh` có hai cơ chế: (a) thay panel đã chuyển bằng một mẩu QML chỉ giữ `IpcHandler` và chuyển tiếp sang `nitinol msg`; (b) vá các singleton dịch vụ theo danh sách (ví dụ gỡ khối `NotificationServer`, `PolkitAgent`) nhưng giữ nguyên API của chúng. Khớp tên panel chính xác để `Bar` không trùng `VerticalBar`.
 
 ### 0.12 Triển khai và đưa lên GitHub
 
