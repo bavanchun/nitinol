@@ -314,7 +314,7 @@ bool Application::syncShellFont() {
 
 void Application::refreshFontConsumers() {
   text::invalidateFontWeightCatalogCache();
-  m_bar.reload();
+  m_ui.onAppearanceChanged();
   m_dock.requestLayout();
   m_desktopWidgetsController.requestLayout();
   m_lockscreenWidgetsController.requestLayout();
@@ -477,7 +477,7 @@ void Application::initInputDispatch() {
     if (m_settingsWindow.onPointerEvent(event)) {
       return;
     }
-    if (m_bar.onPointerEvent(event)) {
+    if (m_ui.onPointerEvent(event)) {
       return;
     }
     if (m_dock.onPointerEvent(event)) {
@@ -743,23 +743,23 @@ void Application::initPanelManagerAndPanels() {
   );
   m_compositorPlatform.setOverviewChangeCallback([this] {
     m_overviewLauncherCapture.sync();
-    m_bar.scheduleSmartAutoHideReevaluation();
+    m_noctaliaUi.bar().scheduleSmartAutoHideReevaluation();
     m_dock.scheduleSmartAutoHideReevaluation();
   });
   m_panelManager.setPanelOpenedCallback([this] {
     m_overviewLauncherCapture.sync();
     if (m_panelManager.isAttachedOpen()) {
-      m_bar.revealAutoHideForAttachedPanel(
+      m_noctaliaUi.bar().revealAutoHideForAttachedPanel(
           m_panelManager.attachedPanelOutput(), m_panelManager.attachedSourceBarName()
       );
     }
   });
   m_panelManager.setPanelClosedCallback([this] {
     m_overviewLauncherCapture.sync();
-    m_bar.rearmTooltipForHoveredWidget();
-    m_bar.reevaluateAutoHide();
+    m_noctaliaUi.bar().rearmTooltipForHoveredWidget();
+    m_noctaliaUi.bar().reevaluateAutoHide();
     // Widgets that stay visible while their panel is open re-evaluate on the next update.
-    m_bar.refresh();
+    m_noctaliaUi.bar().refresh();
   });
   m_configService.addReloadCallback([this] {
     m_overviewLauncherCapture.setEnabled(overviewTypeToLaunchEnabled(m_configService));
@@ -911,18 +911,15 @@ void Application::initNotificationAndOsd() {
       [this] {
         if (m_configService.lastChange().shell) {
           m_privacyOsd.onConfigReload(m_configService.config(), m_pipewireService.get());
-          m_bar.refresh();
+          m_ui.onTopicChanged(ShellTopic::Privacy);
         }
       },
       "privacy-filters"
   );
 }
 
-void Application::initBarDockAndLayout() {
-  m_trayMenu.initialize(m_wayland, &m_configService, m_trayService.get(), &m_renderContext);
-  m_trayMenu.setClosedCallback([this] { m_bar.reevaluateAutoHideAfterPopup(); });
-
-  m_bar.initialize({
+BarServices Application::barServices() {
+  return {
       .platform = m_compositorPlatform,
       .config = m_configService,
       .notifications = &m_notificationManager,
@@ -949,8 +946,15 @@ void Application::initBarDockAndLayout() {
       .fileWatcher = &m_fileWatcher,
       .screenshots = &m_screenshotService,
       .scriptApi = &m_scriptApi,
-  });
-  m_idleInhibitor.setAnchorSurfacesProvider([this] { return m_bar.caffeineAnchorSurfaces(); });
+  };
+}
+
+void Application::initBarDockAndLayout() {
+  m_trayMenu.initialize(m_wayland, &m_configService, m_trayService.get(), &m_renderContext);
+  m_trayMenu.setClosedCallback([this] { m_noctaliaUi.bar().reevaluateAutoHideAfterPopup(); });
+
+  m_noctaliaUi.bar().initialize(barServices());
+  m_idleInhibitor.setAnchorSurfacesProvider([this] { return m_ui.idleInhibitAnchorSurfaces(); });
   m_panelManager.setOpenWidgetSettingsCallback([this](std::string barName, std::string widgetName) {
     m_settingsWindow.openToBarWidget(std::move(barName), std::move(widgetName));
   });
@@ -959,26 +963,26 @@ void Application::initBarDockAndLayout() {
   });
   m_panelManager.setAttachedPanelGeometryCallback(
       [this](wl_output* output, std::string_view barName, std::optional<AttachedPanelGeometry> geometry) {
-        m_bar.setAttachedPanelGeometry(output, barName, geometry);
+        m_noctaliaUi.bar().setAttachedPanelGeometry(output, barName, geometry);
       }
   );
   m_panelManager.setClickShieldExcludeRectsProvider([this](wl_output* output) {
-    return m_bar.surfaceRectsForOutput(output);
+    return m_noctaliaUi.bar().surfaceRectsForOutput(output);
   });
-  m_panelManager.setFocusGrabBarSurfacesProvider([this] { return m_bar.allBarSurfaces(); });
+  m_panelManager.setFocusGrabBarSurfacesProvider([this] { return m_noctaliaUi.bar().allBarSurfaces(); });
   m_panelManager.setAttachedPanelAvailabilityCallback([this](wl_output* output, std::string_view barName) {
-    return m_bar.canAttachPanelToBar(output, barName);
+    return m_noctaliaUi.bar().canAttachPanelToBar(output, barName);
   });
   m_panelManager.setBarConfigProvider([this](wl_output* output, std::string_view barName) {
-    return m_bar.configForBar(output, barName);
+    return m_noctaliaUi.bar().configForBar(output, barName);
   });
   m_panelManager.setAttachedPanelStateCallback([this](wl_output* output, std::string_view barName, bool open) {
-    m_bar.setAttachedPanelOpen(output, barName, open);
+    m_noctaliaUi.bar().setAttachedPanelOpen(output, barName, open);
   });
   m_panelManager.setAttachedPanelBarSettledCallback([this](wl_output* output, std::string_view barName) {
-    return m_bar.isAttachedPanelBarSettled(output, barName);
+    return m_noctaliaUi.bar().isAttachedPanelBarSettled(output, barName);
   });
-  m_bar.setAutoHideSuppressionCallback([this](const BarInstance& instance) {
+  m_noctaliaUi.bar().setAutoHideSuppressionCallback([this](const BarInstance& instance) {
     if (m_trayMenu.isOpen()) {
       return true;
     }
@@ -1017,11 +1021,11 @@ void Application::initBarDockAndLayout() {
       [this] { return m_panelManager.fallbackPopupParentContext(); }
   );
   m_layerPopupHosts.registerHost(
-      [this](wl_surface* surface) { return m_bar.popupParentContextForSurface(surface); },
-      [this](wl_surface* surface) { m_bar.beginAttachedPopup(surface); },
-      [this](wl_surface* surface) { m_bar.endAttachedPopup(surface); },
+      [this](wl_surface* surface) { return m_noctaliaUi.bar().popupParentContextForSurface(surface); },
+      [this](wl_surface* surface) { m_noctaliaUi.bar().beginAttachedPopup(surface); },
+      [this](wl_surface* surface) { m_noctaliaUi.bar().endAttachedPopup(surface); },
       [this] {
-        return m_bar.preferredPopupParentContext(
+        return m_noctaliaUi.bar().preferredPopupParentContext(
             m_compositorPlatform.preferredInteractiveOutput(std::chrono::milliseconds(1200))
         );
       }
@@ -1083,7 +1087,7 @@ void Application::initWidgetControllersAndCallbacks() {
   m_lockscreenWidgetsController.initialize({
       .widgets = lockscreenWidgetServices,
       .lockScreen = m_lockScreen,
-      .bar = m_bar,
+      .bar = m_noctaliaUi.bar(),
       .dock = m_dock,
       .desktopWidgets = &m_desktopWidgetsController,
   });
@@ -1136,7 +1140,7 @@ void Application::initWidgetControllersAndCallbacks() {
         lastRtl = rtl;
         Style::setRtl(rtl);
         m_renderContext.setTextBaseDirection(rtl);
-        m_bar.requestLayout();
+        m_ui.requestLayout();
         m_dock.requestLayout();
         m_desktopWidgetsController.requestLayout();
         m_lockscreenWidgetsController.requestLayout();
@@ -1161,7 +1165,7 @@ void Application::initWidgetControllersAndCallbacks() {
     if (m_lockScreen.isActive()) {
       m_lockscreenWidgetsController.onSecondTick();
     } else {
-      m_bar.onSecondTick();
+      m_ui.onSecondTick();
       m_desktopWidgetsController.onSecondTick();
       m_lockscreenWidgetsController.onSecondTick();
       m_settingsWindow.onSecondTick();
@@ -1175,7 +1179,7 @@ void Application::initWidgetControllersAndCallbacks() {
       if (m_pipewireSpectrum != nullptr) {
         m_pipewireSpectrum->handleAudioStateChanged();
       }
-      m_bar.refresh();
+      m_ui.onTopicChanged(ShellTopic::Audio);
       m_desktopWidgetsController.requestUpdate();
       if (shouldRefreshControlCenter()) {
         m_panelManager.refresh();
@@ -1197,7 +1201,7 @@ void Application::initWidgetControllersAndCallbacks() {
   }
   if (m_easyEffectsService != nullptr) {
     m_easyEffectsService->setChangeCallback([this, shouldRefreshControlCenter] {
-      m_bar.refresh();
+      m_ui.onTopicChanged(ShellTopic::Audio);
       if (shouldRefreshControlCenter()) {
         m_panelManager.refresh();
       }
@@ -1215,7 +1219,7 @@ void Application::initWidgetControllersAndCallbacks() {
 TimeService::Precision Application::timePrecisionNeeded() const {
   // Only a visible clock that renders seconds needs the finer boundary. The
   // bar, desktop, and lockscreen hosts each report only their live widgets.
-  if (m_bar.wantsSecondTicks()
+  if (m_ui.wantsSecondTicks()
       || m_desktopWidgetsController.wantsSecondTicks()
       || m_lockscreenWidgetsController.wantsSecondTicks()
       || m_settingsWindow.wantsSecondTicks()) {

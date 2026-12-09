@@ -5,21 +5,21 @@
 #include <unordered_map>
 #include <vector>
 
-class Bar;
 class PollSource;
+class ShellUi;
 class WaylandConnection;
 
 class MainLoop {
 public:
   using PollSourcesProvider = std::function<std::vector<PollSource*>()>;
 
-  MainLoop(WaylandConnection& wayland, Bar& bar, PollSourcesProvider sourcesProvider);
+  MainLoop(WaylandConnection& wayland, ShellUi& ui, PollSourcesProvider sourcesProvider);
 
   void run();
 
 private:
   WaylandConnection& m_wayland;
-  Bar& m_bar;
+  ShellUi& m_ui;
   PollSourcesProvider m_sourcesProvider;
 
   // Absolute deadline by which each source must next be dispatched, armed from

@@ -1,0 +1,150 @@
+#include "app/shell_ui.h"
+#include "ii/ii_shell_ui.h"
+#include "tests/test_check.h"
+#include "wayland/wayland_seat.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace {
+
+  // Records calls in a log shared by every recorder, so tests see the order.
+  class RecordingUi final : public ShellUi {
+  public:
+    RecordingUi(std::string name, std::vector<std::string>& log) : m_name(std::move(name)), m_log(log) {}
+
+    bool visible = false;
+    bool secondTicks = false;
+    bool consumesPointer = false;
+    LayerShellLayer layer = LayerShellLayer::Top;
+    std::vector<wl_surface*> anchors;
+    std::vector<ShellTopic> topics;
+
+    void registerIpc(IpcService& /*ipc*/) override { record("registerIpc"); }
+    void shutdown() override { record("shutdown"); }
+    void onOutputsChanged() override { record("outputs"); }
+    void onTopicChanged(ShellTopic topic) override {
+      topics.push_back(topic);
+      record("topic");
+    }
+    void onAppearanceChanged() override { record("appearance"); }
+    void requestLayout() override { record("layout"); }
+    void requestRedraw() override { record("redraw"); }
+    void onSecondTick() override { record("tick"); }
+    [[nodiscard]] bool wantsSecondTicks() const override { return secondTicks; }
+    bool onPointerEvent(const PointerEvent& /*event*/) override {
+      record("pointer");
+      return consumesPointer;
+    }
+    [[nodiscard]] bool isVisible() const override { return visible; }
+    [[nodiscard]] LayerShellLayer highestLayerForOutput(wl_output* /*output*/) const noexcept override { return layer; }
+    [[nodiscard]] std::vector<wl_surface*> idleInhibitAnchorSurfaces() const override { return anchors; }
+
+  private:
+    void record(const std::string& call) { m_log.push_back(m_name + ":" + call); }
+
+    std::string m_name;
+    std::vector<std::string>& m_log;
+  };
+
+  wl_surface* fakeSurface(std::uintptr_t id) { return reinterpret_cast<wl_surface*>(id); }
+
+  const PointerEvent& anyPointerEvent() {
+    static const PointerEvent event{};
+    return event;
+  }
+
+  void forwardsEventsToEveryMemberInOrder() {
+    std::vector<std::string> log;
+    RecordingUi first("a", log);
+    RecordingUi second("b", log);
+    ShellUiGroup group{&first, &second};
+
+    group.onTopicChanged(ShellTopic::Power);
+    group.onOutputsChanged();
+    group.onAppearanceChanged();
+    group.requestLayout();
+    group.requestRedraw();
+    group.onSecondTick();
+    group.shutdown();
+
+    const std::vector<std::string> expected{
+        "a:topic",  "b:topic",  "a:outputs", "b:outputs", "a:appearance", "b:appearance", "a:layout",
+        "b:layout", "a:redraw", "b:redraw",  "a:tick",    "b:tick",       "a:shutdown",   "b:shutdown",
+    };
+    TEST_CHECK(log == expected);
+    TEST_CHECK(first.topics == std::vector<ShellTopic>{ShellTopic::Power});
+    TEST_CHECK(second.topics == std::vector<ShellTopic>{ShellTopic::Power});
+  }
+
+  void pointerEventStopsAtTheFirstConsumer() {
+    std::vector<std::string> log;
+    RecordingUi first("a", log);
+    RecordingUi second("b", log);
+    ShellUiGroup group{&first, &second};
+
+    TEST_CHECK(!group.onPointerEvent(anyPointerEvent()));
+    TEST_CHECK((log == std::vector<std::string>{"a:pointer", "b:pointer"}));
+
+    log.clear();
+    first.consumesPointer = true;
+    TEST_CHECK(group.onPointerEvent(anyPointerEvent()));
+    TEST_CHECK(log == std::vector<std::string>{"a:pointer"});
+  }
+
+  void queriesCombineTheMembersAnswers() {
+    std::vector<std::string> log;
+    RecordingUi first("a", log);
+    RecordingUi second("b", log);
+    ShellUiGroup group{&first, &second};
+
+    TEST_CHECK(!group.isVisible());
+    TEST_CHECK(!group.wantsSecondTicks());
+    TEST_CHECK(group.highestLayerForOutput(nullptr) == LayerShellLayer::Top);
+    TEST_CHECK(group.idleInhibitAnchorSurfaces().empty());
+
+    second.visible = true;
+    second.secondTicks = true;
+    second.layer = LayerShellLayer::Overlay;
+    first.anchors = {fakeSurface(0x10)};
+    second.anchors = {fakeSurface(0x20), fakeSurface(0x30)};
+
+    TEST_CHECK(group.isVisible());
+    TEST_CHECK(group.wantsSecondTicks());
+    TEST_CHECK(group.highestLayerForOutput(nullptr) == LayerShellLayer::Overlay);
+    TEST_CHECK(
+        (group.idleInhibitAnchorSurfaces()
+         == std::vector<wl_surface*>{fakeSurface(0x10), fakeSurface(0x20), fakeSurface(0x30)})
+    );
+  }
+
+  void layerFloorIsTop() {
+    std::vector<std::string> log;
+    RecordingUi only("a", log);
+    only.layer = LayerShellLayer::Bottom;
+    ShellUiGroup group{&only};
+    TEST_CHECK(group.highestLayerForOutput(nullptr) == LayerShellLayer::Top);
+  }
+
+  void iiUiOwnsNothingYet() {
+    ii::IiShellUi ui;
+    ui.onTopicChanged(ShellTopic::Workspaces);
+    ui.onOutputsChanged();
+    TEST_CHECK(!ui.isVisible());
+    TEST_CHECK(!ui.wantsSecondTicks());
+    TEST_CHECK(!ui.onPointerEvent(anyPointerEvent()));
+    TEST_CHECK(ui.highestLayerForOutput(nullptr) == LayerShellLayer::Top);
+    TEST_CHECK(ui.idleInhibitAnchorSurfaces().empty());
+  }
+
+} // namespace
+
+int main() {
+  forwardsEventsToEveryMemberInOrder();
+  pointerEventStopsAtTheFirstConsumer();
+  queriesCombineTheMembersAnswers();
+  layerFloorIsTop();
+  iiUiOwnsNothingYet();
+  return 0;
+}

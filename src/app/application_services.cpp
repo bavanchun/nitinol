@@ -139,7 +139,7 @@ void Application::scheduleNotificationShellRefresh() {
   m_notificationShellRefreshScheduled = true;
   DeferredCall::callLater([this] {
     m_notificationShellRefreshScheduled = false;
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::Notifications);
     if (m_panelManager.isOpenPanel("control-center")) {
       m_panelManager.refresh();
     }
@@ -499,7 +499,7 @@ void Application::syncClipboardService() {
     kLog.info("clipboard history disabled by config");
   }
 
-  m_bar.refresh();
+  m_ui.onTopicChanged(ShellTopic::Clipboard);
   if (shouldRefreshControlCenter()) {
     m_panelManager.refresh();
   }
@@ -586,7 +586,7 @@ void Application::initStyleThemeAndWayland() {
   m_cornerRadiusConn = Style::cornerRadiusChanged().connect([this] {
     // Radius changes need a repaint everywhere; panels, bar, and desktop widgets also
     // recompute derived geometry or custom-node radii during layout.
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::CornerRadius);
     m_desktopWidgetsController.requestLayout();
     m_notificationToast.requestLayout();
     m_osdOverlay.requestLayout();
@@ -879,7 +879,7 @@ void Application::reconcileOutputSurfaces() {
   // output set, so re-running it is safe. initialize() only wires dependencies.
   m_backdrop.onOutputChange();
   m_wallpaper.onOutputChange();
-  m_bar.onOutputChange();
+  m_ui.onOutputsChanged();
   m_dock.onOutputChange();
   m_desktopWidgetsController.onOutputChange();
   m_lockscreenWidgetsController.onOutputChange();
@@ -927,13 +927,12 @@ void Application::initWaylandCallbacks() {
     } else {
       m_compositorPlatform.clearActiveWorkspaceAlerts();
     }
-    m_bar.onWorkspaceChanged();
+    m_ui.onTopicChanged(ShellTopic::Workspaces);
     m_dock.onWorkspaceChanged();
-    m_bar.refresh();
     m_windowSwitcher.onToplevelChange();
   });
   m_compositorPlatform.setKeyboardLayoutChangeCallback([this] {
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::KeyboardLayout);
     if (m_configService.config().osd.kinds.keyboardLayout) {
       m_keyboardLayoutOsd.onLayoutChanged(m_compositorPlatform, m_configService.config());
     }
@@ -943,9 +942,8 @@ void Application::initWaylandCallbacks() {
   });
   m_compositorPlatform.setToplevelChangeCallback([this] {
     m_screenTimeService.onFocusChange();
-    m_bar.scheduleSmartAutoHideReevaluation();
     m_dock.scheduleSmartAutoHideReevaluation();
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::Toplevels);
     m_dock.refresh();
     m_windowSwitcher.onToplevelChange();
   });
@@ -960,7 +958,7 @@ void Application::initWaylandCallbacks() {
             m_lockKeysOsd.onLockKeysChanged(previous, current);
           }
           if (configHasLockKeysWidget(config)) {
-            m_bar.refresh();
+            m_ui.onTopicChanged(ShellTopic::LockKeys);
           }
         }
     );
@@ -970,7 +968,7 @@ void Application::initWaylandCallbacks() {
     if (m_configService.config().osd.kinds.caffeine) {
       m_osdOverlay.show(caffeineOsdContent(m_idleInhibitor.enabled()));
     }
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::IdleInhibit);
     if (shouldRefreshControlCenter()) {
       m_panelManager.refresh();
     }
@@ -996,7 +994,7 @@ void Application::initAuxServicesAndHooks() {
   m_gammaService.setLocationResolving(m_locationService.resolving());
   m_gammaService.reload(m_configService.config().nightlight, m_configService.config().location);
   m_gammaService.setChangeCallback([this, shouldRefreshControlCenter] {
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::NightLight);
     if (shouldRefreshControlCenter()) {
       m_panelManager.refresh();
     }
@@ -1090,7 +1088,7 @@ void Application::initAuxServicesAndHooks() {
 
   m_themeService.setChangeCallback([this] {
     requestAllSurfacesRedraw();
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::Theme);
     m_lockScreen.onThemeChanged();
     m_trayMenu.onThemeChanged();
     m_backdrop.onThemeChanged();
@@ -1136,7 +1134,7 @@ void Application::initAuxServicesAndHooks() {
       if (wasRunning != m_systemMonitor->isRunning()) {
         kLog.info("system monitor service {}", m_systemMonitor->isRunning() ? "active" : "disabled by config");
       }
-      m_bar.refresh();
+      m_ui.onTopicChanged(ShellTopic::SystemMonitor);
       m_desktopWidgetsController.requestLayout();
       if (shouldRefreshControlCenter()) {
         m_panelManager.refresh();
@@ -1302,7 +1300,7 @@ void Application::initSystemBusServices() {
       m_powerProfilesService = std::make_unique<PowerProfilesService>(*m_systemBus);
       m_powerProfilesService->setChangeCallback(
           [this, shouldRefreshControlCenter](const PowerProfilesState& state, PowerProfilesChangeOrigin origin) {
-            m_bar.refresh();
+            m_ui.onTopicChanged(ShellTopic::PowerProfile);
             if (shouldRefreshControlCenter()) {
               m_panelManager.refresh();
             }
@@ -1346,7 +1344,7 @@ void Application::initSystemBusServices() {
         if (m_bluetoothService != nullptr) {
           m_bluetoothService->refreshBatteryFromUPower();
         }
-        m_bar.refresh();
+        m_ui.onTopicChanged(ShellTopic::Power);
         if (change.deviceCatalogChanged) {
           m_settingsWindow.onExternalOptionsChanged();
         }
@@ -1360,7 +1358,7 @@ void Application::initSystemBusServices() {
               m_batteryWarningMonitor.evaluate(
                   m_configService.config().battery, *m_upowerService, m_notificationManager
               );
-              m_bar.refresh();
+              m_ui.onTopicChanged(ShellTopic::Power);
             }
           },
           "battery"
@@ -1418,7 +1416,7 @@ void Application::initSystemBusServices() {
             if (m_networkService->available()) {
               onNetworkStateChangedForEvents(state, origin);
             }
-            m_bar.refresh();
+            m_ui.onTopicChanged(ShellTopic::Network);
             if (shouldRefreshControlCenter()) {
               m_panelManager.refresh();
             }
@@ -1454,7 +1452,7 @@ void Application::initSystemBusServices() {
       m_bluetoothService->setConnectWhenEnabled(m_configService.config().bluetooth.connectWhenEnabled);
       m_bluetoothService->setConnectionNotifications(m_configService.config().bluetooth.connectionNotifications);
       auto refreshBluetoothUi = [this, shouldRefreshControlCenter] {
-        m_bar.refresh();
+        m_ui.onTopicChanged(ShellTopic::Bluetooth);
         if (shouldRefreshControlCenter()) {
           m_panelManager.refresh();
         }
@@ -1505,7 +1503,7 @@ void Application::initSystemBusServices() {
     try {
       m_modemManagerService = std::make_unique<ModemManagerService>(*m_systemBus);
       m_modemManagerService->setChangeCallback([this, shouldRefreshControlCenter] {
-        m_bar.refresh();
+        m_ui.onTopicChanged(ShellTopic::Modem);
         if (shouldRefreshControlCenter()) {
           m_panelManager.refresh();
         }
@@ -1531,7 +1529,7 @@ void Application::initBrightnessAndPipewire() {
       if (!m_brightnessService->lastChangeWasScheduled()) {
         m_brightnessOsd.onBrightnessChanged(*m_brightnessService);
       }
-      m_bar.refresh();
+      m_ui.onTopicChanged(ShellTopic::Brightness);
       if (shouldRefreshControlCenter()) {
         m_panelManager.refresh();
       }
@@ -1546,7 +1544,7 @@ void Application::initBrightnessAndPipewire() {
             return;
           }
           m_brightnessService->reload(m_configService.config().brightness, m_configService.config().location);
-          m_bar.refresh();
+          m_ui.onTopicChanged(ShellTopic::Brightness);
           if (shouldRefreshControlCenter()) {
             m_panelManager.refresh();
           }
@@ -1692,7 +1690,7 @@ void Application::initEarlySessionBusAndTray() {
   }
   m_trayService = std::make_unique<TrayService>(*m_bus);
   m_trayService->setChangeCallback([this] {
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::Tray);
     m_panelManager.refreshPanel("tray-drawer");
     m_trayMenu.onTrayChanged();
     m_keyboardLayoutOsd.onTrayChanged(
@@ -1760,7 +1758,7 @@ void Application::initSessionBusServices() {
       m_mprisService->setPositionSampleCallback(pushMediaPlayer);
       m_mprisService->setChangeCallback([this, shouldRefreshControlCenter, pushMediaPlayer] {
         pushMediaPlayer();
-        m_bar.refresh();
+        m_ui.onTopicChanged(ShellTopic::Mpris);
         m_desktopWidgetsController.requestUpdate();
         m_mediaOsd.onMprisChanged(*m_mprisService);
         if (m_lockScreen.isActive()) {
@@ -1883,14 +1881,14 @@ void Application::initSessionBusServices() {
   pushLocation();
   m_locationService.addChangeCallback([this, pushLocation, shouldRefreshControlCenter] {
     pushLocation();
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::Location);
     m_desktopWidgetsController.requestLayout();
     if (shouldRefreshControlCenter()) {
       m_panelManager.refresh();
     }
   });
   m_weatherService.addChangeCallback([this, shouldRefreshControlCenter] {
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::Weather);
     m_desktopWidgetsController.requestLayout();
     if (m_lockScreen.isActive()) {
       m_lockScreen.requestUpdate();
@@ -1914,7 +1912,7 @@ void Application::startTrayService() {
 }
 
 LayerShellLayer Application::hotCornerLayerForOutput(wl_output* output) const noexcept {
-  return m_bar.highestLayerForOutput(output);
+  return m_ui.highestLayerForOutput(output);
 }
 
 void Application::triggerShellAction(const std::string& action, wl_output* output) {
