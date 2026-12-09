@@ -44,9 +44,20 @@ Three defaults are QML expressions, not literals, and are written as `null`; the
 | `cheatsheet.fontSize.comment` | `Appearance.font.pixelSize.smaller` |
 | `screenRecord.savePath` | the XDG videos directory |
 
-## Build of the unmodified fork
+## Build and test suite
 
-Not recorded yet (phase 0, step 0.3).
+The unmodified tag was not measured separately. The first record is at the
+merge of `p0/engine-layer` (`5890a6610`), debug build, 8 threads:
+
+| Date | Tests | Result | Wall time |
+|---|---:|---|---:|
+| 2026-12-10 | 212 | 211 pass, 1 fail | 28 s |
+| 2026-12-10, after the golden update below | 212 | 212 pass | 28 s |
+
+`config_schema_roundtrip` failed unchanged from the upstream tag: its bar
+golden holds 17-digit floats, while the system `tomlplusplus` 3.5.1 writes the
+shortest representation that round-trips (`0.8500000238418579`). The golden now
+matches the installed library.
 
 ## Identity rename
 
