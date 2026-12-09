@@ -1,0 +1,25 @@
+--- a/services/ResourceUsage.qml
++++ b/services/ResourceUsage.qml
+@@ -75,6 +75,22 @@
+             swapTotal = Number(textMeminfo.match(/SwapTotal: *(\d+)/)?.[1] ?? 1)
+             swapFree = Number(textMeminfo.match(/SwapFree: *(\d+)/)?.[1] ?? 0)
+ 
++            // nitinol: deterministic golden fixture (tools/legacy-patches/golden-resources-fixture.patch).
++            // NITINOL_FIXTURE_RESOURCES="memTotalKb,memAvailableKb,swapTotalKb,swapFreeKb,cpuFraction"
++            const nitinolFixture = Quickshell.env("NITINOL_FIXTURE_RESOURCES")
++            if (nitinolFixture) {
++                const f = nitinolFixture.split(",").map(Number)
++                memoryTotal = f[0]
++                memoryFree = f[1]
++                swapTotal = f[2]
++                swapFree = f[3]
++                cpuUsage = f[4]
++                previousCpuStats = undefined
++                root.updateHistories()
++                interval = Config.options?.resources?.updateInterval ?? 3000
++                return
++            }
++
+             // Parse CPU usage
+             const textStat = fileStat.text()
+             const cpuLine = textStat.match(/^cpu\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/)
