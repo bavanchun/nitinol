@@ -105,12 +105,14 @@ Mục đích: trả lời "engine này dựng được giao diện end-4 không"
 
 ### 0.6 `ShellUi` và tắt UI gốc
 
-- [ ] Định nghĩa `ShellUi` trong `src/app/shell_ui.h`: làm mới, đổi workspace, đổi output, sự kiện con trỏ, đóng tất cả, tải lại cấu hình.
-- [ ] Chuyển khoảng 78 chỗ dùng `m_bar` trong `src/app/application*.{h,cpp}` và `main_loop.*` sang gọi `ShellUi`. UI gốc Noctalia thành một cài đặt; `src/ii/ii_shell_ui.{h,cpp}` là cài đặt thứ hai.
-- [ ] `BarServices` trở thành hàm truy cập của `Application`, không dựng tại chỗ.
+Ghi chú thực thi: `ShellUi` phủ phần bar (khoảng 70 chỗ `m_bar`); dock, panel và OSD vẫn gọi thẳng vì mặc định đã tắt và sẽ được xử lý theo từng giai đoạn panel. `Application` giữ một `ShellUiGroup` gồm UI Noctalia và UI `ii`; dịch vụ báo `ShellTopic` thay cho `refresh()`. Phần nối riêng của Noctalia (gắn panel vào bar, popup, widget màn hình khóa) đi qua `NoctaliaShellUi::bar()` và bị xóa cùng lớp đó ở giai đoạn 8. Kiểm trong VM: cấu hình mặc định không tạo layer, không giữ tên D-Bus thông báo, không khóa khi `loginctl lock-session`; bật bar Noctalia thì bar hiện và đổi workspace đúng.
+
+- [x] Định nghĩa `ShellUi` trong `src/app/shell_ui.h`: làm mới, đổi workspace, đổi output, sự kiện con trỏ, đóng tất cả, tải lại cấu hình.
+- [x] Chuyển khoảng 78 chỗ dùng `m_bar` trong `src/app/application*.{h,cpp}` và `main_loop.*` sang gọi `ShellUi`. UI gốc Noctalia thành một cài đặt; `src/ii/ii_shell_ui.{h,cpp}` là cài đặt thứ hai.
+- [x] `BarServices` trở thành hàm truy cập của `Application`, không dựng tại chỗ.
 - [x] Rà mọi thành viên của `Application` có tạo bề mặt hoặc tác dụng phụ (`application.h:377-410`): lập bảng tên, mặc định, trạng thái mong muốn trong `docs/BASELINE.md`.
 - [x] `assets/nitinol-default.toml` tắt: UI gốc, `lockscreen.enabled`, `lock_before_suspend`, máy chủ thông báo, hình nền, widget nền, OSD, trình cài đặt lần đầu, agent polkit, plugin.
-- [ ] Kiểm: với danh sách panel rỗng, `hyprctl layers` không có lớp nào của `nitinol`; `loginctl lock-session` không làm `nitinol` khóa.
+- [x] Kiểm: với danh sách panel rỗng, `hyprctl layers` không có lớp nào của `nitinol`; `loginctl lock-session` không làm `nitinol` khóa.
 
 ### 0.7 Đổi danh tính, mạng, plugin
 

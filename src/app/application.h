@@ -1,6 +1,8 @@
 #pragma once
 
 #include "app/deferred_call_poll_source.h"
+#include "app/noctalia_shell_ui.h"
+#include "app/shell_ui.h"
 #include "app/timer_poll_source.h"
 #include "calendar/calendar_poll_source.h"
 #include "calendar/calendar_reminder_monitor.h"
@@ -24,6 +26,7 @@
 #include "idle/idle_inhibitor.h"
 #include "idle/idle_manager.h"
 #include "idle/plugin_idle_watches.h"
+#include "ii/ii_shell_ui.h"
 #include "ipc/ipc_poll_source.h"
 #include "ipc/ipc_service.h"
 #include "ipc/pixel_stream_service.h"
@@ -41,7 +44,6 @@
 #include "security/secret_store.h"
 #include "security/storage_key_provider.h"
 #include "shell/backdrop/backdrop.h"
-#include "shell/bar/bar.h"
 #include "shell/desktop/desktop_widgets_controller.h"
 #include "shell/dialogs/color_picker_dialog_popup.h"
 #include "shell/dialogs/file_dialog_popup.h"
@@ -187,6 +189,8 @@ private:
   void initPanelManagerAndPanels();
   void initNotificationAndOsd();
   void initBarDockAndLayout();
+  // The services every shell UI reads its data from.
+  BarServices barServices();
   void initWidgetControllersAndCallbacks();
   // Single source of truth for surface (re)creation order: (re)builds every
   // per-output layer surface bottom-to-top. Called once after initUi() wiring
@@ -354,7 +358,10 @@ private:
   PixelStreamService m_pixelStreamService;
   ThumbnailService m_thumbnailService;
   WallpaperScanner m_wallpaperScanner;
-  Bar m_bar;
+  NoctaliaShellUi m_noctaliaUi;
+  ii::IiShellUi m_iiUi;
+  // Every shell UI that is running; Application talks to the UIs through this.
+  ShellUiGroup m_ui{&m_noctaliaUi, &m_iiUi};
   Dock m_dock;
   DesktopWidgetsController m_desktopWidgetsController;
   LockScreen m_lockScreen;

@@ -68,7 +68,7 @@ void Application::initIpc() {
         const bool panelOpen = m_panelManager.isOpen();
         std::string json = "{\n";
         json += "  \"barVisible\": ";
-        json += m_bar.isVisible() ? "true" : "false";
+        json += m_ui.isVisible() ? "true" : "false";
         json += ",\n  \"panelOpen\": ";
         json += panelOpen ? "true" : "false";
         json += ",\n  \"activePanelId\": ";
@@ -109,7 +109,7 @@ void Application::initIpc() {
 
   auto applyNotificationDnd = [this](bool enabled) {
     m_notificationManager.setDoNotDisturb(enabled);
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::Notifications);
     if (m_panelManager.isOpenPanel("control-center")) {
       m_panelManager.refresh();
     }
@@ -444,7 +444,7 @@ void Application::initIpc() {
     // auto-clears on return; on per-output compositors this also lets an
     // inactive duplicate alert even when the same workspace is active elsewhere.
     m_workspaceAlertService.add(workspace);
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::WorkspaceAlerts);
     return "ok\n";
   });
   m_ipcService.bind(noctalia::cli::msg::workspaceAlertAddWindow, [this](const std::string& args) -> std::string {
@@ -457,7 +457,7 @@ void Application::initIpc() {
       return "error: could not resolve workspace for window id '" + parts[0] + "'\n";
     }
     m_workspaceAlertService.add(*workspace);
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::WorkspaceAlerts);
     return "ok\n";
   });
   m_ipcService.bind(noctalia::cli::msg::workspaceAlertClear, [this](const std::string& args) -> std::string {
@@ -466,7 +466,7 @@ void Application::initIpc() {
       return "error: workspace-alert-clear requires <workspace>\n";
     }
     m_workspaceAlertService.clear(workspace);
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::WorkspaceAlerts);
     return "ok\n";
   });
   m_ipcService.bind(noctalia::cli::msg::workspaceAlertClearAll, [this](const std::string& args) -> std::string {
@@ -474,7 +474,7 @@ void Application::initIpc() {
       return "error: workspace-alert-clear-all takes no arguments\n";
     }
     m_workspaceAlertService.clearAll();
-    m_bar.refresh();
+    m_ui.onTopicChanged(ShellTopic::WorkspaceAlerts);
     return "ok\n";
   });
   m_ipcService.bind(
@@ -591,7 +591,7 @@ void Application::initIpc() {
     return "ok\n";
   });
   m_configService.registerIpc(m_ipcService);
-  m_bar.registerIpc(m_ipcService);
+  m_ui.registerIpc(m_ipcService);
   m_desktopWidgetsController.registerIpc(m_ipcService);
   m_lockscreenWidgetsController.registerIpc(m_ipcService);
   m_panelManager.registerIpc(m_ipcService);
