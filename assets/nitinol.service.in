@@ -2,6 +2,8 @@
 Description=nitinol Wayland shell
 PartOf=graphical-session.target
 Before=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
 
 After=niri.service
 After=plasma-kwin_wayland.service
@@ -14,6 +16,7 @@ After=wayland-session-waitenv.service
 Type=notify
 ExecStart=@NITINOL_EXECUTABLE@
 Restart=on-failure
+RestartSec=2
 
 [Install]
 # WantedBy=labwc-session.target
