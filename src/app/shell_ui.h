@@ -75,6 +75,8 @@ public:
 class ShellUiGroup final : public ShellUi {
 public:
   ShellUiGroup(std::initializer_list<ShellUi*> members);
+  ShellUiGroup(const ShellUiGroup&) = delete;
+  ShellUiGroup& operator=(const ShellUiGroup&) = delete;
 
   void registerIpc(IpcService& ipc) override;
   void shutdown() override;
