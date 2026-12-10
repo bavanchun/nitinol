@@ -59,7 +59,7 @@ std::expected<void, ShortcutError>
 GlobalShortcuts::registerShortcut(ShortcutSpec spec, ShortcutRegistry::Callback callback) {
   auto added = m_registry.add(std::move(spec), std::move(callback));
   if (!added) {
-    kLog.warn("cannot register shortcut: {}", shortcutErrorMessage(added.error()));
+    kLog.info("shortcut not registered: {}", shortcutErrorMessage(added.error()));
     return std::unexpected(added.error());
   }
   if (m_manager != nullptr) {

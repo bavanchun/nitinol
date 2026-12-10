@@ -89,7 +89,8 @@ ShortcutRegistry::Entry* ShortcutRegistry::find(std::string_view appId, std::str
 }
 
 void ShortcutRegistry::dispatch(const Entry& entry, const ShortcutEvent& event) {
-  if (entry.callback) {
-    entry.callback(event);
+  auto callback = entry.callback;
+  if (callback) {
+    callback(event);
   }
 }

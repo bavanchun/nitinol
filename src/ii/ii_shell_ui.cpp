@@ -3,34 +3,25 @@
 #include "core/log.h"
 #include "shell/wayland/hyprland/global_shortcuts.h"
 
-#include <array>
-
 namespace ii {
 
   namespace {
 
     constexpr Logger kLog("ii-shortcuts");
 
-    struct ShortcutBinding {
-      std::string_view name;
-      std::string_view description;
-      void (IiShellUi::*handler)(const ShortcutEvent&);
-    };
-
-    constexpr std::array<ShortcutBinding, 4> kBindings{{
-        {"barToggle", "Toggles bar on press", &IiShellUi::onBarToggleShortcut},
-        {"barOpen", "Opens bar on press", &IiShellUi::onBarOpenShortcut},
-        {"barClose", "Closes bar on press", &IiShellUi::onBarCloseShortcut},
-        {"workspaceNumber", "Hold to show workspace numbers, release to show icons",
-         &IiShellUi::onWorkspaceNumberShortcut},
-    }};
-
   } // namespace
+
+  // The legacy bar relinquishes these names; workspaceNumber remains owned by GlobalStates in qs.
+  const std::array<IiShellUi::ShortcutBinding, 3> IiShellUi::kBindings{{
+      {"barToggle", "Toggles bar on press", &IiShellUi::onBarToggleShortcut},
+      {"barOpen", "Opens bar on press", &IiShellUi::onBarOpenShortcut},
+      {"barClose", "Closes bar on press", &IiShellUi::onBarCloseShortcut},
+  }};
 
   void IiShellUi::initialize(GlobalShortcuts& shortcuts) {
     m_shortcuts = &shortcuts;
     for (const auto& binding : kBindings) {
-      // Errors are logged by GlobalShortcuts; a missing shortcut must not stop the shell.
+      // Local validation failures are logged by GlobalShortcuts.
       (void)shortcuts.registerShortcut(
           ShortcutSpec{
               .appId = std::string(kShortcutAppId),
@@ -58,12 +49,6 @@ namespace ii {
     if (event.action == ShortcutAction::Pressed) {
       kLog.debug("barClose pressed; the bar is not ported yet");
     }
-  }
-
-  void IiShellUi::onWorkspaceNumberShortcut(const ShortcutEvent& event) {
-    kLog.debug(
-        "workspaceNumber {}; the bar is not ported yet", event.action == ShortcutAction::Pressed ? "down" : "up"
-    );
   }
 
   void IiShellUi::registerIpc(IpcService& /*ipc*/) {}

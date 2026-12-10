@@ -14,6 +14,9 @@ struct hyprland_global_shortcut_v1;
 // Wrapper around hyprland_global_shortcuts_manager_v1. Shortcuts are declared by name only; Hyprland decides the key
 // binding (a `global` dispatcher bind) and reports presses and releases.
 //
+// Callers must ensure no other running client registers the same app id and name. A compositor can report
+// duplicates as fatal Wayland protocol errors, which disconnect the entire client.
+//
 // registerShortcut() works before the manager is known: the shortcut is remembered and created on the compositor as
 // soon as the manager appears, and again if the manager goes away and returns. On compositors without the protocol
 // the shortcuts stay inert (logged once).

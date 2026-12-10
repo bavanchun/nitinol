@@ -1,6 +1,7 @@
 #include "shell/wayland/hyprland/global_shortcut_registry.h"
 #include "tests/test_check.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,23 @@ namespace {
     TEST_CHECK(log[2] == "open");
   }
 
+  void callbackCanRemoveEntriesWhileRunning() {
+    ShortcutRegistry registry;
+    bool completed = false;
+    auto payload = std::make_shared<int>(42);
+    auto self = registry.add(spec("quickshell", "barToggle"), [&, payload](const ShortcutEvent&) {
+      TEST_CHECK(registry.remove("quickshell", "barToggle"));
+      TEST_CHECK(registry.remove("quickshell", "barOpen"));
+      TEST_CHECK(*payload == 42);
+      completed = true;
+    });
+    TEST_CHECK(self.has_value());
+    TEST_CHECK(registry.add(spec("quickshell", "barOpen"), {}).has_value());
+    ShortcutRegistry::dispatch(**self, {});
+    TEST_CHECK(completed);
+    TEST_CHECK(registry.entries().empty());
+  }
+
   void messagesAreNonEmpty() {
     for (auto e :
          {ShortcutError::EmptyAppId, ShortcutError::EmptyName, ShortcutError::InvalidCharacter,
@@ -93,6 +111,7 @@ int main() {
   validatesNames();
   addFindRemove();
   dispatchesToTheEntryCallback();
+  callbackCanRemoveEntriesWhileRunning();
   messagesAreNonEmpty();
   return 0;
 }
