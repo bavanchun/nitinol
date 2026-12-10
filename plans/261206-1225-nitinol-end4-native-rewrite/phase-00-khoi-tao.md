@@ -85,9 +85,9 @@ Ghi chú thực thi: `--ff-only` cần nhánh rỗng, nên thứ tự thật là
 Ghi chú thực thi: môi trường cô lập hiện là VM QEMU/KVM chạy end-4 (`tools/vm.sh`, `docs/VM.md`), không phải Hyprland lồng. VM có D-Bus và logind riêng nên kiểm tra cô lập D-Bus không còn cần.
 
 
-- [ ] `tools/nested-run.sh`: Hyprland lồng + `dbus-run-session` + `NITINOL_CONFIG_HOME=<repo>/tools/nested/config`. Cấu hình lồng tắt máy chủ thông báo, khóa, idle.
-- [ ] Chạy Noctalia nguyên trạng trong đó; xác nhận renderer hoạt động trên máy GPU lai.
-- [ ] Kiểm tra cô lập: `busctl --user status org.freedesktop.Notifications` ở phiên thật vẫn thuộc `qs` trong lúc bản lồng chạy.
+- [x] (Thay bằng VM, không viết `tools/nested-run.sh`.) `tools/nested-run.sh`: Hyprland lồng + `dbus-run-session` + `NITINOL_CONFIG_HOME=<repo>/tools/nested/config`. Cấu hình lồng tắt máy chủ thông báo, khóa, idle. Đã kiểm: các lần chạy trong VM dùng `NITINOL_CONFIG_HOME` tạm và cấu hình mặc định (khóa, thông báo, idle đều tắt).
+- [x] (Thay bằng VM.) Chạy Noctalia nguyên trạng trong đó; xác nhận renderer hoạt động trên máy GPU lai. Đã kiểm: renderer GLES chạy trên virgl trong VM (`docs/BASELINE.md`, cổng 0.5). Chưa kiểm: GPU lai của máy thật, chỉ biết được ở lần `just deploy` đầu tiên.
+- [x] (Thay bằng VM.) Kiểm tra cô lập: `busctl --user status org.freedesktop.Notifications` ở phiên thật vẫn thuộc `qs` trong lúc bản lồng chạy. Không còn cần trong VM: VM có D-Bus và logind riêng nên không có phiên thật để đụng. Chưa kiểm: nitinol cạnh `qs` trong phiên thật trên máy chủ (tên D-Bus thông báo, bề mặt layer); chờ lần deploy đầu tiên.
 
 ### 0.5 Thử nghiệm kỹ thuật, một tuần (cổng dừng 2)
 
@@ -119,11 +119,11 @@ Ghi chú thực thi: `ShellUi` phủ phần bar (khoảng 70 chỗ `m_bar`); doc
 ### 0.7 Đổi danh tính, mạng, plugin
 
 - [x] Sửa đủ bảng "Điểm đổi tên" trong một commit.
-- [ ] Test trong compositor lồng: khóa bằng lockscreen gốc và mở khóa qua helper đã đổi tên (bật tạm cho test này).
+- [x] Test trong compositor lồng: khóa bằng lockscreen gốc và mở khóa qua helper đã đổi tên (bật tạm cho test này). Chạy trong VM bằng `tools/unlock-test.sh` (thay compositor lồng): khóa qua `nitinol msg session lock`, mật khẩu sai bị từ chối, mật khẩu đúng mở khóa; nhật ký và vết `execve` xác nhận đi qua `nitinol-pam-helper` cạnh binary. 11/11 đạt, 2026-12-10 (`docs/BASELINE.md`).
 - [x] `HttpClient`: danh sách cho phép, mặc định rỗng. Xóa: telemetry, số liệu plugin, tra IP ngoài, định vị/tra thành phố qua `api.noctalia.dev`, OAuth lịch, palette/template cộng đồng.
 - [x] Test build: `grep -rn "noctalia.dev\|noctalia-dev" src lib` không còn kết quả nào trong code được biên dịch.
 - [x] Tắt cứng plugin; thêm kiểm tra UID cho IPC.
-- [ ] Kiểm mạng bằng nhật ký nftables hoặc namespace mạng trong một phiên chạy dài (không chỉ `strace` lúc khởi động).
+- [x] Kiểm mạng bằng nhật ký nftables hoặc namespace mạng trong một phiên chạy dài (không chỉ `strace` lúc khởi động). `tools/net-audit.sh` (nftables khớp cgroup v2 của scope `nitinol-netcheck`, cấu hình mặc định, 951 s, 21 vòng gọi IPC): 0 kết nối mới ra ngoài, 0 gói ra giao diện không phải loopback; có hai mẫu đối chứng. Phạm vi và giới hạn ở `docs/BASELINE.md`.
 
 ### 0.8 Cầu nối Rust
 
@@ -141,13 +141,13 @@ Ghi chú thực thi: `ShellUi` phủ phần bar (khoảng 70 chỗ `m_bar`); doc
 
 ### 0.10 Ảnh chuẩn và số đo
 
-- [ ] `tools/fixture/`: cửa sổ giả cố định, pin/media/thời tiết giả, hình nền từ `II/assets/images/default_wallpaper.png`.
+- [x] `tools/fixture/`: cửa sổ giả cố định, pin/media/thời tiết giả, hình nền từ `II/assets/images/default_wallpaper.png`. `tools/fixture/apply.sh up|down|status` chạy từ máy chủ qua `tools/vm.sh`; ảnh chụp trong VM cho thấy bar `qs` có pin 73, media "Fixture Song • Fixture Artist", thời tiết 24°C và hình nền mặc định; `down` khôi phục máy khách. Thời tiết giả chỉ có cho `qs` (bản vá `golden-weather-fixture`, trạng thái `off`); nitinol tắt thời tiết theo mặc định. Chi tiết ở `docs/VM.md`.
 - [x] `tools/golden-capture.sh`: chạy `qs -c ii` (bản tham chiếu) trong compositor lồng với dữ liệu giả, mở từng panel, chụp. Popup chỉ mở khi rê chuột được mở bằng di chuyển con trỏ có kịch bản.
 - [x] `tools/golden-diff.sh`: so sánh cấu trúc (hình học và màu theo vùng trên ảnh đã che chữ) và một bước kiểm chữ riêng bằng mắt có ảnh đặt cạnh nhau.
 - [x] Hiệu chỉnh ngưỡng bằng hai mốc: ảnh trùng (sàn) và một bản cố tình sai (trần).
 - [x] `tools/mem-measure.sh`: RSS, PSS. Số gốc đã đo ở phiên thật: RSS 573 MB, PSS 471 MB.
 
-Ghi chú thực thi (2026-12-10): `golden-capture.sh` và `golden-diff.sh` mới chạy cho widget Resources, trong VM chứ không phải compositor lồng (VM là môi trường duy nhất có `qs` end-4 chạy thật). Dữ liệu giả là biến `NITINOL_FIXTURE_RESOURCES` với ba tệp `tools/fixture/resources/*.fixture` (không dùng đuôi `.env` vì hook riêng tư chặn); hai bản vá `golden-resources-*.patch` đưa cùng dữ liệu vào `qs`. Hiệu chỉnh: sàn 0,00 (chụp lặp, cả hai shell), trần là `mid` so với `wrong` (điểm 3,3 trên ngưỡng 1) và tự kiểm tra tổng hợp. Mục `tools/fixture/` (cửa sổ giả, pin, media, thời tiết, hình nền) và việc mở từng panel còn lại cho các giai đoạn panel.
+Ghi chú thực thi (2026-12-10): `golden-capture.sh` và `golden-diff.sh` mới chạy cho widget Resources, trong VM chứ không phải compositor lồng (VM là môi trường duy nhất có `qs` end-4 chạy thật). Dữ liệu giả là biến `NITINOL_FIXTURE_RESOURCES` với ba tệp `tools/fixture/resources/*.fixture` (không dùng đuôi `.env` vì hook riêng tư chặn); hai bản vá `golden-resources-*.patch` đưa cùng dữ liệu vào `qs`. Hiệu chỉnh: sàn 0,00 (chụp lặp, cả hai shell), trần là `mid` so với `wrong` (điểm 3,3 trên ngưỡng 1) và tự kiểm tra tổng hợp. Việc mở từng panel còn lại cho các giai đoạn panel; mục `tools/fixture/` đã xong sau đó (xem dòng trên).
 
 ### 0.11 Song hành với shell cũ
 
