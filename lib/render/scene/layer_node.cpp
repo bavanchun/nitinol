@@ -2,6 +2,7 @@
 
 #include "render/layer_cache.h"
 
+#include <algorithm>
 #include <utility>
 
 LayerNode::LayerNode() : Node(NodeType::Layer) {}
@@ -42,6 +43,15 @@ void LayerNode::setBlurRadius(float radius) {
     return;
   }
   m_blurRadius = radius;
+  markPaintDirty();
+}
+
+void LayerNode::setBrightness(float brightness) {
+  brightness = std::clamp(brightness, -1.0F, 1.0F);
+  if (m_brightness == brightness) {
+    return;
+  }
+  m_brightness = brightness;
   markPaintDirty();
 }
 

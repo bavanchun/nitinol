@@ -49,6 +49,42 @@ namespace {
   const Color kRed = rgba(1.0F, 0.0F, 0.0F, 1.0F);
   const Color kGreen = rgba(0.0F, 1.0F, 0.0F, 1.0F);
 
+  // Brightness shifts the composited colour by a fraction of its alpha and leaves empty pixels empty. It is applied
+  // at composite time, so changing it re-composites the cached texture instead of re-rendering the subtree.
+  void brightnessCase(Harness& h) {
+    Node root;
+    root.setSize(40, 20);
+    auto layer = std::make_unique<LayerNode>();
+    layer->setSize(40, 20);
+    layer->addChild(rect(0, 0, 20, 20, kRed));
+    LayerNode* layerPtr = static_cast<LayerNode*>(root.addChild(std::move(layer)));
+
+    const Image plain = h.render(root, 40, 20, 1.0F);
+    TEST_CHECK(near(plain.at(10, 10).r, 1.0F) && near(plain.at(10, 10).g, 0.0F));
+
+    layerPtr->setBrightness(0.5F);
+    const Image lighter = h.render(root, 40, 20, 1.0F);
+    TEST_CHECK(near(lighter.at(10, 10).r, 1.0F));
+    TEST_CHECK(near(lighter.at(10, 10).g, 0.5F));
+    TEST_CHECK(near(lighter.at(10, 10).b, 0.5F));
+    TEST_CHECK(near(lighter.at(10, 10).a, 1.0F));
+    TEST_CHECK(lighter.at(30, 10).a == 0.0F && lighter.at(30, 10).r == 0.0F); // empty stays empty
+
+    layerPtr->setBrightness(-0.5F);
+    const Image darker = h.render(root, 40, 20, 1.0F);
+    TEST_CHECK(near(darker.at(10, 10).r, 0.5F));
+    TEST_CHECK(near(darker.at(10, 10).g, 0.0F));
+    TEST_CHECK(near(darker.at(10, 10).a, 1.0F));
+    TEST_CHECK(darker.at(30, 10).a == 0.0F);
+
+    TEST_CHECK(layerPtr->layerRenderCount() == 1);
+
+    layerPtr->setBrightness(7.0F); // clamped to 1: full white where there is ink
+    TEST_CHECK(layerPtr->brightness() == 1.0F);
+    const Image white = h.render(root, 40, 20, 1.0F);
+    TEST_CHECK(near(white.at(10, 10).g, 1.0F) && near(white.at(10, 10).b, 1.0F));
+  }
+
   void opacityCase(Harness& h) {
     Node root;
     root.setSize(40, 20);
@@ -740,6 +776,7 @@ int main() {
     return 77;
   }
   opacityCase(h);
+  brightnessCase(h);
   roundedClipCase(h, 1.0F);
   roundedClipCase(h, 2.0F);
   roundedClipCase(h, 1.5F);

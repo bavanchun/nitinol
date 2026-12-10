@@ -42,6 +42,12 @@ public:
   void setBlurRadius(float radius);
   float blurRadius() const noexcept { return m_blurRadius; }
 
+  // Brightness of the composited layer in [-1, 1] (Qt MultiEffect's `brightness`): the colour moves towards white
+  // (positive) or black (negative) by |brightness| of the layer's alpha, so transparent pixels stay transparent.
+  // Applied while compositing, after the blur and mask; changing it does not re-render the subtree.
+  void setBrightness(float brightness);
+  float brightness() const noexcept { return m_brightness; }
+
   // With the cache disabled the subtree is re-rendered every frame. For content that changes
   // without marking itself paint-dirty. Disable caching on enclosing layers as well.
   // The cache only sees paint-dirty marks inside the layer's own subtree. RenderProxyNode content (it paints
@@ -80,6 +86,7 @@ private:
   Node* m_mask = nullptr;
   bool m_maskInverted = false;
   float m_blurRadius = 0.0F;
+  float m_brightness = 0.0F;
   bool m_cacheEnabled = true;
 
   // Render-side state; written by RenderContext while drawing.
