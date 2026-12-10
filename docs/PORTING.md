@@ -20,6 +20,9 @@ come from end-4's `config.json` and apply live. `bar_layout.*` holds the arithme
 - `Bar.qml` sets `exclusionMode: Ignore` and then `exclusiveZone`; Quickshell turns the second assignment into `Normal`, so the zone sent is the QML value: 40 (45 floating), 0 while auto-hidden unless `pushWindows` and revealed.
 - `BarContent.qml` puts its `VerticalBarSeparator`s in a `Row`, where a `Rectangle` without a height has none. They take 5 px each in a borderless bar and draw nothing; the port does the same.
 - The bar closes (surfaces destroyed) while `GlobalStates.barOpen` is false or the screen is locked, as `LazyLoader.active` does.
+- Widgets are placed by `bar_widgets.*` through the panel's scene populator: the active window in the left section, the workspaces in the middle group, the clock in the right group. Each scene owns its widgets and pushes only what changed: the compositor snapshot (`compositor_feed.*`, republished only when it differs and only while a widget listens) and the clock text (`clock.*`, ticking at the minute, or each second when the format shows seconds). `compositor_model.*` and `clock_format.*` hold the pure mapping and the Qt date format.
+- Workspace switching on Hyprland uses the backend's workspace activation for a click and `hl.dsp.focus({workspace = "r+1"})` (legacy `workspace r+1`) for the wheel; the dispatch strings are not verified against a live Hyprland.
+- Super-held numbers are driven by `BarWidgets::setSuperDown` after `bar.autoHide.showWhenPressingSuper.delay`; `IiShellUi::setSuperDown` forwards to it. `setSuperReleaseMightTrigger` and the right-click overview toggle (`IiShellUi::setOverviewToggle`) are hooks with no caller yet.
 
 ## Design tokens
 

@@ -6,6 +6,7 @@
 #include "ui/controls/flex.h"
 
 #include <memory>
+#include <vector>
 
 namespace ii::kit {
 
@@ -28,6 +29,9 @@ namespace ii::kit {
 
     // Appends an item to the run.
     Node* addItem(std::unique_ptr<Node> item);
+
+    // The items added so far, in order.
+    [[nodiscard]] const std::vector<std::unique_ptr<Node>>& items() const { return m_items->children(); }
 
     void setBorderless(bool borderless);
     void setPadding(float padding);

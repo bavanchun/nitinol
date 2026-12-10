@@ -130,6 +130,7 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 - [ ] Kit theo danh sách chốt ở 1.0.
 - [x] `bar_panel`: bề mặt, vùng dành riêng, nền, bóng, góc theo `bar.cornerStyle`, `bar.bottom`, `bar.borderless`, `bar.showBackground`, tự ẩn.
 - [ ] Widget: clock → workspaces → active_window → battery → resources → media → xkb → notif_count → util_buttons → weather → left_sidebar_button.
+  - Progress: clock, workspaces and active_window are implemented and unit/GL tested (`p1/bar-widgets-a`); the remaining widgets are open. The super-held key and the overview toggle are exposed but not yet wired to the legacy bridge.
 - [ ] Systray và menu ngữ cảnh.
 - [ ] Popup: battery, clock, resources, weather.
 - [ ] Sau mỗi widget: so với ảnh chuẩn trong compositor lồng.
