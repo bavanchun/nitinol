@@ -98,7 +98,7 @@ Kích thước từng mục được ước lượng lại ở bước 1.0, sau 
 
 Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới cần người quyết trước khi vào 1.1/1.2/1.4):
 
-- Phím: Hyprland 0.57.2 không báo lỗi khi trùng `quickshell:barToggle` và gửi sự kiện cho mọi client đăng ký. `ii-legacy` phải thôi đăng ký (stub sinh sẵn đã không có `GlobalShortcut`). `hl.unbind` có, chưa cần. `workspaceNumber` thuộc `GlobalStates.qml` (không gỡ được); `nitinol` tự đăng ký, không cần đẩy `superDown`.
+- Phím: Hyprland 0.57.2 không báo lỗi khi trùng `quickshell:barToggle` và gửi sự kiện cho mọi client đăng ký. `ii-legacy` phải thôi đăng ký (stub sinh sẵn đã không có `GlobalShortcut`). `hl.unbind` có, chưa cần. `workspaceNumber` thuộc `GlobalStates.qml` và chỉ `qs` đăng ký; cầu nối `GlobalStates` phải đẩy trạng thái giữ SUPER sang `nitinol`. Không đăng ký trùng tên giữa hai tiến trình: lỗi `already_taken` là lỗi Wayland gây ngắt kết nối.
 - Engine: `LayerNode` (mặt nạ, mặt nạ đảo, blur), trục font biến thiên, `bezierSpline` đã ở `main`; 1.1 chỉ còn các khoảng cách nêu ở báo cáo (mục 1.1).
 - Bar không đọc/ghi `Persistent`; module `persistent` chưa cần cho giai đoạn này.
 - Bar ghi `config.json` ở `tray.pinnedItems` và (qua `HyprlandXkb`) `osk.layout`. Gỡ Bar khỏi `ii-legacy` làm `Battery` (thông báo pin, tự ngủ) và `HyprlandXkb` ngừng chạy khi không khóa màn hình.
@@ -129,7 +129,7 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 
 ### 1.4 Phím tắt, IPC, cầu nối trạng thái
 
-- [ ] Extension `global_shortcuts`; `quickshell:barToggle`, `quickshell:workspaceNumber` (nhấn/nhả).
+- [ ] Extension `global_shortcuts`; `quickshell:barToggle`, `barOpen`, `barClose` do `nitinol` đăng ký; trạng thái giữ SUPER từ `workspaceNumber` qua cầu nối `GlobalStates`. Kiểm tra nhấn/nhả và mỗi phím gây đúng một hành động khi `qs` chạy cùng.
 - [ ] `legacy_panel_proxy` cho các nút mở panel chưa chuyển.
 - [ ] Bản vá `GlobalStates.qml` đẩy trạng thái sang `nitinol`; `nitinol` ẩn bề mặt khi khóa.
 - [ ] Mẩu chuyển tiếp IPC `bar` trong `ii-legacy`.
