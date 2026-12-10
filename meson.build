@@ -506,6 +506,7 @@ _noctalia_sources = files(
   'src/config/schema/config_schema_notifications.cpp',
   'src/config/schema/config_schema_plugins.cpp',
   'src/config/schema/config_schema_shell.cpp',
+  'src/config/schema/config_schema_ii.cpp',
   'src/config/schema/config_schema_system.cpp',
   'src/config/schema/config_schema_theme.cpp',
   'src/config/schema/config_sections.cpp',

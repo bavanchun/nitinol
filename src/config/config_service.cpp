@@ -734,6 +734,7 @@ void ConfigService::fireReloadCallbacks() {
     add(m_lastChange.controlCenter, "controlCenter");
     add(m_lastChange.plugins, "plugins");
     add(m_lastChange.accessibility, "accessibility");
+    add(m_lastChange.ii, "ii");
     kLog.info("reload: changed sections = [{}]", changed.empty() ? "none" : changed);
   }
 

@@ -2019,6 +2019,17 @@ struct AccessibilityConfig {
   bool operator==(const AccessibilityConfig&) const = default;
 };
 
+// End-4 "ii" shell UI. Each ported panel gets a sub-table, off until it is ready to replace the original.
+struct IiConfig {
+  struct Bar {
+    bool enabled = false;
+    bool operator==(const Bar&) const = default;
+  };
+
+  Bar bar;
+  bool operator==(const IiConfig&) const = default;
+};
+
 struct HotCornersConfig {
   bool enabled = false;
   // Hold time in the corner before the action runs. 0 = trigger immediately on enter.
@@ -2068,6 +2079,7 @@ struct Config {
   ControlCenterConfig controlCenter;
   PluginsConfig plugins;
   AccessibilityConfig accessibility;
+  IiConfig ii;
 };
 // Which top-level config sections changed across a reload. Default-constructed
 // to all-true (conservative: "assume everything changed") so any path that does
@@ -2102,6 +2114,7 @@ struct ConfigChangeSet {
   bool hotCorners = true;
   bool storage = true;
   bool accessibility = true;
+  bool ii = true;
 
   bool any() const noexcept {
     return bars
@@ -2132,7 +2145,8 @@ struct ConfigChangeSet {
         || plugins
         || hotCorners
         || storage
-        || accessibility;
+        || accessibility
+        || ii;
   }
 };
 

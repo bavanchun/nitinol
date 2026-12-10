@@ -620,6 +620,7 @@ location = "https://example.invalid/bad"
     };
     c.accessibility.uiScale = 1.25F;
     c.accessibility.highContrast = true;
+    c.ii.bar.enabled = true;
 
     c.hotCorners.enabled = true;
     c.hotCorners.topLeft = {.action = "launcher", .command = ""};
