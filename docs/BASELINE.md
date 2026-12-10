@@ -131,7 +131,10 @@ overrides. System config, user config, and the settings sidecar can override
 ordinary defaults. The `shell.integration` connection and ownership settings
 take effect at startup. Plugins and the removed upstream requests stay disabled.
 Weather requires configured coordinates, `weather.enabled`, and an allowlisted
-HTTPS host. Remote album art requires an allowlisted HTTPS host.
+HTTPS host. The end-4 bar weather of the Rust core is off unless end-4's
+`bar.weather.enable` is true; it then contacts only `wttr.in`, and only while
+`shell.allowed_https_hosts` lists that host and `shell.offline_mode` is off.
+Remote album art requires an allowlisted HTTPS host.
 `shell.allowed_https_hosts` accepts bare hostnames (no scheme, path or port),
 compared case-insensitively and ignoring one trailing dot; other entries are
 logged and skipped. The empty list allows no requests. HTTP redirects and

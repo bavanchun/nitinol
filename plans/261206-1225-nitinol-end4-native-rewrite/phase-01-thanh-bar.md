@@ -120,9 +120,9 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 
 ### 1.2 Nhánh B: lõi Rust (song song với A sau khi chốt file cầu nối)
 
-- [x] Chốt các file `bridge/*.rs` trước (kiểu dữ liệu, hàm snapshot, mã sự kiện): đã chốt cho `config` (`bridge/config.rs`, kiểu chung trong `bridge/mod.rs`; cxxbridge chỉ đọc `mod.rs` nên kiểu `ConfigStatus/ConfigSnapshot` nằm ở đó). `theme` và `weather` chốt khi làm.
+- [x] Chốt các file `bridge/*.rs` trước (kiểu dữ liệu, hàm snapshot, mã sự kiện): đã chốt cho `config` (`bridge/config.rs`, kiểu chung trong `bridge/mod.rs`; cxxbridge chỉ đọc `mod.rs` nên kiểu `ConfigStatus/ConfigSnapshot` nằm ở đó). `theme` (`bridge/theme.rs`, `ThemeStatus/ThemeRole/ThemeSnapshot`) và `weather` (`bridge/weather.rs`, `WeatherStatus/WeatherData/WeatherSnapshot`) theo cùng mẫu.
 - [x] `config`: đọc, theo dõi, ghi nguyên tử; test khứ hồi trên tệp mặc định sinh ra và trên tệp có khóa lạ; test hai bên cùng ghi.
-- [ ] `theme`, `weather` (không làm `persistent`, `hyprsunset`: xem "Chốt sau khảo sát 1.0").
+- [x] `theme`, `weather` (không làm `persistent`, `hyprsunset`: xem "Chốt sau khảo sát 1.0"). `theme` đọc `~/.local/state/quickshell/user/generated/colors.json`, giữ bảng màu tốt cuối cùng khi file hỏng. `weather` tắt mặc định như end-4 (`bar.weather.enable`), chỉ gọi `wttr.in` và chỉ khi `shell.allowed_https_hosts` có tên miền này và không ở chế độ offline; GPS chưa hỗ trợ (dùng `city`, như nhánh dự phòng của `Weather.qml`).
 
 ### 1.3 Nhánh C: kit, đa ngôn ngữ, bar
 
