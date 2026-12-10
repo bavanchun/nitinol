@@ -9,14 +9,15 @@
 //! A service only moves into a crate of its own when it pulls in a heavy
 //! dependency (zbus, bluer, pipewire); everything else stays in this crate.
 //!
-//! Services: `config` (end-4 `config.json`) and `theme` (matugen colors). Thread
-//! helpers live in `thread`.
+//! Services: `config` (end-4 `config.json`), `theme` (matugen colors) and
+//! `weather` (wttr.in). Thread helpers live in `thread`.
 
 pub mod config;
 mod fsutil;
 pub mod theme;
 pub mod thread;
 mod watch;
+pub mod weather;
 
 /// Writes one diagnostic line to stderr. Never panics (unlike `eprintln!`).
 pub(crate) fn report(message: std::fmt::Arguments<'_>) {
