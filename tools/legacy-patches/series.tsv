@@ -17,3 +17,4 @@ notifications-no-server	off	notifications	Remove the NotificationServer block fr
 globalstates-push	off	1	GlobalStates.qml pushes screenLocked, sidebarLeftOpen, sidebarRightOpen and overviewOpen to `nitinol msg state set <key> <true|false>` on change and once at startup.
 golden-resources-fixture	off	spike	services/ResourceUsage.qml reads NITINOL_FIXTURE_RESOURCES="memTotalKb,memAvailableKb,swapTotalKb,swapFreeKb,cpuFraction" instead of /proc (golden capture only).
 golden-resources-geometry	off	spike	Resources.qml logs `NITINOL_GEOM resources x y w h` (output coordinates) when its rect changes; no rendering change.
+golden-weather-fixture	off	spike	services/Weather.qml reads the wttr.in j1 JSON from NITINOL_FIXTURE_WEATHER=/path/to/file instead of querying the network (golden capture and tools/fixture only).

@@ -6,7 +6,7 @@ port=${VM_SSH_PORT:-2222}
 key=${VM_SSH_KEY:-$HOME/.ssh/nitinol-vm}
 dir=${VM_DIR:-$HOME/VMs/nitinol}
 virsh_cmd=(virsh -c "$uri")
-usage() { echo 'Usage: vm.sh {up|down|status|ssh [cmd...]|exec <cmd>|shot <file.png>|key <keys...>|type <text>|snapshot <name>|revert <name>|viewer}' >&2; exit 2; }
+usage() { echo 'Usage: vm.sh {up|down|status|ssh [cmd...]|exec <cmd>|shot <file.png>|key <keys...>|type <text|->|snapshot <name>|revert <name>|viewer}' >&2; exit 2; }
 [[ $# -gt 0 ]] || usage
 cmd=$1; shift
 case $cmd in
@@ -79,9 +79,11 @@ PY
   key) [[ $# -gt 0 ]] || usage; "${virsh_cmd[@]}" send-key "$name" "$@" ;;
   type)
     [[ $# -eq 1 ]] || usage
-    python3 - "$uri" "$name" "$1" <<'PY'
-import json,subprocess,sys,time
+    # fd 3 keeps the caller's stdin: the heredoc below is the script itself.
+    python3 - "$uri" "$name" "$1" 3<&0 <<'PY'
+import json,os,subprocess,sys,time
 uri,domain,s=sys.argv[1:]
+if s=='-': s=os.fdopen(3).read()  # text from stdin keeps secrets out of argv
 shifted=dict(zip('ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()_+{}|:"<>?~','abcdefghijklmnopqrstuvwxyz1234567890-=[]\\;\',./`'))
 names={' ':'spc','\n':'ret','\t':'tab','-':'minus','=':'equal','[':'bracket_left',']':'bracket_right','\\':'backslash',';':'semicolon',"'":'apostrophe',',':'comma','.':'dot','/':'slash','`':'grave_accent'}
 for c in s:

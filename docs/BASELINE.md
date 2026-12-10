@@ -83,6 +83,23 @@ Known deviations and limits:
 - The VM's `qs` and nitinol PSS are measured with 1280x800 and one output; the 471 MiB baseline is a 1920x1080 session. A one-widget bar is not a full shell: the limit leaves about 37 MiB of room for the remaining panels.
 - `golden-diff.sh --measure` reads about 0.04 above the true pie fraction (see `docs/VM.md`).
 
+## VM checks for steps 0.7 and 0.10
+
+Run on 2026-12-10 in the disposable VM (see [VM.md](VM.md)), debug build of `p0/finish`, scripts from `tools/`.
+
+| Check | Script | Result |
+|---|---|---|
+| Lock screen unlock through the renamed PAM helper | `tools/unlock-test.sh` | PASS, 11 of 11 checks. `nitinol msg session lock` locked the session (status `locked: true`, logind `LockedHint` set). A wrong password left it locked and logged `authentication failed rc=7`. The guest user's password, typed through `tools/vm.sh type -`, logged `authentication succeeded` and `session unlock requested` and returned the status to unlocked. An `strace -e execve` trace shows two executions of `<build-dir>/nitinol-pam-helper` (one per attempt). The password does not appear in the nitinol log. The lock screen screenshot shows the password field. |
+| No outbound connections with the default configuration | `tools/net-audit.sh` | PASS. 951 s observed, 21 rounds of IPC exercise (84 panel opens: launcher, control center, clipboard, session; config set, get and reload; settings window; theme, wallpaper, Wi-Fi, Bluetooth, OSD, notification and template requests). New connections leaving through a non-loopback interface: 0. Packets leaving through a non-loopback interface: 0. Loopback packets: 0. No kernel-log entry. Controls: a curl to a TEST-NET address in a sibling cgroup was counted (3 new-connection packets, 1 loopback packet from a second curl); a curl moved into nitinol's own cgroup was counted (0 to 3) in a later 40 s run of the same script. |
+
+What these results do and do not show:
+
+- The unlock test ran against `login` as the PAM service (the meson default) with the guest user's local password. Fingerprint, a PAM stack with other modules, and a real display manager session are not covered.
+- The network audit counts IP traffic of the cgroup `nitinol-netcheck.scope` in the guest. Unix-domain sockets (Wayland, D-Bus, the IPC socket) are not network traffic and are not counted. The audit covers the default configuration only: weather, calendar, plugins and the other network features are off or have no allowlisted host, so the run shows that nothing is attempted by default, not that an allowlisted host is the only one contacted once a feature is on. The socket sampler (every 15 s) (`ss`) saw no inet socket at all, so its filter is unproven; the nftables counters are the evidence.
+- The attribution probe was added after the 951 s run, which therefore ended with that check failing for a permission reason (the probe, not nitinol); the same script version passed all checks in a 40 s run. The rules are loaded the same way in both.
+- The guest has no network manager, Bluetooth daemon or audio output, so the Wi-Fi, Bluetooth and volume requests returned errors; the other paths ran. The run logged `main loop spin ... keeps voting timeout=0` warnings for `SystemBusPollSource` (5) and `LockKeysPollSource` (4); not investigated here.
+- The 213 unit tests pass on this branch (`meson test -C build-debug`).
+
 ## Identity rename
 
 `git grep -Ini noctalia -- src lib` found 1,537 text lines after the hardening
