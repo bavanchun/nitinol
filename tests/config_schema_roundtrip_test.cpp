@@ -620,6 +620,7 @@ location = "https://example.invalid/bad"
     };
     c.accessibility.uiScale = 1.25F;
     c.accessibility.highContrast = true;
+    c.ii.bar.enabled = true;
 
     c.hotCorners.enabled = true;
     c.hotCorners.topLeft = {.action = "launcher", .command = ""};
@@ -752,6 +753,14 @@ location = "https://example.invalid/bad"
       readInto(t, n, notificationSchema(), "notification", d);
       TEST_CHECK(n.width == static_cast<std::int32_t>(*kNotificationWidthRange.max));
     }
+  }
+
+  void checkIiChangeSet() {
+    Config before;
+    Config after = before;
+    after.ii.bar.enabled = !before.ii.bar.enabled;
+    TEST_CHECK(computeConfigChangeSet(before, after).ii);
+    TEST_CHECK(computeConfigChangeSet(before, after).any());
   }
 
   void checkMonitorOverrideChangeSet() {
@@ -1336,6 +1345,7 @@ widget_spacing = 8
   checkStorageKeySourceValidation();
   checkPanelFloatingLayerValidation();
   checkClamps();
+  checkIiChangeSet();
   checkMonitorOverrideChangeSet();
   checkPluginAutoUpdateMode();
   checkAutoUpdateScopeSelection();

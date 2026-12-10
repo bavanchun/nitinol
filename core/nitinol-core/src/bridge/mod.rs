@@ -18,7 +18,7 @@ mod weather;
 use std::os::fd::IntoRawFd;
 
 use crate::runtime;
-use config::{config_close, config_default_path, config_open, config_set, config_snapshot, config_take_events};
+use config::{config_close, config_default_path, config_is_open, config_open, config_set, config_snapshot, config_take_events};
 use guard::guard;
 use theme::{theme_close, theme_default_path, theme_open, theme_snapshot, theme_take_events};
 use weather::{weather_close, weather_open, weather_set_policy, weather_snapshot, weather_take_events};
@@ -157,6 +157,8 @@ mod ffi {
 
         /// Stops watching and joins the watcher thread. Idempotent.
         fn config_close();
+
+        fn config_is_open() -> bool;
 
         /// Current effective configuration; status `Closed` and an empty
         /// `json` when not open.

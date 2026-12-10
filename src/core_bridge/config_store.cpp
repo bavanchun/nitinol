@@ -54,7 +54,7 @@ namespace noctalia::core_bridge {
   }
 
   bool ConfigStore::isOpen() const {
-    if (m_open && config_snapshot().status == ConfigStatus::Closed) {
+    if (m_open && !config_is_open()) {
       m_open = false;
     }
     return m_open;

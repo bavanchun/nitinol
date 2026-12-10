@@ -424,6 +424,7 @@ namespace {
         && a.hooks == b.hooks
         && a.theme == b.theme
         && a.accessibility == b.accessibility
+        && a.ii == b.ii
         && a.controlCenter == b.controlCenter
         && pluginsConfigEqual(a.plugins, b.plugins);
   }
@@ -927,6 +928,7 @@ ConfigChangeSet computeConfigChangeSet(const Config& prev, const Config& next) {
       .hotCorners = !(prev.hotCorners == next.hotCorners),
       .storage = !(prev.storage == next.storage),
       .accessibility = !(prev.accessibility == next.accessibility),
+      .ii = !(prev.ii == next.ii),
   };
 }
 

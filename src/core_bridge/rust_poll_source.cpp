@@ -64,6 +64,9 @@ namespace noctalia::core_bridge {
     if (taken > 0) {
       kLog.debug("rust heartbeat +{} (total {})", taken, m_heartbeats);
     }
+    if (m_wakeCallback) {
+      m_wakeCallback();
+    }
   }
 
   void RustPollSource::doAddPollFds(std::vector<pollfd>& fds) {

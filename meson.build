@@ -458,6 +458,9 @@ _noctalia_sources = files(
   'src/app/shell_ui.cpp',
   'src/app/single_instance_lock.cpp',
   'src/ii/ii_shell_ui.cpp',
+  'src/ii/bar/bar_layout.cpp',
+  'src/ii/bar/bar_panel.cpp',
+  'src/ii/bar/bar_scene.cpp',
   'src/ii/kit/appearance.cpp',
   'src/ii/kit/bar_group.cpp',
   'src/ii/kit/circular_progress.cpp',
@@ -503,6 +506,7 @@ _noctalia_sources = files(
   'src/config/schema/config_schema_control_center.cpp',
   'src/config/schema/config_schema_desktop.cpp',
   'src/config/schema/config_schema_dock.cpp',
+  'src/config/schema/config_schema_ii.cpp',
   'src/config/schema/config_schema_notifications.cpp',
   'src/config/schema/config_schema_plugins.cpp',
   'src/config/schema/config_schema_shell.cpp',
@@ -1357,7 +1361,9 @@ if build_tests
     'icon_resolver',
     'icon_resolver_cache',
     'ii_appearance',
+    'ii_bar_layout',
     'ii_bar_group',
+    'ii_bar_scene',
     'ii_circular_progress',
     'ii_clipped_progress',
     'ii_material_symbol',
@@ -1489,6 +1495,8 @@ if build_tests
         test_args = [meson.project_source_root() / 'assets' / 'translations']
       elif test_name in ['i18n_source_catalog', 'ii_translation']
         test_args = [meson.project_source_root() / 'reference' / 'end4' / 'translations']
+      elif test_name == 'ii_bar_layout'
+        test_args = [meson.project_source_root() / 'reference' / 'end4' / 'defaults' / 'config.json']
       elif test_name == 'settings_search'
         test_args = [meson.project_source_root() / 'assets']
       endif

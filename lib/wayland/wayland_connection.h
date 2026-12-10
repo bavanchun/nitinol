@@ -39,6 +39,7 @@ class TextInputService;
 
 struct WaylandOutput {
   std::uint32_t name = 0;
+  std::uint64_t generation = 0;
   std::string interfaceName;
   std::string connectorName;
   std::string description;
@@ -264,6 +265,7 @@ private:
   zwp_text_input_manager_v3* m_textInputManager = nullptr;
   TextInputService* m_textInputService = nullptr;
   std::vector<WaylandOutput> m_outputs;
+  std::uint64_t m_nextOutputGeneration = 0;
   ChangeCallback m_outputChangeCallback;
   std::function<void(wl_output*)> m_outputAddedCallback;
   std::function<void(wl_output*)> m_outputRemovedCallback;

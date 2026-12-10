@@ -10,6 +10,17 @@ Translation lookup searches `NITINOL_II_TRANSLATIONS_DIR` first when set, then t
 Popup placement uses output dimensions supplied by its caller; tooltip hosts must pass the returned
 constraint adjustment to the xdg positioner.
 
+## Bar surface
+
+`src/ii/bar/bar_panel.*` is `Bar.qml`: one layer surface per output, namespace `quickshell:bar`, enabled by
+`[ii.bar] enabled = true` in nitinol's config (off by default, Noctalia's own bar is untouched). The `bar.*` options
+come from end-4's `config.json` and apply live. `bar_layout.*` holds the arithmetic, `bar_scene.*` the frame.
+
+- The surface is the bar height plus one screen-rounding strip (63 px; 73 px for `cornerStyle` 1). The strip holds the corner decorators of a hugging bar and is not part of the input region, which is the bar widened by `autoHide.hoverRegionWidth`; a hidden bar keeps only that strip.
+- `Bar.qml` sets `exclusionMode: Ignore` and then `exclusiveZone`; Quickshell turns the second assignment into `Normal`, so the zone sent is the QML value: 40 (45 floating), 0 while auto-hidden unless `pushWindows` and revealed.
+- `BarContent.qml` puts its `VerticalBarSeparator`s in a `Row`, where a `Rectangle` without a height has none. They take 5 px each in a borderless bar and draw nothing; the port does the same.
+- The bar closes (surfaces destroyed) while `GlobalStates.barOpen` is false or the screen is locked, as `LazyLoader.active` does.
+
 ## Design tokens
 
 Literal values (rounding, font sizes, curves, durations, fixed sizes) are generated into `src/ii/kit/tokens.h` by `tools/tokens-extract.py`. Never edit that header by hand; rerun the tool.

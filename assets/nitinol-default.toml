@@ -71,6 +71,9 @@ enabled = false
 enabled = false
 lock_before_suspend = false
 
+[ii.bar]
+enabled = false
+
 [hot_corners]
 enabled = false
 

@@ -1,16 +1,41 @@
 #pragma once
 
 #include "app/shell_ui.h"
+#include "ii/bar/bar_layout.h"
+#include "ii/bar/bar_panel.h"
+#include "ii/kit/appearance.h"
 #include "shell/wayland/hyprland/global_shortcut_registry.h"
 
 #include <array>
+#include <memory>
+#include <string>
 #include <string_view>
 
+class ConfigService;
 class GlobalShortcuts;
+class RenderContext;
+class WaylandConnection;
+
+namespace noctalia::core_bridge {
+  class ConfigStore;
+}
 
 namespace ii {
 
-  // The end-4 "ii" shell UI. It owns no surfaces until its first panel is ported.
+  // What the ii UI needs from the application. Everything but `shortcuts` is optional: a null service leaves the
+  // part that needs it inert.
+  struct IiServices {
+    GlobalShortcuts* shortcuts = nullptr;
+    WaylandConnection* wayland = nullptr;
+    RenderContext* renderContext = nullptr;
+    // Nitinol's own configuration: the `[ii.bar] enabled` switch.
+    ConfigService* config = nullptr;
+    // end-4's config.json, which holds the `bar.*` options.
+    noctalia::core_bridge::ConfigStore* endConfig = nullptr;
+  };
+
+  // The end-4 "ii" shell UI. It owns the panels that have been ported so far (the bar), each off until its
+  // `[ii.<panel>] enabled` switch is set, so Noctalia's own chrome stays in charge by default.
   class IiShellUi final : public ShellUi {
   public:
     // The app id and names Hyprland binds in the end-4 configuration; they must match the original shell exactly.
@@ -24,9 +49,13 @@ namespace ii {
 
     static const std::array<ShortcutBinding, 3> kBindings;
 
-    // Registers the shortcuts the ii bar owns. Call after the Wayland connection is up; safe on compositors
-    // without the protocol (the shortcuts stay inert).
-    void initialize(GlobalShortcuts& shortcuts);
+    IiShellUi();
+    ~IiShellUi() override;
+
+    // Registers the shortcuts the ii bar owns and, when the bar is enabled, loads the Appearance and the
+    // translations and opens end-4's config. Call after the Wayland connection is up; safe on compositors without the
+    // protocol (the shortcuts stay inert).
+    void initialize(const IiServices& services);
 
     void registerIpc(IpcService& ipc) override;
     void shutdown() override;
@@ -42,12 +71,45 @@ namespace ii {
     [[nodiscard]] LayerShellLayer highestLayerForOutput(wl_output* output) const noexcept override;
     [[nodiscard]] std::vector<wl_surface*> idleInhibitAnchorSurfaces() const override;
 
-    // Bar shortcut hooks. The bar does not exist yet, so these only record the request.
+    // Bar shortcut hooks (GlobalStates.barOpen). They do nothing while the bar is disabled.
     void onBarToggleShortcut(const ShortcutEvent& event);
     void onBarOpenShortcut(const ShortcutEvent& event);
     void onBarCloseShortcut(const ShortcutEvent& event);
 
+    // GlobalStates.screenLocked: every surface is hidden while the screen is locked.
+    void setScreenLocked(bool locked);
+    // GlobalStates.superDown: reveals an auto-hidden bar.
+    void setSuperDown(bool down);
+    // end-4's config.json changed (the application refreshes the ConfigStore and calls this).
+    void onEndConfigChanged();
+
+    [[nodiscard]] bool barEnabled() const noexcept { return m_barEnabled; }
+    [[nodiscard]] bool barOpen() const noexcept { return m_barOpen; }
+    [[nodiscard]] bool screenLocked() const noexcept { return m_locked; }
+
   private:
+    void setBarOpen(bool open);
+    // Creates or destroys the bar panel to match the switch, and shows or hides it.
+    void syncBar();
+    void onNitinolConfigReloaded();
+    // Loads the Appearance once; the config store is retried separately.
+    void ensureKitLoaded();
+    void applyEndConfig();
+    void reloadAppearance();
+
+    IiServices m_services;
+    // Declared before the panel: the widgets hold it by reference.
+    kit::Appearance m_appearance;
+    std::unique_ptr<bar::BarPanel> m_bar;
+    bar::BarOptions m_barOptions;
+    std::string m_language;
+    bool m_translationsLoaded = false;
+    bool m_kitLoaded = false;
+    bool m_shutDown = false;
+    bool m_outputsReady = false;
+    bool m_barEnabled = false;
+    bool m_barOpen = true;
+    bool m_locked = false;
     GlobalShortcuts* m_shortcuts = nullptr;
   };
 

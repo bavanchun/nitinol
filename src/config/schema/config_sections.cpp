@@ -40,6 +40,7 @@ namespace noctalia::config::schema {
         t.push_back(makeSection("storage", &Config::storage, storageSchema()));
         t.push_back(makeSection("shell", &Config::shell, shellSchema()));
         t.push_back(makeSection("accessibility", &Config::accessibility, accessibilitySchema()));
+        t.push_back(makeSection("ii", &Config::ii, iiSchema()));
 
         // [wallpaper] also carries app-managed state (the selected wallpapers), which
         // ConfigService reads separately — those keys are not settings.
