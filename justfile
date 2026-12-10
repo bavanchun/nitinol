@@ -78,6 +78,17 @@ install m:
     fi
     meson install --no-rebuild -C build-{{m}}
 
+# Build release, install to ~/.local/opt/nitinol/<version> (override with DEPLOY_ROOT) and switch `current`.
+deploy:
+    tools/deploy.sh deploy
+
+# Repoint `current` at the previous deployed version.
+deploy-rollback:
+    tools/deploy.sh rollback
+
+deploy-status:
+    tools/deploy.sh status
+
 uninstall m:
     #!/usr/bin/env bash
     set -euo pipefail

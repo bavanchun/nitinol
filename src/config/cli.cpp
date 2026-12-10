@@ -1,13 +1,14 @@
 #include "config/cli.h"
 
-#include "cli/help.h"
 #include "app/shell_identity.h"
+#include "cli/help.h"
 #include "cli/parse.h"
 #include "cli/schema_config.h"
 #include "config/config_merge.h"
 #include "config/config_service.h"
 #include "config/config_validate.h"
 #include "config/toml.h" // IWYU pragma: keep
+#include "core/application_identity.h"
 #include "core/log.h"
 #include "shell/settings/settings_registry.h"
 #include "util/file_utils.h"
@@ -316,8 +317,8 @@ namespace noctalia::config {
       std::println();
       std::println("Run with:");
       std::println(
-          "  NOCTALIA_CONFIG_HOME={} NOCTALIA_STATE_HOME={} {}", StringUtils::shellQuote(configHome.string()),
-          StringUtils::shellQuote(stateHome.string()), StringUtils::shellQuote(argv0)
+          "  {}={} {}={} {}", applicationEnvVar("CONFIG_HOME"), StringUtils::shellQuote(configHome.string()),
+          applicationEnvVar("STATE_HOME"), StringUtils::shellQuote(stateHome.string()), StringUtils::shellQuote(argv0)
       );
       return 0;
     }

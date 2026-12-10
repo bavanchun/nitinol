@@ -22,6 +22,12 @@ if is_libcxx
   add_project_link_arguments('-lc++experimental', language: 'cpp')
 endif
 
+# Link with mold when the toolchain can: much faster than ld for a binary this size.
+# Probed per compiler, so a missing mold silently falls back to the default linker.
+if cpp.has_link_argument('-fuse-ld=mold') and cc.has_link_argument('-fuse-ld=mold')
+  add_project_link_arguments('-fuse-ld=mold', language: ['c', 'cpp'])
+endif
+
 # Sanitizers are enabled via meson's built-in -Db_sanitize=address,undefined.
 # lsan_suppressions.cpp is only needed when address sanitizer is active.
 sanitize = get_option('b_sanitize') != 'none'

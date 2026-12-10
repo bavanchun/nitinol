@@ -127,7 +127,7 @@ Ghi chú thực thi: `ShellUi` phủ phần bar (khoảng 70 chỗ `m_bar`); doc
 
 - [x] `core/` workspace; `nitinol-core` (`staticlib`), `nitinol-services`; ghim chính xác phiên bản `cxx`; `just setup` cài `cxxbridge-cmd` cùng phiên bản.
 - [x] Giao kèo: `core_start() -> fd`, `core_stop()`, `core_version()`. Runtime tokio duy nhất; chặn tín hiệu trong luồng Rust; `catch_unwind` ở mọi điểm vào.
-- [x] Meson: target cargo + target `cxxbridge`. (Liên kết bằng `mold` chưa bật.)
+- [x] Meson: target cargo + target `cxxbridge`. Liên kết bằng `mold` bật trong `meson.build` (dò bằng `has_link_argument('-fuse-ld=mold')`, tự rơi về ld nếu thiếu) thay vì cờ trong justfile; áp cho mọi kiểu build.
 - [x] `src/core_bridge/rust_poll_source.{h,cpp}`: thành viên cố định của `Application`, hủy sau khi `core_stop()` trả về; `dispatch()` đọc cạn bộ đếm eventfd.
 - [x] Test: khởi động, đánh thức, tắt theo đúng thứ tự, panic trong Rust không làm sập tiến trình.
 
@@ -147,13 +147,13 @@ Ghi chú thực thi: `ShellUi` phủ phần bar (khoảng 70 chỗ `m_bar`); doc
 
 ### 0.11 Song hành với shell cũ
 
-- [ ] Bảng song hành trong `docs/WORKFLOW.md`: với mỗi tài nguyên dùng chung (tên D-Bus thông báo, StatusNotifierWatcher, agent polkit, gamma, idle, clipboard, lớp hình nền, khóa phiên), ghi ai sở hữu ở từng giai đoạn và núm tắt tương ứng ở mỗi bên.
+- [x] Bảng song hành trong `docs/WORKFLOW.md`: với mỗi tài nguyên dùng chung (tên D-Bus thông báo, StatusNotifierWatcher, agent polkit, gamma, idle, clipboard, lớp hình nền, khóa phiên), ghi ai sở hữu ở từng giai đoạn và núm tắt tương ứng ở mỗi bên. Ghi chú: bảng chỉ ghi chủ sở hữu hiện tại (tất cả qs, trừ thanh), không chia theo giai đoạn; phía qs mới có patch cho thông báo.
 - [x] `tools/legacy-sync.sh` có hai cơ chế: (a) thay panel đã chuyển bằng một mẩu QML chỉ giữ `IpcHandler` và chuyển tiếp sang `nitinol msg`; (b) vá các singleton dịch vụ theo danh sách (ví dụ gỡ khối `NotificationServer`, `PolkitAgent`) nhưng giữ nguyên API của chúng. Khớp tên panel chính xác để `Bar` không trùng `VerticalBar`.
 
 ### 0.12 Triển khai và đưa lên GitHub
 
-- [ ] `just deploy`; unit systemd người dùng `nitinol.service` với `Restart=on-failure`; trình bọc khởi động rơi về `qs -c ii` nếu `nitinol` không chạy được.
-- [ ] `docs/WORKFLOW.md`: danh sách việc sau mỗi lần `pacman -Syu` (build lại, chạy kiểm tra khói, build lại gói Quickshell nếu cần).
+- [x] `just deploy`; unit systemd người dùng `nitinol.service` với `Restart=on-failure`; trình bọc khởi động rơi về `qs -c ii` nếu `nitinol` không chạy được. Ghi chú: `tools/deploy.sh` (+ `just deploy-rollback`, `deploy-status`), cài vào `~/.local/opt/nitinol/<git describe>` với `current`/`previous`; trình bọc là `tools/nitinol-launch.sh` (thử `systemctl --user start` 3 lần rồi `exec qs -c ii`); deploy chỉ ghi unit, không enable/start. Đã thử trên thư mục tạm, chưa chạy thật trên phiên.
+- [x] `docs/WORKFLOW.md`: danh sách việc sau mỗi lần `pacman -Syu` (build lại, chạy kiểm tra khói, build lại gói Quickshell nếu cần).
 - [x] `gitleaks` + quy tắc dữ liệu cá nhân trên toàn repo.
 - [x] `gh repo create nitinol --public --source . --remote origin` rồi đẩy `main` (2026-12-06, bạn đồng ý, giữ email hiện tại trong lịch sử commit; chỉ đẩy `main`, các nhánh `p0/*` đẩy sau khi nghiệm thu). Bước này công khai nội dung: chỉ chạy sau khi bạn đồng ý tại thời điểm đó.
 - [ ] Tag `p0-done`.
