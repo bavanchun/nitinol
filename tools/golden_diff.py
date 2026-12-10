@@ -477,6 +477,7 @@ def main():
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--calibrate", metavar="DIR")
     ap.add_argument("--check-discs", metavar="PNG", help="exit 0 only if PNG shows three pie discs (capture sanity)")
+    ap.add_argument("--measure", metavar="PNG", help="print the pie fill fraction of each disc (live-data checks)")
     ap.add_argument("--popup", action="store_true", help="compare popup captures (informational)")
     ap.add_argument("--out", metavar="DIR", help="write montage.png here")
     ap.add_argument("ref", nargs="?")
@@ -488,6 +489,14 @@ def main():
             return 0 if len(analyse(load_png(args.check_discs), th)["discs"]) == 3 else 1
         except (OSError, ValueError, subprocess.CalledProcessError):
             return 1
+    if args.measure:
+        try:
+            a = analyse(load_png(args.measure), th)
+            print(" ".join("%.3f" % disc_features(a, k, th)["fill_frac"] for k in range(len(a["discs"]))))
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            print("measure failed: %s" % exc, file=sys.stderr)
+            return 1
+        return 0
     if args.self_test:
         return run_self_test(th)
     if args.calibrate:

@@ -147,7 +147,7 @@ wait_geom() {
     if [ -n "$line" ]; then
       sleep "$SETTLE"
       line=$(g "grep -ao 'NITINOL_GEOM resources .*' '$logf' | tail -1")
-      awk '{print $3, $4, $5, $6}' <<<"$line"
+      awk '{printf "%d %d %d %d\n", $3 + 0.5, $4 + 0.5, $5 + 0.5, $6 + 0.5}' <<<"$line"
       return 0
     fi
     sleep 1
