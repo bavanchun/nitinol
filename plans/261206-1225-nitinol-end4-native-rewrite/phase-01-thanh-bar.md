@@ -3,7 +3,7 @@ phase: 1
 title: "Thanh bar"
 status: in-progress
 priority: P1
-effort: "tính lại sau thử nghiệm 0.5; ước lượng thô ban đầu 5-7 tuần"
+effort: "tính lại ở 1.0 (reports/phase-01-scout.md): đường găng 38-58 ngày làm việc, tuần tự cả nhánh B và 1.4 thì 66-90; ước lượng thô ban đầu 5-7 tuần"
 dependencies: [0]
 ---
 
@@ -51,11 +51,22 @@ Thanh bar ngang của end-4 chạy bằng `nitinol` trên phiên thật, đạt 
 | Đa ngôn ngữ | Nạp 15 file trong `II/translations/` qua `lib/i18n`; mọi chuỗi giao diện đi qua hàm dịch ngay từ widget đầu tiên |
 | Dịch vụ C++ dùng tạm | Pin, âm thanh, tray, MPRIS, tài nguyên hệ thống, Hyprland: dùng dịch vụ Noctalia nguyên trạng; việc thay bằng Rust thuộc giai đoạn 9 |
 
+### Chốt sau khảo sát 1.0 (2026-12-10)
+
+Chọn theo khuyến nghị của `reports/phase-01-scout.md` mục 7; bạn có thể đổi lại.
+
+1. Bỏ module `persistent` khỏi giai đoạn này vì bar không đọc hay ghi `Persistent`.
+2. Không xây module `hyprsunset`: `qs` vẫn giữ gamma, `nitinol` gọi IPC `brightness` của `qs` và nhận `gamma` qua cầu nối trạng thái.
+3. `Battery` và `HyprlandXkb` tiếp tục chạy trong stub của `ii-legacy`.
+4. Đầu 1.4 kiểm focus grab giữa hai tiến trình trước khi viết `legacy_panel_proxy`.
+5. Ước lượng ở mục 5 của báo cáo khảo sát là mốc để so "vượt gấp đôi".
+6. Bỏ chấm báo của nút sidebar trái (sự kiện `Ai`/`Booru`), vì chat AI ở sidebar trái nằm ngoài phạm vi.
+
 ## File inventory
 
 | File | Hành động | Test |
 |---|---|---|
-| `lib/render/scene/node.h`, `lib/render/backend/*`, `lib/render/programs/layer_program.*` | sửa/tạo: lớp ngoài màn hình, mặt nạ, blur | test render |
+| `lib/render/scene/layer_node.*`, `lib/render/programs/layer_composite_program.*`, `lib/render/programs/ring_program.cpp` | lớp ngoài màn hình, mặt nạ, blur đã có trên `main`; còn: quạt tiến độ 0, bóng tham số hóa, gợn sóng tỏa tròn, độ trộn/độ sáng (xem báo cáo 1.0, mục 1.1) | test render |
 | `lib/render/text/cairo_text_renderer.*` | sửa: trục biến thiên + khóa cache | test đo chữ |
 | `lib/render/animation/*` hoặc `src/ii/kit/anim.*` | tạo: bezier nhiều đoạn | test nội suy |
 | `src/ii/kit/{appearance,styled_text,material_symbol,ripple_button,bar_group,popup,tooltip,clipped_progress,circular_progress,round_corner}.{h,cpp}` | tạo | test layout |
@@ -64,10 +75,10 @@ Thanh bar ngang của end-4 chạy bằng `nitinol` trên phiên thật, đạt 
 | `src/ii/bar/popups/{battery,clock,resources,weather}.*` | tạo | ảnh chuẩn |
 | `src/ii/legacy_panel_proxy.*` | tạo | test tích hợp với `qs` trong compositor lồng |
 | `protocols/hyprland-global-shortcuts-v1.xml`, `src/shell/wayland/hyprland/global_shortcuts.*` | thêm/tạo | test trong compositor lồng |
-| `core/crates/nitinol-services/src/{config,persistent,theme,weather,hyprsunset}/` | tạo | `cargo test` |
-| `core/crates/nitinol-core/src/bridge/{config,persistent,theme,weather,hyprsunset}.rs` | tạo | test tích hợp |
+| `core/nitinol-services/src/{config,theme,weather}/` (`persistent`, `hyprsunset`: chờ quyết định, báo cáo 1.0 mục 2.2 và 2.4) | tạo | `cargo test` |
+| `core/nitinol-core/src/bridge/{config,theme,weather}.rs` (cùng ghi chú) | tạo | test tích hợp |
 | `src/core_bridge/*_store.{h,cpp}` | tạo | test tích hợp |
-| `tools/legacy-patches/{bar-stub.qml,globalstates-push.patch}` | tạo | chạy `legacy-sync` |
+| `tools/legacy-patches/globalstates-push.patch` | sửa: đã có 4 khóa; thêm `superReleaseMightTrigger`, số thông báo chưa đọc/im lặng, gamma. `bar-stub.qml` không cần: `legacy-sync.sh` sinh `NitinolStubBar.qml` (giữ IPC, không có phím) | chạy `legacy-sync` |
 | `src/ii/panels.tsv` | sửa: thêm `Bar` | - |
 | `docs/PORTING.md` | sửa: bảng QML → C++, công thức port | - |
 
@@ -77,11 +88,20 @@ Kích thước từng mục được ước lượng lại ở bước 1.0, sau 
 
 ### 1.0 Khảo sát riêng của giai đoạn
 
-- [ ] Đọc toàn bộ 29 file bar và các widget dùng chung chúng import; hoàn tất bảng "hiệu ứng QML → khả năng engine" bắt đầu ở 0.5.
-- [ ] Liệt kê mọi chỗ bar đọc/ghi `GlobalStates`, `Config`, `Persistent`.
-- [ ] Kiểm chứng đăng ký phím với app id `quickshell` khi `qs` đang chạy; ghi kết quả.
-- [ ] Liệt kê trường dữ liệu bar cần ở mỗi dịch vụ C++ và trường nào còn thiếu.
-- [ ] Ước lượng lại giai đoạn; ghi `reports/phase-01-scout.md`.
+- [x] Đọc toàn bộ 29 file bar và các widget dùng chung chúng import; hoàn tất bảng "hiệu ứng QML → khả năng engine" bắt đầu ở 0.5.
+- [x] Liệt kê mọi chỗ bar đọc/ghi `GlobalStates`, `Config`, `Persistent`.
+- [x] Kiểm chứng đăng ký phím với app id `quickshell` khi `qs` đang chạy; ghi kết quả.
+- [x] Liệt kê trường dữ liệu bar cần ở mỗi dịch vụ C++ và trường nào còn thiếu.
+- [x] Ước lượng lại giai đoạn; ghi `reports/phase-01-scout.md`.
+
+Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới cần người quyết trước khi vào 1.1/1.2/1.4):
+
+- Phím: Hyprland 0.57.2 không báo lỗi khi trùng `quickshell:barToggle` và gửi sự kiện cho mọi client đăng ký. `ii-legacy` phải thôi đăng ký (stub sinh sẵn đã không có `GlobalShortcut`). `hl.unbind` có, chưa cần. `workspaceNumber` thuộc `GlobalStates.qml` (không gỡ được); `nitinol` tự đăng ký, không cần đẩy `superDown`.
+- Engine: `LayerNode` (mặt nạ, mặt nạ đảo, blur), trục font biến thiên, `bezierSpline` đã ở `main`; 1.1 chỉ còn các khoảng cách nêu ở báo cáo (mục 1.1).
+- Bar không đọc/ghi `Persistent`; module `persistent` chưa cần cho giai đoạn này.
+- Bar ghi `config.json` ở `tray.pinnedItems` và (qua `HyprlandXkb`) `osk.layout`. Gỡ Bar khỏi `ii-legacy` làm `Battery` (thông báo pin, tự ngủ) và `HyprlandXkb` ngừng chạy khi không khóa màn hình.
+- Cầu nối cần thêm: `superReleaseMightTrigger`, số thông báo chưa đọc/im lặng, `Hyprsunset.gamma`; lệnh `nitinol msg state set` chưa tồn tại phía `nitinol`. Rủi ro mới: focus grab xuyên tiến trình giữa bar `nitinol` và panel `qs`.
+- Ước lượng lại: 1.1 3-5 ngày, 1.2 12-18 (song song), 1.3 25-40, 1.4 7-10 (song song), 1.5 3-5 + 3 ngày dùng thật, 1.6 2-3.
 
 ### 1.1 Nhánh A: engine (C++)
 
