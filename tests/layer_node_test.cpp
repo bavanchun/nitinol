@@ -13,6 +13,7 @@
 #include "render/scene/layer_node.h"
 #include "render/scene/rect_node.h"
 #include "render/scene/text_node.h"
+#include "tests/gl_test_harness.h"
 #include "tests/layer_spike_scenes.h"
 #include "tests/test_check.h"
 
@@ -29,25 +30,10 @@
 
 namespace {
 
-  struct Pixel {
-    float r = 0.0F;
-    float g = 0.0F;
-    float b = 0.0F;
-    float a = 0.0F;
-  };
-
-  struct Image {
-    std::uint32_t width = 0;
-    std::uint32_t height = 0;
-    std::vector<std::uint8_t> data;
-    // Premultiplied RGBA at (x, y) counted from the top-left.
-    Pixel at(std::uint32_t x, std::uint32_t y) const {
-      const std::size_t i = (static_cast<std::size_t>(height - 1U - y) * width + x) * 4U;
-      return {data[i] / 255.0F, data[i + 1] / 255.0F, data[i + 2] / 255.0F, data[i + 3] / 255.0F};
-    }
-  };
-
-  bool near(float a, float b, float tol = 0.03F) { return std::abs(a - b) <= tol; }
+  using gl_test::Harness;
+  using gl_test::Image;
+  using gl_test::near;
+  using gl_test::Pixel;
 
   std::unique_ptr<RectNode> rect(float x, float y, float w, float h, Color fill, float radius = 0.0F) {
     auto node = std::make_unique<RectNode>();
@@ -59,42 +45,6 @@ namespace {
     node->setSize(w, h);
     return node;
   }
-
-  struct Harness {
-    GlSharedContext shared;
-    RenderContext context;
-    std::unique_ptr<RenderFramebuffer> framebuffer;
-
-    bool init() {
-      try {
-        shared.initializeSurfaceless();
-      } catch (const std::exception& e) {
-        std::fprintf(stderr, "skipping: %s\n", e.what());
-        return false;
-      }
-      context.initialize(shared);
-      std::printf("GLES renderer: %s\n", reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
-      return true;
-    }
-
-    // Renders `root` (logical size w x h) at `scale` and reads the buffer back.
-    Image render(Node& root, float w, float h, float scale) {
-      const auto bw = static_cast<std::uint32_t>(std::ceil(w * scale));
-      const auto bh = static_cast<std::uint32_t>(std::ceil(h * scale));
-      if (framebuffer == nullptr || framebuffer->width() != bw || framebuffer->height() != bh) {
-        framebuffer = context.backend().createFramebuffer(bw, bh);
-      }
-      TEST_CHECK(framebuffer != nullptr);
-      TEST_CHECK(context.renderSceneToFramebuffer(*framebuffer, &root, w, h, scale));
-      Image image{bw, bh, std::vector<std::uint8_t>(static_cast<std::size_t>(bw) * bh * 4U)};
-      glReadPixels(
-          0, 0, static_cast<GLsizei>(bw), static_cast<GLsizei>(bh), GL_RGBA, GL_UNSIGNED_BYTE, image.data.data()
-      );
-      TEST_CHECK(glGetError() == GL_NO_ERROR);
-      root.clearDirty();
-      return image;
-    }
-  };
 
   const Color kRed = rgba(1.0F, 0.0F, 0.0F, 1.0F);
   const Color kGreen = rgba(0.0F, 1.0F, 0.0F, 1.0F);
