@@ -127,6 +127,15 @@ namespace {
     TEST_CHECK(group.highestLayerForOutput(nullptr) == LayerShellLayer::Top);
   }
 
+  void iiShortcutNamesMatchTheLegacyBar() {
+    TEST_CHECK(ii::IiShellUi::kShortcutAppId == "quickshell");
+    std::vector<std::string_view> names;
+    for (const auto& binding : ii::IiShellUi::kBindings) {
+      names.push_back(binding.name);
+    }
+    TEST_CHECK((names == std::vector<std::string_view>{"barToggle", "barOpen", "barClose"}));
+  }
+
   void iiUiOwnsNothingYet() {
     ii::IiShellUi ui;
     ui.onTopicChanged(ShellTopic::Workspaces);
@@ -145,6 +154,7 @@ int main() {
   pointerEventStopsAtTheFirstConsumer();
   queriesCombineTheMembersAnswers();
   layerFloorIsTop();
+  iiShortcutNamesMatchTheLegacyBar();
   iiUiOwnsNothingYet();
   return 0;
 }
