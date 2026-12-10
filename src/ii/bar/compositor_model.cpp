@@ -170,7 +170,7 @@ namespace ii::bar {
     model.workspace = state != nullptr ? std::max(state->activeWorkspace, 1) : 1;
     const ClientInfo* biggest = state != nullptr ? biggestClient(snapshot.clients, state->activeWorkspace) : nullptr;
     const bool focusing = output != nullptr && snapshot.focusedOutput == output;
-    if (focusing && snapshot.activeWindow.has_value() && biggest != nullptr) {
+    if (focusing && snapshot.activeWindow.has_value()) {
       model.appId = snapshot.activeWindow->appId;
       model.title = snapshot.activeWindow->title;
     } else if (biggest != nullptr) {

@@ -243,6 +243,7 @@ namespace ii::bar {
       m_pressed = false;
       m_pressFade->set(0.0F);
     });
+    setAcceptedScrollDirections(scrollDirectionMask(ScrollDirection::Up) | scrollDirectionMask(ScrollDirection::Down));
     setOnAxisHandler([this](const PointerData& data) { return onAxis(data); });
 
     // The first model is applied without animating anything.

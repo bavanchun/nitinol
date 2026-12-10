@@ -80,6 +80,7 @@ namespace {
     void change(int active, std::vector<int> existing, std::vector<ClientInfo> clients, bool focus) {
       fill(view, active, std::move(existing), std::move(clients), focus);
       feed.refresh();
+      TimerManager::instance().tick();
     }
   };
 
@@ -203,6 +204,9 @@ namespace {
     TEST_CHECK(f.workspaces->dispatchAxis(50.0F, 13.0F, 0, 0, -15.0, 0, -120, -1.0F, 2));
     TEST_CHECK((f.view.relative == std::vector<int>{1, -1}));
 
+    TEST_CHECK(!f.workspaces->dispatchAxis(50.0F, 13.0F, 1, 0, 15.0, 0, 120, 1.0F, 3));
+    TEST_CHECK((f.view.relative == std::vector<int>{1, -1}));
+
     // Without a compositor the clicks do nothing and do not crash.
     CompositorFeed nobody(nullptr);
     Workspaces idle(f.appearance, nobody, kOutput, WorkspaceOptions{}, [](const std::string&, int) {
@@ -220,12 +224,14 @@ namespace {
     TEST_NEAR(f.workspaces->specialBlur(), 0.0F, 0.0F);
     f.view.state.outputs[0].second.special = "scratch";
     f.feed.refresh();
+    TimerManager::instance().tick();
     f.layout(harness);
     TEST_CHECK(f.workspaces->model().specialActive());
     TEST_CHECK(f.workspaces->specialText() == "scratch");
     TEST_CHECK(f.workspaces->specialBlur() > 0.0F);
     f.view.state.outputs[0].second.special.clear();
     f.feed.refresh();
+    TimerManager::instance().tick();
     TEST_NEAR(f.workspaces->specialBlur(), 0.0F, 0.0F);
   }
 
@@ -236,6 +242,7 @@ namespace {
     const std::size_t requests = f.iconRequests.size();
     // An event that changes nothing leaves the widget alone.
     f.feed.refresh();
+    TimerManager::instance().tick();
     f.layout(harness);
     TEST_CHECK(f.iconRequests.size() == requests);
     // Dropping the widget stops its listening.

@@ -82,15 +82,18 @@ namespace {
     // A focus change reaches the widgets that need it.
     view.state.focusedOutput = kB;
     feed.refresh();
+    TimerManager::instance().tick();
     TEST_CHECK(a->appText() == "kitty"); // the biggest window of its workspace is the same
     view.state.clients[0].appId = "alacritty";
     feed.refresh();
+    TimerManager::instance().tick();
     TEST_CHECK(a->appText() == "alacritty");
 
     // Nothing to show: "Desktop" and the workspace.
     view.state.clients.clear();
     view.state.activeWindow.reset();
     feed.refresh();
+    TimerManager::instance().tick();
     TEST_CHECK(a->appText() == "Desktop" && a->titleText() == "Workspace 2");
     TEST_CHECK(b->appText() == "Desktop" && b->titleText() == "Workspace 5");
 
@@ -100,6 +103,7 @@ namespace {
     TEST_CHECK(!feed.hasListeners() && !a->visible());
     view.state.clients = {{.workspace = 2, .appId = "kitty", .title = "back", .width = 10, .height = 10}};
     feed.refresh();
+    TimerManager::instance().tick();
     TEST_CHECK(a->appText() == "Desktop");
     a->setShown(true);
     TEST_CHECK(a->visible() && feed.hasListeners());

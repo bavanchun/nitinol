@@ -100,9 +100,12 @@ namespace {
 
     // An unchanged snapshot is not published.
     feed.refresh();
+    feed.refresh();
+    TimerManager::instance().tick();
     TEST_CHECK(view.reads == 2 && seen.size() == 1);
     view.state.workspaceIds = {1, 2, 3};
     feed.refresh();
+    TimerManager::instance().tick();
     TEST_CHECK(seen.size() == 2 && seen.back().workspaceIds.size() == 3);
 
     // A second listener does not read again, and leaving stops the reading.
@@ -112,6 +115,35 @@ namespace {
     other.reset();
     feed.refresh();
     TEST_CHECK(view.reads == 3);
+  }
+
+  void dispatchStrings() {
+    const auto next = relativeWorkspaceDispatch(1);
+    const auto previous = relativeWorkspaceDispatch(-1);
+    const auto special = specialWorkspaceDispatch();
+    TEST_CHECK(next.lua == "hl.dsp.focus({workspace = \"r+1\"})" && next.legacy == "workspace r+1");
+    TEST_CHECK(previous.lua == "hl.dsp.focus({workspace = \"r-1\"})" && previous.legacy == "workspace r-1");
+    TEST_CHECK(
+        special.lua == "hl.dsp.workspace.toggle_special(\"special\")"
+        && special.legacy == "togglespecialworkspace special"
+    );
+  }
+
+  void snapshotMapping() {
+    int first = 0, second = 0;
+    const auto mapped = mapCompositorSnapshot(
+        {{.id = "1"}, {.id = "named"}, {.id = "12"}},
+        {{.workspaceKey = "1", .appId = "app", .title = "title", .width = 80, .height = 60},
+         {.workspaceKey = "special:scratch", .appId = "ignored"}},
+        ActiveToplevelInfo{.appId = "focused", .title = "focused title"}, &second,
+        {{.output = &first, .workspaces = {{.id = "1", .active = true}}, .overlays = {"special:scratch"}},
+         {.output = &second, .workspaces = {{.id = "12", .active = true}}}}
+    );
+    TEST_CHECK((mapped.workspaceIds == std::vector<int>{1, 12}));
+    TEST_CHECK(mapped.clients.size() == 1 && mapped.clients[0].width == 80 && mapped.clients[0].title == "title");
+    TEST_CHECK(mapped.activeWindow->appId == "focused" && mapped.focusedOutput == &second);
+    TEST_CHECK(mapped.state(&first)->activeWorkspace == 1 && mapped.state(&first)->special == "scratch");
+    TEST_CHECK(mapped.state(&second)->activeWorkspace == 12 && mapped.state(&second)->special.empty());
   }
 
   void withoutACompositor() {
@@ -131,6 +163,8 @@ int main() {
   outlivingTheFeed();
   unsubscribeWhilePublishing();
   compositorFeed();
+  dispatchStrings();
+  snapshotMapping();
   withoutACompositor();
   return 0;
 }

@@ -77,6 +77,8 @@ namespace {
     auto subscription = source.subscribe([&seen](const ClockTexts& texts) { seen.push_back(texts); });
     // The first listener primes the text and arms the timer.
     TEST_CHECK(source.ticking());
+    // Even minute-only formats recheck wall time within a second after resume or a clock step.
+    TEST_CHECK(TimerManager::instance().pollTimeoutMs() <= 1000);
     TEST_CHECK(source.texts().time == "19:00");
     TEST_CHECK(source.texts().longDate == "Fri, 11/12");
     TEST_CHECK(seen.size() == 1);

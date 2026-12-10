@@ -140,7 +140,6 @@ namespace {
   void localTime() {
     // 2026-12-11 12:00:00 UTC is 19:00 in Asia/Saigon (UTC+7, no daylight saving).
     setenv("TZ", "Asia/Saigon", 1);
-    tzset();
     const auto noonUtc = std::chrono::system_clock::time_point(std::chrono::seconds(1'796'990'400));
     const DateTimeParts parts = ii::bar::localParts(noonUtc + std::chrono::milliseconds(250));
     TEST_CHECK(parts.year == 2026 && parts.month == 12 && parts.day == 11);
@@ -154,7 +153,6 @@ namespace {
     TEST_CHECK(next.day == 12 && next.hour == 3 && next.weekday == 6);
 
     setenv("TZ", "UTC", 1);
-    tzset();
     const DateTimeParts utc = ii::bar::localParts(noonUtc);
     TEST_CHECK(utc.hour == 12 && utc.day == 11);
   }

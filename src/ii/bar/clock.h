@@ -33,7 +33,7 @@ namespace ii::bar {
   };
 
   // DateTime.qml's clock: the formatted time and date, republished when the text changes. It ticks at the start of
-  // each minute (each second when the format shows seconds) and only while somebody listens, so a closed bar costs
+  // each second, publishing only when the formatted text changes and only while somebody listens, so a closed bar costs
   // nothing.
   class ClockSource {
   public:

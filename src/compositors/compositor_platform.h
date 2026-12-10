@@ -98,6 +98,7 @@ public:
   // backend, active toplevel, keyboard/fresh-pointer surface). Returns nullptr
   // when no such source is available — callers that need an output regardless
   // should use preferredInteractiveOutput() or probeFocusedOutput().
+  wl_output* compositorFocusedOutput() const;
   wl_output* focusedInteractiveOutput(std::chrono::milliseconds pointerMaxAge = std::chrono::milliseconds(1200)) const;
 
   wl_output*
@@ -212,6 +213,7 @@ public:
 
   // Runs a Hyprland dispatcher: `lua` (a call such as `hl.dsp.focus({ workspace = "r+1" })`) when the configuration is
   // Lua, otherwise `legacy` in the `hyprctl dispatch` form. False when the compositor is not Hyprland or refused.
+  // Arguments must contain only constants or validated integer selectors, never untrusted window data.
   bool dispatchHyprland(std::string_view lua, std::string_view legacy) const;
 
   bool requestSessionExit() const;

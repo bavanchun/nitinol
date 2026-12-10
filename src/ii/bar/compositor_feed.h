@@ -1,5 +1,7 @@
 #pragma once
 
+#include "compositors/workspace_backend.h"
+#include "core/timer_manager.h"
 #include "ii/bar/compositor_model.h"
 #include "ii/bar/feed.h"
 
@@ -21,6 +23,25 @@ namespace ii::bar {
     // `hl.dsp.workspace.toggle_special("special")`.
     virtual void toggleSpecialWorkspace() = 0;
   };
+
+  struct HyprlandDispatch {
+    std::string lua;
+    std::string legacy;
+  };
+
+  [[nodiscard]] HyprlandDispatch relativeWorkspaceDispatch(int delta);
+  [[nodiscard]] HyprlandDispatch specialWorkspaceDispatch();
+
+  struct SnapshotOutputInput {
+    OutputKey output = nullptr;
+    std::vector<Workspace> workspaces;
+    std::vector<std::string> overlays;
+  };
+
+  [[nodiscard]] CompositorSnapshot mapCompositorSnapshot(
+      const std::vector<Workspace>& workspaces, const std::vector<WorkspaceWindowAssignment>& windows,
+      std::optional<ActiveToplevelInfo> active, OutputKey focused, const std::vector<SnapshotOutputInput>& outputs
+  );
 
   // The compositor state as the shell's own services report it. HyprlandData.qml polls `hyprctl` on every event; the
   // snapshot reads what the Hyprland backend already keeps.
@@ -57,6 +78,7 @@ namespace ii::bar {
   private:
     CompositorView* m_view;
     Feed<CompositorSnapshot> m_feed;
+    Timer m_refreshTimer;
   };
 
 } // namespace ii::bar

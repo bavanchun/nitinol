@@ -36,11 +36,11 @@ namespace ii::bar {
 
   void ActiveWindow::apply() {
     const ActiveWindowModel model = buildActiveWindowModel(m_feed.snapshot(), m_output);
-    const bool first = m_app->text().empty() && m_title->text().empty();
-    if (model == m_model && !first) {
+    if (model == m_model && m_applied) {
       return;
     }
     m_model = model;
+    m_applied = true;
     // The strings the QML translates are the fallbacks; a window's class and title are shown as they are.
     const bool appChanged = m_app->setText(model.appId.has_value() ? *model.appId : kit::tr("Desktop"));
     const bool titleChanged = m_title->setText(

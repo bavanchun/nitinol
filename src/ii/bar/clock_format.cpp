@@ -1,5 +1,7 @@
 #include "ii/bar/clock_format.h"
 
+#include "core/log.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
@@ -333,7 +335,13 @@ namespace ii::bar {
     const std::time_t raw = std::chrono::system_clock::to_time_t(seconds);
     std::tm local{};
     DateTimeParts parts;
+    ::tzset();
     if (localtime_r(&raw, &local) == nullptr) {
+      static bool logged = false;
+      if (!logged) {
+        Logger("ii_clock").warn("failed to convert local time");
+        logged = true;
+      }
       return parts;
     }
     parts.year = local.tm_year + 1900;

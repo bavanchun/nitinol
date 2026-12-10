@@ -1,6 +1,7 @@
 #pragma once
 
 #include "compositors/workspace_backend.h"
+#include "core/timer_manager.h"
 #include "hyprland_event_handler.h"
 
 #include <cstdint>
@@ -108,6 +109,7 @@ private:
   WorkspaceRefreshResult refreshWorkspaces();
   void refreshMonitors();
   void refreshClients();
+  void scheduleClientRefresh();
   void recomputeWorkspaceFlags();
   void ensureSnapshotFresh() const;
   void applyWorkspaceIdChange(std::uint32_t oldId, std::uint32_t newId, std::string_view newName);
@@ -143,5 +145,7 @@ private:
   std::string m_focusedWindowId;
   std::size_t m_nextOrdinal = 0;
   IpcSchema m_ipcSchema = IpcSchema::Unknown;
+  bool m_snapshotInitialized = false;
   ChangeCallback m_changeCallback;
+  Timer m_clientRefreshTimer;
 };

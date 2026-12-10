@@ -7,51 +7,42 @@
 
 namespace ii::bar {
 
-  CompositorSnapshot PlatformCompositorView::snapshot() const {
+  CompositorSnapshot mapCompositorSnapshot(
+      const std::vector<Workspace>& workspaces, const std::vector<WorkspaceWindowAssignment>& windows,
+      std::optional<ActiveToplevelInfo> active, OutputKey focused, const std::vector<SnapshotOutputInput>& outputs
+  ) {
     CompositorSnapshot snapshot;
-
-    for (const Workspace& workspace : m_platform.workspaces()) {
+    for (const Workspace& workspace : workspaces) {
       if (const auto number = workspaceNumber(workspace.id); number.has_value()) {
         snapshot.workspaceIds.push_back(*number);
       }
     }
-
-    for (const WorkspaceWindowAssignment& window : m_platform.workspaceWindowAssignments(nullptr)) {
-      const auto number = workspaceNumber(window.workspaceKey);
-      if (!number.has_value()) {
-        continue;
+    for (const WorkspaceWindowAssignment& window : windows) {
+      if (const auto number = workspaceNumber(window.workspaceKey); number.has_value()) {
+        snapshot.clients.push_back(
+            ClientInfo{
+                .workspace = *number,
+                .appId = window.appId,
+                .title = window.title,
+                .width = window.width,
+                .height = window.height
+            }
+        );
       }
-      snapshot.clients.push_back(
-          ClientInfo{
-              .workspace = *number,
-              .appId = window.appId,
-              .title = window.title,
-              .width = window.width,
-              .height = window.height,
-          }
-      );
     }
-
-    if (const auto active = m_platform.activeToplevel(); active.has_value()) {
-      snapshot.activeWindow = ActiveToplevelInfo{.appId = active->appId, .title = active->title};
-    }
-    snapshot.focusedOutput = m_platform.focusedInteractiveOutput();
-
-    for (const WaylandOutput& output : m_platform.outputs()) {
-      if (!output.done || output.output == nullptr) {
-        continue;
-      }
+    snapshot.activeWindow = std::move(active);
+    snapshot.focusedOutput = focused;
+    for (const auto& output : outputs) {
       OutputState state;
-      for (const Workspace& workspace : m_platform.workspaces(output.output)) {
-        if (!workspace.active) {
-          continue;
-        }
-        if (const auto number = workspaceNumber(workspace.id); number.has_value()) {
-          state.activeWorkspace = *number;
-          break;
+      for (const Workspace& workspace : output.workspaces) {
+        if (workspace.active) {
+          if (const auto number = workspaceNumber(workspace.id); number.has_value()) {
+            state.activeWorkspace = *number;
+            break;
+          }
         }
       }
-      for (const std::string& key : m_platform.openOverlayWorkspaceKeys(output.output)) {
+      for (const std::string& key : output.overlays) {
         if (!key.empty()) {
           state.special = specialName(key);
           break;
@@ -62,19 +53,52 @@ namespace ii::bar {
     return snapshot;
   }
 
+  CompositorSnapshot PlatformCompositorView::snapshot() const {
+    std::optional<ActiveToplevelInfo> active;
+    if (const auto window = m_platform.activeToplevel(); window.has_value()) {
+      active = ActiveToplevelInfo{.appId = window->appId, .title = window->title};
+    }
+    std::vector<SnapshotOutputInput> outputs;
+    for (const WaylandOutput& output : m_platform.outputs()) {
+      if (output.done && output.output != nullptr) {
+        outputs.push_back(
+            {.output = output.output,
+             .workspaces = m_platform.workspaces(output.output),
+             .overlays = m_platform.openOverlayWorkspaceKeys(output.output)}
+        );
+      }
+    }
+    return mapCompositorSnapshot(
+        m_platform.workspaces(), m_platform.workspaceWindowAssignments(nullptr), std::move(active),
+        m_platform.compositorFocusedOutput(), outputs
+    );
+  }
+
   void PlatformCompositorView::focusWorkspace(OutputKey output, int id) {
-    // The backend names the workspace by its selector and uses the Lua dispatcher when the configuration is Lua.
+    // Hyprland ignores the output; the selector and configuration choose the dispatch.
     m_platform.activateWorkspace(const_cast<wl_output*>(static_cast<const wl_output*>(output)), std::to_string(id));
   }
 
-  void PlatformCompositorView::focusRelativeWorkspace(int delta) {
+  HyprlandDispatch relativeWorkspaceDispatch(int delta) {
     const char* target = delta < 0 ? "r-1" : "r+1";
-    const std::string lua = std::string("hl.dsp.focus({workspace = \"") + target + "\"})";
-    (void)m_platform.dispatchHyprland(lua, std::string("workspace ") + target);
+    return {
+        .lua = std::string("hl.dsp.focus({workspace = \"") + target + "\"})",
+        .legacy = std::string("workspace ") + target
+    };
+  }
+
+  HyprlandDispatch specialWorkspaceDispatch() {
+    return {.lua = "hl.dsp.workspace.toggle_special(\"special\")", .legacy = "togglespecialworkspace special"};
+  }
+
+  void PlatformCompositorView::focusRelativeWorkspace(int delta) {
+    const auto dispatch = relativeWorkspaceDispatch(delta);
+    (void)m_platform.dispatchHyprland(dispatch.lua, dispatch.legacy);
   }
 
   void PlatformCompositorView::toggleSpecialWorkspace() {
-    (void)m_platform.dispatchHyprland("hl.dsp.workspace.toggle_special(\"special\")", "togglespecialworkspace special");
+    const auto dispatch = specialWorkspaceDispatch();
+    (void)m_platform.dispatchHyprland(dispatch.lua, dispatch.legacy);
   }
 
   Feed<CompositorSnapshot>::Subscription CompositorFeed::subscribe(Feed<CompositorSnapshot>::Listener listener) {
@@ -93,10 +117,18 @@ namespace ii::bar {
     if (m_view == nullptr || !hasListeners()) {
       return;
     }
-    CompositorSnapshot snapshot = m_view->snapshot();
-    if (snapshot != m_feed.current()) {
-      m_feed.publish(std::move(snapshot));
+    if (m_refreshTimer.active()) {
+      return;
     }
+    m_refreshTimer.start(std::chrono::milliseconds(0), [this] {
+      if (m_view == nullptr || !hasListeners()) {
+        return;
+      }
+      CompositorSnapshot snapshot = m_view->snapshot();
+      if (snapshot != m_feed.current()) {
+        m_feed.publish(std::move(snapshot));
+      }
+    });
   }
 
 } // namespace ii::bar

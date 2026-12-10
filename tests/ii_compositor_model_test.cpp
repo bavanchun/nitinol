@@ -96,6 +96,12 @@ namespace {
     // A count below 1 and an active workspace below 1 are repaired rather than divided by.
     TEST_CHECK(model(1, 0).cells.size() == 1);
     TEST_CHECK(model(0, 10).activeWorkspace == 1);
+    TEST_CHECK(model(-1337, 10).activeWorkspace == 1);
+    TEST_CHECK(model(101, 10).cells.front().id == 101);
+    CompositorSnapshot twoOutputs = snapshotWith({}, {}, 2);
+    twoOutputs.outputs.emplace_back(keyB, OutputState{.activeWorkspace = 23});
+    TEST_CHECK(buildWorkspaceModel(twoOutputs, keyA, 10).cells.front().id == 1);
+    TEST_CHECK(buildWorkspaceModel(twoOutputs, keyB, 10).cells.front().id == 21);
     // An output the snapshot does not know shows workspace 1.
     const WorkspaceModel unknown = buildWorkspaceModel(snapshotWith({}, {}, 4), keyB, 10);
     TEST_CHECK(unknown.activeWorkspace == 1 && unknown.cells.front().id == 1);
@@ -222,11 +228,11 @@ namespace {
     model = buildActiveWindowModel(snapshot, keyA);
     TEST_CHECK(model.appId == "biggest");
 
-    // A focused window on an empty workspace is not shown (the QML needs a biggest window too).
+    // A focused window remains visible while its size is unknown.
     snapshot.clients.clear();
     snapshot.activeWindow = ActiveToplevelInfo{.appId = "focused", .title = "Focused title"};
     model = buildActiveWindowModel(snapshot, keyA);
-    TEST_CHECK(!model.appId.has_value());
+    TEST_CHECK(model.appId == "focused" && model.title == "Focused title");
 
     // Unknown output.
     TEST_CHECK(buildActiveWindowModel(snapshot, nullptr).workspace == 1);

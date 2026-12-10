@@ -2,10 +2,12 @@
 #include "compositors/hyprland/hyprland_workspace_backend.h"
 #include "tests/test_check.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
 #include <optional>
 #include <print>
 #include <string>
@@ -261,6 +263,11 @@ namespace {
   ])";
 
   std::string gRuntimeDir;
+  std::mutex gRequestsMutex;
+  std::vector<std::string> gRequests;
+  std::atomic_bool gLua{true};
+  std::atomic_bool gAfterClose{false};
+  std::atomic_int gClientRequests{0};
 
   void removeRuntimeDir() {
     std::error_code ec;
@@ -307,6 +314,10 @@ namespace {
       return std::string(schema == SnapshotSchema::NormalIdentity ? kNormalMonitorsJson : kRejectedMonitorsJson);
     }
     if (command.contains("j/clients")) {
+      ++gClientRequests;
+      if (gAfterClose.load()) {
+        return R"([{"address":"0x101","workspace":{"address":"8","type":"numbered","name":"Eight"},"class":"org.example.Numbered","title":"Remaining","size":[800,600]}])";
+      }
       if (schema == SnapshotSchema::Legacy) {
         return std::string(kLegacyClientsJson);
       }
@@ -325,7 +336,7 @@ namespace {
       return schema == SnapshotSchema::NormalIdentity ? std::string(kNormalClientsJson) : "[]";
     }
     if (command.contains("j/status")) {
-      return R"({"configProvider": "lua"})";
+      return gLua.load() ? R"({"configProvider": "lua"})" : R"({"configProvider": "legacy"})";
     }
     return "[]";
   }
@@ -349,6 +360,10 @@ namespace {
           break;
         }
         request.append(buffer, buffer + bytes);
+      }
+      {
+        std::lock_guard lock(gRequestsMutex);
+        gRequests.push_back(request);
       }
       const std::string reply = replyFor(request, schema.load());
       (void)::send(client, reply.data(), reply.size(), MSG_NOSIGNAL);
@@ -612,6 +627,24 @@ int main() {
     HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
     TEST_CHECK(backend.connectSocket());
     checkAddressIdentitySnapshot(backend, "typed identity");
+    gAfterClose.store(true);
+    const int before = gClientRequests.load();
+    auto& events = static_cast<compositors::hyprland::HyprlandEventHandler&>(backend);
+    events.handleEvent("closewindow", "0x100");
+    events.handleEvent("resizewindow", "0x101");
+    TEST_CHECK(gClientRequests.load() == before);
+    TimerManager::instance().tick();
+    TEST_CHECK(gClientRequests.load() == before + 1);
+    const auto resized = backend.workspaceWindows(nullptr);
+    const auto* remaining = findWindow(resized, "101");
+    TEST_CHECK(remaining != nullptr && remaining->width == 800 && remaining->height == 600);
+    gAfterClose.store(false);
+    backend.syncFromCompositor();
+    backend.activate("8");
+    {
+      std::lock_guard lock(gRequestsMutex);
+      TEST_CHECK(std::ranges::find(gRequests, "dispatch hl.dsp.focus({workspace = \"8\"})") != gRequests.end());
+    }
 
     const auto lastGood = backend.all();
     const auto lastGoodApps = backend.appIdsByWorkspace(nullptr);
@@ -627,6 +660,17 @@ int main() {
     TEST_CHECK(backend.appIdsByWorkspace(nullptr) == lastGoodApps);
   }
 
+  schema.store(SnapshotSchema::TypedIdentity);
+  gLua.store(false);
+  {
+    compositors::hyprland::HyprlandRuntime runtime;
+    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
+    TEST_CHECK(backend.connectSocket());
+    backend.activate("8");
+    std::lock_guard lock(gRequestsMutex);
+    TEST_CHECK(std::ranges::find(gRequests, "dispatch workspace 8") != gRequests.end());
+  }
+  gLua.store(true);
   schema.store(SnapshotSchema::NormalIdentity);
   {
     compositors::hyprland::HyprlandRuntime runtime;

@@ -47,6 +47,7 @@ namespace ii::bar {
     kit::StyledText* m_title = nullptr;
     float m_leftMargin = kLeftMargin;
     bool m_shown = true;
+    bool m_applied = false;
     ActiveWindowModel m_model;
     Feed<CompositorSnapshot>::Subscription m_subscription;
   };

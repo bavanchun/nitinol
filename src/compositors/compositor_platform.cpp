@@ -766,6 +766,20 @@ void CompositorPlatform::setCursorShape(std::uint32_t serial, std::uint32_t shap
   m_wayland.setCursorShape(serial, shape);
 }
 
+wl_output* CompositorPlatform::compositorFocusedOutput() const {
+  for (const auto& backend : m_focusedOutputBackends) {
+    if (backend != nullptr) {
+      if (const auto name = backend->focusedOutputName(); name.has_value()) {
+        return resolveOutputName(*name);
+      }
+    }
+  }
+  if (compositors::detect() != compositors::CompositorKind::Hyprland) {
+    return focusedInteractiveOutput();
+  }
+  return nullptr;
+}
+
 wl_output* CompositorPlatform::focusedInteractiveOutput(std::chrono::milliseconds pointerMaxAge) const {
   const auto outputReady = [this](wl_output* output) {
     const auto* info = m_wayland.findOutputByWl(output);

@@ -75,7 +75,8 @@ namespace ii::bar {
       m_timer.stop();
       return;
     }
-    m_timer.start(delayToNextTick(m_environment.now(), m_options.ticksEverySecond()), [this] { tick(); });
+    // Recheck wall time each second so suspend and clock steps cannot leave a stale minute.
+    m_timer.start(delayToNextTick(m_environment.now(), true), [this] { tick(); });
   }
 
   ClockWidget::ClockWidget(const kit::Appearance& appearance, ClockSource& source) {

@@ -20,7 +20,7 @@ namespace ii::bar {
   // Placed so far: the active window (left section), the workspaces (middle group) and the clock (right group).
   // Each scene gets its own widgets. Data is pushed to them: the compositor snapshot when the application reports a
   // workspace or window change (onCompositorChanged), the clock's text on its own timer. Both are read only while a
-  // scene exists, so a closed or locked bar costs nothing.
+  // scene exists. Auto-hidden bars retain their scenes and continue updating; dropped scenes stop listening.
   class BarWidgets {
   public:
     // `view` may be null (no compositor): the workspaces then show an empty group and do nothing when clicked.
