@@ -458,8 +458,18 @@ _noctalia_sources = files(
   'src/app/shell_ui.cpp',
   'src/app/single_instance_lock.cpp',
   'src/ii/ii_shell_ui.cpp',
+  'src/ii/kit/appearance.cpp',
+  'src/ii/kit/bar_group.cpp',
+  'src/ii/kit/circular_progress.cpp',
+  'src/ii/kit/clipped_progress.cpp',
   'src/ii/kit/material_symbol.cpp',
+  'src/ii/kit/popup.cpp',
+  'src/ii/kit/ripple_button.cpp',
   'src/ii/kit/ripple_model.cpp',
+  'src/ii/kit/round_corner.cpp',
+  'src/ii/kit/styled_text.cpp',
+  'src/ii/kit/tooltip.cpp',
+  'src/ii/kit/translation.cpp',
   'src/auth/fingerprint_authenticator.cpp',
   'src/auth/pam_authenticator.cpp',
   'src/calendar/caldav_client.cpp',
@@ -1172,6 +1182,12 @@ install_subdir('assets',
   exclude_files: ['dev.nitinol.Nitinol.desktop', 'dev.nitinol.Nitinol.Annotator.desktop', 'nitinol.service.in'],
 )
 
+# end-4's translation catalogs, which the ii kit loads by English source text (src/ii/kit/translation.cpp).
+install_subdir('reference/end4/translations',
+  install_dir: get_option('datadir') / 'nitinol' / 'assets' / 'ii',
+  exclude_directories: ['tools'],
+)
+
 install_data(
   'assets/dev.nitinol.Nitinol.desktop',
   'assets/dev.nitinol.Nitinol.Annotator.desktop',
@@ -1333,12 +1349,23 @@ if build_tests
     'hook_manager',
     'http_client_allowlist',
     'hyprland_workspace_backend',
+    'i18n_source_catalog',
     'i18n_supported_languages',
     'ical_parser',
     'icon_resolver',
     'icon_resolver_cache',
+    'ii_appearance',
+    'ii_bar_group',
+    'ii_circular_progress',
+    'ii_clipped_progress',
     'ii_material_symbol',
+    'ii_popup',
+    'ii_ripple_button',
     'ii_ripple_model',
+    'ii_round_corner',
+    'ii_styled_text',
+    'ii_tooltip',
+    'ii_translation',
     'image_orientation',
     'ipc_service',
     'iwd_diagnostics',
@@ -1456,6 +1483,8 @@ if build_tests
         test_args = [meson.project_source_root() / 'assets']
       elif test_name == 'i18n_supported_languages'
         test_args = [meson.project_source_root() / 'assets' / 'translations']
+      elif test_name in ['i18n_source_catalog', 'ii_translation']
+        test_args = [meson.project_source_root() / 'reference' / 'end4' / 'translations']
       elif test_name == 'settings_search'
         test_args = [meson.project_source_root() / 'assets']
       endif

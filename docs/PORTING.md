@@ -2,6 +2,14 @@
 
 How end-4's QML maps onto nitinol. Grows with each ported panel.
 
+## Kit runtime behavior
+
+A theme change rebuilds kit widgets with the new `Appearance`; existing widgets do not rebind.
+Translation lookup searches `NITINOL_II_TRANSLATIONS_DIR` first when set, then the installed
+`ii/translations` assets and the frozen `reference/end4/translations` catalogs in a development tree.
+Popup placement uses output dimensions supplied by its caller; tooltip hosts must pass the returned
+constraint adjustment to the xdg positioner.
+
 ## Design tokens
 
 Literal values (rounding, font sizes, curves, durations, fixed sizes) are generated into `src/ii/kit/tokens.h` by `tools/tokens-extract.py`. Never edit that header by hand; rerun the tool.
