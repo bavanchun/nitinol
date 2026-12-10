@@ -150,6 +150,7 @@ _noctalia_ui_sources = files(
   'render/programs/spinner_program.cpp',
   'render/render_context.cpp',
   'render/render_target.cpp',
+  'render/scene/box_shadow_node.cpp',
   'render/scene/input_area.cpp',
   'render/scene/input_dispatcher.cpp',
   'render/scene/layer_node.cpp',

@@ -1226,6 +1226,7 @@ if build_tests
     'easing_curve',
     'ring_coverage',
     'ring_node',
+    'box_shadow_node',
     'stepper_input',
     'grid_item_cursor',
     'i18n_language_tag',
