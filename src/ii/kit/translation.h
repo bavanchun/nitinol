@@ -17,12 +17,12 @@ namespace ii::kit {
   public:
     static Translation& instance();
 
-    // Directories searched for <language>.json, shipped first. The default is
+    // Directories searched for <language>.json, highest priority first. The default is
     // defaultDirectories().
     void init(std::string_view languageCode, std::vector<std::filesystem::path> directories);
     void init(std::string_view languageCode) { init(languageCode, defaultDirectories()); }
 
-    // $NITINOL_II_TRANSLATIONS_DIR when set, else the ii/translations directory of the installed assets.
+    // The optional override layers over installed catalogs, with the source catalogs as a development fallback.
     [[nodiscard]] static std::vector<std::filesystem::path> defaultDirectories();
 
     [[nodiscard]] const i18n::SourceCatalog& catalog() const noexcept { return m_catalog; }

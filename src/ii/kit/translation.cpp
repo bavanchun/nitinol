@@ -19,15 +19,19 @@ namespace ii::kit {
   }
 
   std::vector<std::filesystem::path> Translation::defaultDirectories() {
+    std::vector<std::filesystem::path> directories;
     if (const char* dir = std::getenv("NITINOL_II_TRANSLATIONS_DIR"); dir != nullptr && dir[0] != '\0') {
-      return {std::filesystem::path(dir)};
+      directories.emplace_back(dir);
     }
     try {
-      return {paths::assetPath("ii/translations")};
+      const auto shipped = paths::assetPath("ii/translations");
+      directories.push_back(shipped);
+      // A development build finds the frozen catalogs beside the source assets directory.
+      directories.push_back(shipped.parent_path().parent_path().parent_path() / "reference/end4/translations");
     } catch (const std::exception& e) {
       kLog.warn("no asset root for the ii translations: {}", e.what());
-      return {};
     }
+    return directories;
   }
 
   void Translation::init(std::string_view languageCode, std::vector<std::filesystem::path> directories) {

@@ -6,6 +6,9 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <cstdlib>
+#include <unistd.h>
 
 namespace {
 
@@ -59,6 +62,17 @@ int main(int argc, char* argv[]) {
     return 1;
   }
   const std::filesystem::path directory(argv[1]);
+  const auto overrideDir = std::filesystem::temp_directory_path() / ("nitinol-ii-translation-" + std::to_string(::getpid()));
+  std::filesystem::create_directories(overrideDir);
+  std::ofstream(overrideDir / "vi_VN.json") << R"({"Delete":"Override"})";
+  ::setenv("NITINOL_II_TRANSLATIONS_DIR", overrideDir.c_str(), 1);
+  Translation::instance().init("vi_VN");
+  TEST_CHECK(tr("Delete") == "Override");
+  TEST_CHECK(tr("Mo") == "T2");
+  ::unsetenv("NITINOL_II_TRANSLATIONS_DIR");
+  std::filesystem::remove_all(overrideDir);
+  Translation::instance().init("vi_VN");
+  TEST_CHECK(tr("Delete") == "Xóa");
   lookupCase(directory);
   fallbackCase(directory);
   argsCase();
