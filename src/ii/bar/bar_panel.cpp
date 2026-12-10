@@ -183,7 +183,9 @@ namespace ii::bar {
     }
     const auto width = static_cast<float>(logicalWidth);
 
+    bool created = false;
     if (instance.scene == nullptr) {
+      created = true;
       instance.scene = std::make_unique<BarScene>(m_appearance);
       instance.scene->setAnimationManager(&instance.animations);
       instance.surface->setSceneRoot(instance.scene.get());
@@ -192,19 +194,26 @@ namespace ii::bar {
     }
     if (instance.relayout || needsLayout || width != instance.builtWidth) {
       UiPhaseScope layoutPhase(UiPhase::Layout);
-      configureScene(instance, width);
+      configureScene(instance, width, created);
     }
   }
 
-  void BarPanel::configureScene(Instance& instance, float width) {
-    instance.scene->configure(
-        instance.surface->renderTarget().renderer(), m_options, width, outputWidth(instance, width)
-    );
+  void BarPanel::configureScene(Instance& instance, float width, bool created) {
+    const float output = outputWidth(instance, width);
+    if (m_populator) {
+      m_populator(
+          SceneContext{
+              .output = instance.output,
+              .slots = instance.scene->slots(),
+              .options = m_options,
+              .outputWidth = output,
+              .created = created,
+          }
+      );
+    }
+    instance.scene->configure(instance.surface->renderTarget().renderer(), m_options, width, output);
     instance.builtWidth = width;
     instance.relayout = false;
-    if (m_populator) {
-      m_populator(instance.scene->slots(), m_options);
-    }
     applyState(instance, false);
   }
 

@@ -66,7 +66,8 @@ public:
   void setBorder(const Color& color, float width);
   void setTint(const Color& tint);
   void setSaturation(float saturation);
-  void setAppIconColorization(std::optional<ColorSpec> tint);
+  // `mix` in [0, 1] blends the colorized icon with the original colours; 1 is the full effect.
+  void setAppIconColorization(std::optional<ColorSpec> tint, float mix = 1.0F);
   // Alpha-mask recolor for bar widget custom_image (widget Color, not app-icon bake).
   void setForegroundTint(std::optional<ColorSpec> tint);
   void setFit(ImageFit fit);
@@ -151,6 +152,7 @@ private:
   bool m_rawMipmap = false;
   std::optional<Color> m_rawBakedTint;
   bool m_rawBakedLight = false;
+  float m_rawBakedMix = 1.0F;
 
   float m_radius = 0.0F;
   std::optional<float> m_styleRadius;
@@ -161,6 +163,7 @@ private:
   ColorSpec m_border = clearColorSpec();
   float m_borderWidth = 0.0F;
   std::optional<ColorSpec> m_appIconColorizeTint;
+  float m_appIconMix = 1.0F;
   std::optional<ColorSpec> m_foregroundTint;
   AsyncReadyCallback m_asyncReadyCallback;
   Signal<>::ScopedConnection m_paletteConn;

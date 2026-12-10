@@ -176,6 +176,8 @@ std::vector<WorkspaceWindow> HyprlandWorkspaceBackend::workspaceWindows(wl_outpu
             .title = toplevel.title,
             .x = toplevel.x,
             .y = toplevel.y,
+            .width = toplevel.width,
+            .height = toplevel.height,
             .outputName = {},
         }
     );
@@ -241,6 +243,8 @@ void HyprlandWorkspaceBackend::focusWindow(const std::string& windowId) {
 }
 
 void HyprlandWorkspaceBackend::notifyCleanup() {
+  m_clientRefreshTimer.stop();
+  m_snapshotInitialized = false;
   m_workspaces.clear();
   m_toplevels.clear();
   m_activeWorkspaceByMonitor.clear();
@@ -262,6 +266,7 @@ void HyprlandWorkspaceBackend::refreshSnapshot() {
   }
   refreshMonitors();
   refreshClients();
+  m_snapshotInitialized = true;
   recomputeWorkspaceFlags();
   notifyChanged();
 }
@@ -283,19 +288,8 @@ void HyprlandWorkspaceBackend::ensureSnapshotFresh() const {
   if (!m_runtime.available() && !self->connectSocket()) {
     return;
   }
-
-  bool changed = false;
-  if (m_toplevels.empty()) {
-    self->refreshClients();
-    changed = true;
-  }
-  if (m_workspaces.empty() && self->refreshWorkspaces() != WorkspaceRefreshResult::Invalid) {
-    self->refreshMonitors();
-    changed = true;
-  }
-
-  if (changed) {
-    self->recomputeWorkspaceFlags();
+  if (!m_snapshotInitialized) {
+    self->refreshSnapshot();
   }
 }
 
@@ -577,9 +571,21 @@ void HyprlandWorkspaceBackend::refreshClients() {
       state.appId = item.value("initialClass", "");
     }
     state.title = StringUtils::windowTitleSingleLine(item.value("title", ""));
-    if (const auto atIt = item.find("at"); atIt != item.end() && atIt->is_array() && atIt->size() >= 2) {
+    if (const auto atIt = item.find("at"); atIt != item.end()
+        && atIt->is_array()
+        && atIt->size() >= 2
+        && (*atIt)[0].is_number_integer()
+        && (*atIt)[1].is_number_integer()) {
       state.x = (*atIt)[0].get<std::int32_t>();
       state.y = (*atIt)[1].get<std::int32_t>();
+    }
+    if (const auto sizeIt = item.find("size"); sizeIt != item.end()
+        && sizeIt->is_array()
+        && sizeIt->size() >= 2
+        && (*sizeIt)[0].is_number_integer()
+        && (*sizeIt)[1].is_number_integer()) {
+      state.width = (*sizeIt)[0].get<std::int32_t>();
+      state.height = (*sizeIt)[1].get<std::int32_t>();
     }
 
     bool urgent = false;
@@ -690,10 +696,29 @@ void HyprlandWorkspaceBackend::applyWorkspaceIdChange(
   notifyChanged();
 }
 
+void HyprlandWorkspaceBackend::scheduleClientRefresh() {
+  if (m_clientRefreshTimer.active()) {
+    return;
+  }
+  m_clientRefreshTimer.start(std::chrono::milliseconds(0), [this] {
+    if (!m_runtime.available()) {
+      return;
+    }
+    refreshClients();
+    recomputeWorkspaceFlags();
+    notifyChanged();
+  });
+}
+
 void HyprlandWorkspaceBackend::handleEvent(std::string_view event, std::string_view data) {
 
   if (event == "configreloaded") {
     refreshSnapshot();
+    return;
+  }
+
+  if (event == "resizewindow" || event == "changefloatingmode" || event == "fullscreen") {
+    scheduleClientRefresh();
     return;
   }
 
@@ -710,7 +735,7 @@ void HyprlandWorkspaceBackend::handleEvent(std::string_view event, std::string_v
     const auto nextId = compositors::hyprland::formatWindowAddress(*address);
     m_focusedWindowId = nextId;
     // j/clients `at` updates on tile reorder; Hyprland does not expose that via foreign-toplevel protocols.
-    refreshClients();
+    scheduleClientRefresh();
     recomputeWorkspaceFlags();
     notifyChanged();
     return;
@@ -868,14 +893,14 @@ void HyprlandWorkspaceBackend::handleEvent(std::string_view event, std::string_v
     }
     refreshMonitors();
     if (isAddressIdentitySchema(m_ipcSchema)) {
-      refreshClients();
+      scheduleClientRefresh();
       recomputeWorkspaceFlags();
       notifyChanged();
       return;
     }
     auto* workspace = findWorkspaceByName(workspaceName);
     if (workspace == nullptr) {
-      refreshClients();
+      scheduleClientRefresh();
       recomputeWorkspaceFlags();
       notifyChanged();
       return;
@@ -885,7 +910,7 @@ void HyprlandWorkspaceBackend::handleEvent(std::string_view event, std::string_v
       it->second.appId = std::string(args[2]);
       it->second.title = StringUtils::windowTitleSingleLine(args[3]);
     }
-    refreshClients();
+    scheduleClientRefresh();
     recomputeWorkspaceFlags();
     notifyChanged();
     return;
@@ -898,6 +923,7 @@ void HyprlandWorkspaceBackend::handleEvent(std::string_view event, std::string_v
       return;
     }
     m_toplevels.erase(*address);
+    scheduleClientRefresh();
     refreshMonitors();
     recomputeWorkspaceFlags();
     notifyChanged();
@@ -909,14 +935,14 @@ void HyprlandWorkspaceBackend::handleEvent(std::string_view event, std::string_v
     const auto address = parseHexAddress(args[0]);
     const auto identity = parseEventWorkspaceIdentity(args[1], args[2]);
     if (!address.has_value() || !identity.has_value()) {
-      refreshClients();
+      scheduleClientRefresh();
       recomputeWorkspaceFlags();
       notifyChanged();
       return;
     }
     moveToplevel(*address, identity->key);
     refreshMonitors();
-    refreshClients();
+    scheduleClientRefresh();
     recomputeWorkspaceFlags();
     notifyChanged();
     return;
@@ -939,7 +965,7 @@ void HyprlandWorkspaceBackend::handleEvent(std::string_view event, std::string_v
               .urgent = true,
           }
       );
-      refreshClients();
+      scheduleClientRefresh();
     } else {
       it->second.urgent = true;
     }

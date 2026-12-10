@@ -31,8 +31,20 @@ namespace ii::bar {
   public:
     static constexpr const char* kNamespace = "quickshell:bar";
 
-    // Called whenever a scene is (re)built or configured, with its slots, so widgets can be added or resized.
-    using ScenePopulator = std::function<void(const BarSlots& slots, const BarOptions& options)>;
+    // What the populator is told about the scene it is to fill.
+    struct SceneContext {
+      wl_output* output = nullptr;
+      BarSlots slots;
+      const BarOptions& options;
+      // The output's logical width, which decides the shortened form of the bar's contents.
+      float outputWidth = 0.0F;
+      // True the first time for a scene; the slots are then empty.
+      bool created = false;
+    };
+
+    // Called before every layout of a scene (and so on creation, rebuild, option change and resize), ahead of the
+    // slots being measured, so widgets can be added on creation and kept in line with the options after.
+    using ScenePopulator = std::function<void(const SceneContext& context)>;
 
     BarPanel(WaylandConnection& wayland, RenderContext* renderContext, const kit::Appearance& appearance);
     BarPanel(WaylandConnection&, RenderContext*, kit::Appearance&&) = delete;
@@ -89,7 +101,7 @@ namespace ii::bar {
 
     void createInstance(const WaylandOutput& output);
     void prepareFrame(Instance& instance, bool needsLayout);
-    void configureScene(Instance& instance, float width);
+    void configureScene(Instance& instance, float width, bool created);
     // Brings the surface's anchors, exclusive zone, margins and input region in line with the options and the
     // reveal state, and slides the content to match.
     void applyState(Instance& instance, bool animate);

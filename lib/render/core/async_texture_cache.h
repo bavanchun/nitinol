@@ -33,6 +33,8 @@ struct ImageDecodeRequest {
   // App-icon colorization (image_effects::colorizeAppIcon), resolved from the palette on the main thread.
   std::optional<Color> appIconTint;
   bool appIconLightTheme = false;
+  // How far the colorization goes, 0 to 1 (image_effects::colorizeAppIcon's `mix`).
+  float appIconMix = 1.0F;
   // Symbolic icon recolor (image_effects::symbolicMask).
   std::optional<Color> symbolicColor;
   // Bumped by AsyncTextureCache::invalidatePath() so a file changed on disk decodes again.

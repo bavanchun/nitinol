@@ -175,11 +175,13 @@ void Image::setTint(const Color& tint) {
 
 void Image::setSaturation(float saturation) { m_image->setSaturation(saturation); }
 
-void Image::setAppIconColorization(std::optional<ColorSpec> tint) {
-  if (m_appIconColorizeTint == tint) {
+void Image::setAppIconColorization(std::optional<ColorSpec> tint, float mix) {
+  mix = std::clamp(mix, 0.0F, 1.0F);
+  if (m_appIconColorizeTint == tint && m_appIconMix == mix) {
     return;
   }
   m_appIconColorizeTint = tint;
+  m_appIconMix = mix;
   if (tint.has_value()) {
     m_foregroundTint = std::nullopt;
   }
@@ -341,6 +343,7 @@ ImageDecodeRequest Image::buildDecodeRequest(const Renderer& renderer) const {
   if (m_appIconColorizeTint.has_value()) {
     request.appIconTint = resolveAppIconColorization(*m_appIconColorizeTint).tint;
     request.appIconLightTheme = isResolvedLightTheme();
+    request.appIconMix = m_appIconMix;
   }
   return request;
 }
@@ -457,12 +460,13 @@ bool Image::commitRawRgba(Renderer& renderer, const std::uint8_t* rgba, int widt
       ? std::optional<Color>(resolveAppIconColorization(*m_appIconColorizeTint).tint)
       : std::nullopt;
   m_rawBakedLight = isResolvedLightTheme();
+  m_rawBakedMix = m_appIconMix;
   TextureHandle texture;
   if (m_rawBakedTint.has_value()) {
     std::vector<std::uint8_t> baked(
         rgba, rgba + static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U
     );
-    image_effects::colorizeAppIcon(baked.data(), width, height, *m_rawBakedTint, m_rawBakedLight);
+    image_effects::colorizeAppIcon(baked.data(), width, height, *m_rawBakedTint, m_rawBakedLight, m_rawBakedMix);
     texture = renderer.textureManager().loadFromRgba(baked.data(), width, height, mipmap);
   } else {
     texture = renderer.textureManager().loadFromRgba(rgba, width, height, mipmap);
@@ -560,7 +564,9 @@ void Image::applyPalette() {
       ? std::optional<Color>(resolveAppIconColorization(*m_appIconColorizeTint).tint)
       : std::nullopt;
   const bool rawLightTheme = isResolvedLightTheme();
-  if (!m_rawRgba.empty() && (rawTint != m_rawBakedTint || (rawTint.has_value() && rawLightTheme != m_rawBakedLight))) {
+  if (!m_rawRgba.empty()
+      && (rawTint != m_rawBakedTint
+          || (rawTint.has_value() && (rawLightTheme != m_rawBakedLight || m_appIconMix != m_rawBakedMix)))) {
     rebakeRawSource();
   }
 }

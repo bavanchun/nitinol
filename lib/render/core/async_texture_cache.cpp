@@ -359,6 +359,7 @@ std::size_t AsyncTextureCache::RequestHash::operator()(const ImageDecodeRequest&
   combine(std::hash<int>{}(request.blurRadius));
   combineColor(request.appIconTint);
   combine(std::hash<bool>{}(request.appIconLightTheme));
+  combine(std::hash<float>{}(request.appIconMix));
   combineColor(request.symbolicColor);
   combine(std::hash<std::uint64_t>{}(request.generation));
   return seed;
@@ -380,7 +381,8 @@ AsyncTextureCache::DecodedJob AsyncTextureCache::decode(const ImageDecodeRequest
   }
   if (request.appIconTint.has_value()) {
     image_effects::colorizeAppIcon(
-        loaded->rgba.data(), loaded->width, loaded->height, *request.appIconTint, request.appIconLightTheme
+        loaded->rgba.data(), loaded->width, loaded->height, *request.appIconTint, request.appIconLightTheme,
+        request.appIconMix
     );
   }
   image_effects::blur(loaded->rgba, loaded->width, loaded->height, request.blurRadius);
