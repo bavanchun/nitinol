@@ -140,6 +140,21 @@ struct SpinnerStyle {
   float thickness = 2.0F;
 };
 
+// A radial gradient disc: the colour at full alpha out to `solidStop` x `radius` from the centre, fading
+// linearly to transparent at `fadeStop` x `radius`, transparent beyond. The defaults are the stops of end-4's
+// RippleButton (RadialGradient: colour at 0.0 and 0.3, transparent at 0.5). Lengths are logical px, relative
+// to the top-left of the node that paints it.
+struct RippleStyle {
+  Color color{};
+  float centerX = 0.0F;
+  float centerY = 0.0F;
+  float radius = 0.0F;
+  float solidStop = 0.3F;
+  float fadeStop = 0.5F;
+
+  bool operator==(const RippleStyle&) const = default;
+};
+
 // Circular progress gauge: a full track circle with a clockwise fill arc from 12 o'clock. Lengths are logical px.
 struct RingStyle {
   Color fill{};
