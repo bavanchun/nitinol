@@ -23,6 +23,8 @@ namespace ii::kit {
     static constexpr float kVerticalItemSpacing = 12.0F;
 
     explicit BarGroup(const Appearance& appearance, bool vertical = false, bool borderless = false);
+    BarGroup(Appearance&&, bool = false, bool = false) = delete;
+    BarGroup(const Appearance&&, bool = false, bool = false) = delete;
 
     // Appends an item to the run.
     Node* addItem(std::unique_ptr<Node> item);

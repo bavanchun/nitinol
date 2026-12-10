@@ -73,6 +73,11 @@ namespace {
     ClippedProgress progress(appearance);
     TEST_NEAR(progress.width(), ClippedProgress::kDefaultWidth, 0.0F);
     TEST_NEAR(progress.height(), ClippedProgress::kDefaultHeight, 0.0F);
+    auto* label = static_cast<TextNode*>(progress.mask()->children().at(0).get());
+    progress.setText("éé");
+    TEST_CHECK(label->fontWeight() == FontWeight::SemiBold);
+    progress.setText("ééé");
+    TEST_CHECK(label->fontWeight() == FontWeight::Medium);
     progress.setValue(7.0F);
     TEST_NEAR(progress.value(), 1.0F, 0.0F);
     progress.setBarSize(40.0F, 20.0F);

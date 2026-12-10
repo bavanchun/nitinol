@@ -189,6 +189,27 @@ namespace {
     TEST_CHECK(!button.rippleSample().visible);
   }
 
+  void deletionCase() {
+    const Appearance appearance;
+    auto button = std::make_unique<RippleButton>(appearance);
+    button->setSize(100.0F, 30.0F);
+    button->setOnClicked([&button] { button.reset(); });
+    button->dispatchPress(10.0F, 10.0F, BTN_LEFT, true);
+    button->dispatchPress(10.0F, 10.0F, BTN_LEFT, false);
+    TEST_CHECK(button == nullptr);
+    button = std::make_unique<RippleButton>(appearance);
+    button->setSize(100.0F, 30.0F);
+    button->setOnDown([&button] { button.reset(); });
+    button->dispatchPress(10.0F, 10.0F, BTN_LEFT, true);
+    TEST_CHECK(button == nullptr);
+    button = std::make_unique<RippleButton>(appearance);
+    button->setSize(100.0F, 30.0F);
+    button->setOnRelease([&button] { button.reset(); });
+    button->dispatchPress(10.0F, 10.0F, BTN_LEFT, true);
+    button->dispatchPress(10.0F, 10.0F, BTN_LEFT, false);
+    TEST_CHECK(button == nullptr);
+  }
+
   void radiusCase() {
     ii_test::MotionGuard instant(false);
     Fixture f;
@@ -241,6 +262,7 @@ int main() {
   pressCase();
   looseCase();
   radiusCase();
+  deletionCase();
   gl_test::Harness harness;
   if (!harness.init()) {
     return 77;

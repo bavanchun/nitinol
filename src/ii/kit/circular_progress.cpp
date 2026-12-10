@@ -34,7 +34,20 @@ namespace ii::kit {
     updateRing();
   }
 
+  void CircularProgress::setAnimationManager(AnimationManager* manager) {
+    const bool attach = animationManager() == nullptr && manager != nullptr;
+    LayerNode::setAnimationManager(manager);
+    if (attach && m_pendingAnimation && m_animationEnabled && m_value != 0.0F) {
+      m_pendingAnimation = false;
+      const float value = m_value;
+      m_value = 0.0F;
+      m_shown = 0.0F;
+      setValue(value);
+    }
+  }
+
   void CircularProgress::setValue(float value) {
+    if (std::isnan(value)) return;
     value = std::clamp(value, 0.0F, 1.0F);
     if (value == m_value) {
       return;
@@ -48,6 +61,7 @@ namespace ii::kit {
     }
     m_animation = 0;
     if (manager == nullptr || !m_animationEnabled) {
+      m_pendingAnimation = manager == nullptr && m_animationEnabled;
       m_shown = value;
       updateRing();
       return;

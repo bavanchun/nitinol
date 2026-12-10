@@ -17,11 +17,15 @@ namespace ii::kit {
 
   // Where the bar sits, which decides where a popup opens.
   struct PopupBarLayout {
+    PopupBarLayout(float width, float height) : outputWidth(width), outputHeight(height) {}
     bool vertical = false;
     bool bottom = false;
     // Appearance::barHeight() / verticalBarWidth() for the bar's corner style.
     float barHeight = 40.0F;
     float verticalBarWidth = 46.0F;
+    // Output dimensions in logical pixels; callers supply these to constrain placement.
+    float outputWidth;
+    float outputHeight;
   };
 
   // The item that was hovered to open the popup, in the bar surface's coordinates.
@@ -55,6 +59,7 @@ namespace ii::kit {
   // centre, as the QML does. Vertical bar: it hugs the bar's side; the top margin is the target's top (the QML
   // maps its centring offset into x, so the y it reads back is the target's own). `backgroundMargin` adds room on
   // the sides that do not touch the bar, for popups that grow a menu beside the card.
+  // Positions are rounded to the nearest integer, with half pixels away from zero.
   [[nodiscard]] PopupPlacement placePopup(
       const PopupBarLayout& bar, const PopupTarget& target, float contentWidth, float contentHeight,
       float backgroundMargin = 0.0F
@@ -67,6 +72,8 @@ namespace ii::kit {
     static constexpr float kPadding = 10.0F;
 
     explicit PopupCard(const Appearance& appearance);
+    PopupCard(Appearance&&) = delete;
+    PopupCard(const Appearance&&) = delete;
 
     // Takes the content, whose own size must already be set, and lays the card out around it for `placement`'s
     // card rectangle; the whole node is the window size.
@@ -87,6 +94,8 @@ namespace ii::kit {
     static constexpr const char* kNamespace = "quickshell:popup";
 
     Popup(WaylandConnection& wayland, RenderContext* renderContext, const Appearance& appearance);
+    Popup(WaylandConnection&, RenderContext*, Appearance&&) = delete;
+    Popup(WaylandConnection&, RenderContext*, const Appearance&&) = delete;
     ~Popup();
 
     Popup(const Popup&) = delete;
@@ -94,7 +103,7 @@ namespace ii::kit {
 
     [[nodiscard]] bool visible() const noexcept { return m_surface != nullptr; }
 
-    // Opens the popup with `content` (its size set) at `placement`, on `output`. Does nothing when already open.
+    // Opens the popup with `content` (its size set) at `placement`, on `output`. Updates the content and placement when already open.
     void show(wl_output* output, std::unique_ptr<Node> content, const PopupPlacement& placement);
     // Swaps in new content and geometry on the open popup.
     void update(std::unique_ptr<Node> content, const PopupPlacement& placement);

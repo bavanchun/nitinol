@@ -8,6 +8,7 @@
 #include "tests/test_check.h"
 
 #include <memory>
+#include <limits>
 
 namespace {
 
@@ -25,6 +26,19 @@ namespace {
     TEST_NEAR(plain.shownValue(), 1.0F, 0.0F); // no animation manager: at once
     plain.setValue(-3.0F);
     TEST_NEAR(plain.value(), 0.0F, 0.0F);
+
+    plain.setValue(std::numeric_limits<float>::quiet_NaN());
+    TEST_NEAR(plain.value(), 0.0F, 0.0F);
+    {
+      ii_test::MotionGuard slow(true, 0.01F);
+      AnimationManager animations;
+      Node root;
+      auto* progress = static_cast<CircularProgress*>(root.addChild(std::make_unique<CircularProgress>(appearance, kSize)));
+      progress->setValue(1.0F);
+      root.setAnimationManager(&animations);
+      animations.tick(0.0F);
+      TEST_CHECK(progress->shownValue() > 0.0F && progress->shownValue() < 0.5F);
+    }
 
     // With one, the pie follows over 800 ms; a slowed-down animation has begun and is far from its end. With motion
     // off, or with the animation switched off, the pie jumps.

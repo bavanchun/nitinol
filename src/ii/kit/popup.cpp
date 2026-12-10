@@ -5,7 +5,9 @@
 #include "render/render_context.h"
 #include "shell/wayland/layer_surface.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace ii::kit {
@@ -13,7 +15,19 @@ namespace ii::kit {
   namespace {
     constexpr Logger kLog("ii-popup");
 
-    std::int32_t round(float value) { return static_cast<std::int32_t>(std::lround(value)); }
+    std::int32_t round(float value) {
+      if (!std::isfinite(value)) return 0;
+      const double bounded = std::clamp(static_cast<double>(value),
+          static_cast<double>(std::numeric_limits<std::int32_t>::min()),
+          static_cast<double>(std::numeric_limits<std::int32_t>::max()));
+      return static_cast<std::int32_t>(std::lround(bounded));
+    }
+    float finiteNonnegative(float value) { return std::isfinite(value) ? std::max(value, 0.0F) : 0.0F; }
+    float constrain(float margin, float extent, float output) {
+      margin = finiteNonnegative(margin);
+      if (!std::isfinite(output)) return 0.0F;
+      return std::clamp(margin, 0.0F, std::max(0.0F, std::floor(output) - extent));
+    }
   } // namespace
 
   PopupPlacement placePopup(
@@ -21,8 +35,9 @@ namespace ii::kit {
       float backgroundMargin
   ) {
     const float elevation = tokens::sizes::elevationMargin;
-    const float cardWidth = contentWidth + 2.0F * PopupCard::kPadding;
-    const float cardHeight = contentHeight + 2.0F * PopupCard::kPadding;
+    const float cardWidth = finiteNonnegative(contentWidth) + 2.0F * PopupCard::kPadding;
+    const float cardHeight = finiteNonnegative(contentHeight) + 2.0F * PopupCard::kPadding;
+    backgroundMargin = finiteNonnegative(backgroundMargin);
 
     // `anchors.left`, `.right`, `.top`, `.bottom` of the QML window.
     const bool left = !bar.vertical || !bar.bottom;
@@ -50,6 +65,12 @@ namespace ii::kit {
     }
     placement.marginRight = round(bar.verticalBarWidth);
     placement.marginBottom = round(bar.barHeight);
+
+    // Unlike end-4, keep the popup within the output whenever it fits. Oversized windows start at the edge.
+    placement.marginLeft = round(constrain(static_cast<float>(placement.marginLeft), static_cast<float>(placement.width), bar.outputWidth));
+    placement.marginRight = round(constrain(static_cast<float>(placement.marginRight), static_cast<float>(placement.width), bar.outputWidth));
+    placement.marginTop = round(constrain(static_cast<float>(placement.marginTop), static_cast<float>(placement.height), bar.outputHeight));
+    placement.marginBottom = round(constrain(static_cast<float>(placement.marginBottom), static_cast<float>(placement.height), bar.outputHeight));
 
     // The card fills the window less these margins.
     placement.cardX = elevation + (left ? 0.0F : backgroundMargin);
@@ -103,7 +124,12 @@ namespace ii::kit {
   Popup::~Popup() = default;
 
   void Popup::show(wl_output* output, std::unique_ptr<Node> content, const PopupPlacement& placement) {
-    if (m_surface != nullptr || m_renderContext == nullptr) {
+    if (m_surface != nullptr) {
+      update(std::move(content), placement);
+      return;
+    }
+    if (m_renderContext == nullptr) {
+      kLog.warn("cannot show popup without a render context");
       return;
     }
     m_root = std::make_unique<PopupCard>(m_appearance);

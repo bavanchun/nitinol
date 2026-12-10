@@ -21,12 +21,15 @@ namespace ii::kit {
   }
 
   void StyledText::applyFont(std::string_view text) {
+    if (!m_automaticFamily.empty() && font().family != m_automaticFamily) return;
     if (isNumberText(text)) {
-      setFontFamily(m_appearance.fonts().numbers);
+      m_automaticFamily = m_appearance.fonts().numbers;
+      Label::setFontFamily(m_automaticFamily);
       setFontVariations({});
       return;
     }
-    setFontFamily(m_appearance.fonts().main);
+    m_automaticFamily = m_appearance.fonts().main;
+    Label::setFontFamily(m_automaticFamily);
     std::vector<FontVariation> axes;
     for (const auto& axis : tokens::font_axes::main) {
       axes.push_back({.tag = std::string(axis.tag), .value = axis.value});

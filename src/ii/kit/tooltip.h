@@ -6,6 +6,7 @@
 #include "render/scene/node.h"
 #include "render/scene/rect_node.h"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -26,6 +27,8 @@ namespace ii::kit {
     static constexpr float kVerticalPadding = 5.0F;
 
     explicit TooltipBubble(const Appearance& appearance);
+    TooltipBubble(Appearance&&) = delete;
+    TooltipBubble(const Appearance&&) = delete;
 
     // The tooltip text, already translated by the caller.
     void setText(std::string_view text);
@@ -41,6 +44,8 @@ namespace ii::kit {
     [[nodiscard]] float bubbleWidth() const noexcept { return m_implicitWidth * m_progress; }
     [[nodiscard]] float bubbleHeight() const noexcept { return m_implicitHeight * m_progress; }
 
+    void setAnimationManager(AnimationManager* manager) override;
+
   protected:
     void doLayout(Renderer& renderer) override;
 
@@ -51,6 +56,7 @@ namespace ii::kit {
     StyledText* m_text = nullptr;
     RectNode* m_background = nullptr;
     bool m_shown = false;
+    bool m_pendingAnimation = false;
     float m_progress = 0.0F;
     float m_implicitWidth = 0.0F;
     float m_implicitHeight = 0.0F;
@@ -70,6 +76,8 @@ namespace ii::kit {
     float height = 0.0F;
     PopupEdge anchor = PopupEdge::Top;
     PopupEdge gravity = PopupEdge::Top;
+    // Pass to the xdg positioner so the compositor constrains the popup to the output.
+    std::uint32_t constraintAdjustment = 0;
     // Where the bubble sits in the popup.
     float bubbleX = 0.0F;
     float bubbleY = 0.0F;

@@ -9,6 +9,7 @@
 #include "tests/test_check.h"
 
 #include <memory>
+#include <limits>
 
 namespace {
 
@@ -21,7 +22,7 @@ namespace {
   void horizontalCase() {
     const PopupTarget target{.x = 100.0F, .y = 0.0F, .width = 40.0F, .height = 40.0F};
     // A 200 x 100 content: the card is 220 x 120 and the window adds 10 px of shadow room on every side.
-    PopupPlacement top = ii::kit::placePopup(PopupBarLayout{}, target, 200.0F, 100.0F);
+    PopupPlacement top = ii::kit::placePopup(PopupBarLayout{1920.0F, 1080.0F}, target, 200.0F, 100.0F);
     TEST_CHECK(top.anchor == (LayerShellAnchor::Top | LayerShellAnchor::Left));
     TEST_CHECK(top.width == 240 && top.height == 140);
     TEST_CHECK(top.marginLeft == 10); // 100 + (40 - 220) / 2
@@ -32,7 +33,7 @@ namespace {
     TEST_NEAR(top.cardHeight, 120.0F, 0.0F);
 
     // A bar at the bottom: the window hugs the bottom edge instead, above the bar.
-    PopupBarLayout bottomBar;
+    PopupBarLayout bottomBar{1920.0F, 1080.0F};
     bottomBar.bottom = true;
     const PopupPlacement bottom = ii::kit::placePopup(bottomBar, target, 200.0F, 100.0F);
     TEST_CHECK(bottom.anchor == (LayerShellAnchor::Bottom | LayerShellAnchor::Left));
@@ -40,18 +41,29 @@ namespace {
     TEST_CHECK(bottom.marginLeft == 10);
 
     // A floating bar is taller, so the popup sits lower.
-    PopupBarLayout floating;
+    PopupBarLayout floating{1920.0F, 1080.0F};
     floating.barHeight = Appearance::barHeight(1);
     TEST_CHECK(ii::kit::placePopup(floating, target, 200.0F, 100.0F).marginTop == 50);
 
     // A target far to the right of a narrow card.
-    const PopupPlacement wide = ii::kit::placePopup(PopupBarLayout{}, PopupTarget{500.0F, 0.0F, 21.0F, 40.0F}, 51.0F, 10.0F);
+    const PopupPlacement wide = ii::kit::placePopup(PopupBarLayout{1920.0F, 1080.0F}, PopupTarget{500.0F, 0.0F, 21.0F, 40.0F}, 51.0F, 10.0F);
     TEST_CHECK(wide.marginLeft == 500 + (21 - 71) / 2);
     TEST_CHECK(wide.width == 91 && wide.height == 50);
   }
 
+  void boundsCase() {
+    PopupBarLayout bar{1920.0F, 1080.0F};
+    bar.outputWidth = 300.0F;
+    bar.outputHeight = 200.0F;
+    TEST_CHECK(ii::kit::placePopup(bar, PopupTarget{0, 0, 20, 20}, 80, 20).marginLeft == 0);
+    TEST_CHECK(ii::kit::placePopup(bar, PopupTarget{290, 0, 20, 20}, 80, 20).marginLeft == 180);
+    TEST_CHECK(ii::kit::placePopup(bar, PopupTarget{100, 0, 20, 20}, 400, 20).marginLeft == 0);
+    TEST_CHECK(ii::kit::placePopup(bar, PopupTarget{80.5F, 0, 20, 20}, 80, 20).marginLeft == 41);
+    TEST_CHECK(ii::kit::placePopup(bar, PopupTarget{std::numeric_limits<float>::quiet_NaN(), 0, 20, 20}, 80, 20).marginLeft == 0);
+  }
+
   void verticalCase() {
-    PopupBarLayout bar;
+    PopupBarLayout bar{1920.0F, 1080.0F};
     bar.vertical = true;
     const PopupTarget target{.x = 0.0F, .y = 200.0F, .width = 46.0F, .height = 30.0F};
     const PopupPlacement left = ii::kit::placePopup(bar, target, 100.0F, 50.0F);
@@ -68,12 +80,12 @@ namespace {
   void backgroundMarginCase() {
     // Extra room on the sides that do not touch the bar: the card moves clear of it and the window grows.
     const PopupTarget target{.x = 100.0F, .y = 0.0F, .width = 40.0F, .height = 40.0F};
-    const PopupPlacement plain = ii::kit::placePopup(PopupBarLayout{}, target, 200.0F, 100.0F);
-    const PopupPlacement padded = ii::kit::placePopup(PopupBarLayout{}, target, 200.0F, 100.0F, 8.0F);
+    const PopupPlacement plain = ii::kit::placePopup(PopupBarLayout{1920.0F, 1080.0F}, target, 200.0F, 100.0F);
+    const PopupPlacement padded = ii::kit::placePopup(PopupBarLayout{1920.0F, 1080.0F}, target, 200.0F, 100.0F, 8.0F);
     TEST_CHECK(padded.width == plain.width + 8 && padded.height == plain.height + 8);
     TEST_NEAR(padded.cardX, plain.cardX, 0.0F); // touches the left edge's side
     TEST_NEAR(padded.cardY, plain.cardY, 0.0F); // touches the top edge's side
-    PopupBarLayout bottomBar;
+    PopupBarLayout bottomBar{1920.0F, 1080.0F};
     bottomBar.bottom = true;
     const PopupPlacement fromBottom = ii::kit::placePopup(bottomBar, target, 200.0F, 100.0F, 8.0F);
     TEST_NEAR(fromBottom.cardY, 18.0F, 0.0F); // no longer the anchored side
@@ -82,7 +94,7 @@ namespace {
   void cardCase(gl_test::Harness& harness) {
     const Appearance appearance;
     const PopupTarget target{.x = 100.0F, .y = 0.0F, .width = 40.0F, .height = 40.0F};
-    const PopupPlacement placement = ii::kit::placePopup(PopupBarLayout{}, target, 60.0F, 30.0F);
+    const PopupPlacement placement = ii::kit::placePopup(PopupBarLayout{1920.0F, 1080.0F}, target, 60.0F, 30.0F);
     // 80 x 50 card in a 100 x 70 window.
     TEST_CHECK(placement.width == 100 && placement.height == 70);
 
@@ -115,6 +127,7 @@ namespace {
 
 int main() {
   horizontalCase();
+  boundsCase();
   verticalCase();
   backgroundMarginCase();
   gl_test::Harness harness;

@@ -6,6 +6,7 @@
 #include "render/scene/node.h"
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
+#include "xdg-shell-client-protocol.h"
 
 #include <memory>
 
@@ -26,6 +27,8 @@ namespace {
     TEST_NEAR(placement.width, 110.0F, 0.0F);
     TEST_NEAR(placement.height, 34.0F, 0.0F);
     TEST_CHECK(placement.anchor == PopupEdge::Top && placement.gravity == PopupEdge::Top);
+    TEST_CHECK((placement.constraintAdjustment & XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X) != 0);
+    TEST_CHECK((placement.constraintAdjustment & XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y) != 0);
     TEST_NEAR(placement.bubbleX, 10.0F, 0.0F);
     TEST_NEAR(placement.bubbleY, 5.0F, 0.0F);
 
@@ -34,6 +37,18 @@ namespace {
     TEST_NEAR(rounded.width, 59.0F, 0.0F);
     TEST_NEAR(rounded.height, 25.0F, 0.0F);
     TEST_CHECK(rounded.anchor == PopupEdge::Bottom);
+  }
+
+  void attachmentCase() {
+    ii_test::MotionGuard slow(true, 0.01F);
+    const Appearance appearance;
+    AnimationManager animations;
+    Node root;
+    auto* bubble = static_cast<TooltipBubble*>(root.addChild(std::make_unique<TooltipBubble>(appearance)));
+    bubble->setShown(true);
+    root.setAnimationManager(&animations);
+    animations.tick(0.0F);
+    TEST_CHECK(bubble->progress() > 0.0F && bubble->progress() < 0.5F);
   }
 
   void bubbleCase(gl_test::Harness& harness) {
@@ -103,6 +118,7 @@ namespace {
 
 int main() {
   placementCase();
+  attachmentCase();
   gl_test::Harness harness;
   if (!harness.init()) {
     return 77;

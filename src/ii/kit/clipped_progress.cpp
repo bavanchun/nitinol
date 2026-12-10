@@ -67,7 +67,7 @@ namespace ii::kit {
       m_text->setText(std::to_string(static_cast<int>(std::lround(m_value * 100.0F))));
     }
     // Font.Medium with a three-character text, Font.DemiBold otherwise.
-    m_text->setFontWeight(m_text->text().size() > 2 ? FontWeight::Medium : FontWeight::SemiBold);
+    m_text->setFontWeight(std::ranges::count_if(m_text->text(), [](unsigned char c) { return (c & 0xc0U) != 0x80U; }) > 2 ? FontWeight::Medium : FontWeight::SemiBold);
 
     setSize(m_barWidth, m_barHeight);
     m_textRoot->setSize(m_barWidth, m_barHeight);

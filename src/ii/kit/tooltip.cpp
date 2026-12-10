@@ -3,6 +3,7 @@
 #include "ii/kit/anim.h"
 #include "ii/kit/tokens.h"
 #include "render/core/renderer.h"
+#include "xdg-shell-client-protocol.h"
 
 #include <cmath>
 #include <memory>
@@ -26,6 +27,17 @@ namespace ii::kit {
     applyProgress();
   }
 
+  void TooltipBubble::setAnimationManager(AnimationManager* manager) {
+    const bool attach = animationManager() == nullptr && manager != nullptr;
+    Node::setAnimationManager(manager);
+    if (attach && m_pendingAnimation && m_shown) {
+      m_pendingAnimation = false;
+      m_progress = 0.0F;
+      m_shown = false;
+      setShown(true);
+    }
+  }
+
   void TooltipBubble::setText(std::string_view text) {
     if (m_text->setText(text)) {
       markLayoutDirty();
@@ -44,6 +56,7 @@ namespace ii::kit {
     m_animation = 0;
     const float target = shown ? 1.0F : 0.0F;
     if (manager == nullptr) {
+      m_pendingAnimation = shown;
       m_progress = target;
       applyProgress();
       return;
@@ -92,6 +105,13 @@ namespace ii::kit {
         .height = std::ceil(bubbleHeight + 2.0F * verticalMargin),
         .anchor = edge,
         .gravity = edge,
+        // Unlike end-4, ask the compositor to keep the tooltip on the output.
+        .constraintAdjustment = XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X
+            | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y
+            | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X
+            | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y
+            | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_RESIZE_X
+            | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_RESIZE_Y,
         .bubbleX = horizontalMargin,
         .bubbleY = verticalMargin,
     };

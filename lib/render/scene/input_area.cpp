@@ -234,6 +234,8 @@ void InputArea::dispatchPress(
       .button = button,
       .pressed = isPressed,
   };
+  auto onPress = m_onPress;
+  auto onClick = m_onClick;
   if (isPressed) {
     m_pressed = true;
     m_pressedButton = button;
@@ -241,8 +243,8 @@ void InputArea::dispatchPress(
     m_pressedSceneY = sceneY;
     m_pressedSerial = serial;
     m_pressedTime = time;
-    if (m_onPress) {
-      m_onPress(data);
+    if (onPress) {
+      onPress(data);
     }
   } else {
     const bool releasedInside = containsLocalPoint(localX, localY, true);
@@ -250,20 +252,19 @@ void InputArea::dispatchPress(
     m_pressed = false;
     m_pressedButton = 0;
 
-    if (m_onPress) {
-      m_onPress(data);
+    // Popup grabs need the press serial, even if the release callback destroys the area.
+    PointerData clickData = data;
+    clickData.sceneX = m_pressedSceneX;
+    clickData.sceneY = m_pressedSceneY;
+    clickData.serial = m_pressedSerial;
+    clickData.time = m_pressedTime;
+    if (onPress) {
+      onPress(data);
     }
 
     // Click: release inside the same InputArea that received the press.
     if (shouldClick) {
-      PointerData clickData = data;
-      // Native popup grabs must use the serial of the press that established
-      // the implicit pointer grab, not the later release serial.
-      clickData.sceneX = m_pressedSceneX;
-      clickData.sceneY = m_pressedSceneY;
-      clickData.serial = m_pressedSerial;
-      clickData.time = m_pressedTime;
-      m_onClick(clickData);
+      onClick(clickData);
     }
   }
 }

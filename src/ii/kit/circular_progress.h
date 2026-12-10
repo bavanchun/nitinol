@@ -49,6 +49,8 @@ namespace ii::kit {
     MaterialSymbol* setIcon(std::string name, float iconSize, float fill = 1.0F);
     [[nodiscard]] MaterialSymbol* icon() noexcept { return m_icon; }
 
+    void setAnimationManager(AnimationManager* manager) override;
+
   protected:
     void doLayout(Renderer& renderer) override;
 
@@ -62,6 +64,7 @@ namespace ii::kit {
     Color m_color;
     bool m_compensateBleeding = true;
     bool m_animationEnabled = true;
+    bool m_pendingAnimation = false;
     AnimationManager::Id m_animation = 0;
     RectNode* m_track = nullptr;
     RingNode* m_ring = nullptr;

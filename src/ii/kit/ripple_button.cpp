@@ -150,25 +150,22 @@ namespace ii::kit {
   void RippleButton::onPointer(const PointerData& data) {
     if (data.pressed) {
       if (data.button == BTN_RIGHT) {
-        if (m_onAlt) {
-          m_onAlt();
-        }
+        auto callback = m_onAlt;
+        if (callback) callback();
         return;
       }
       if (data.button == BTN_MIDDLE) {
-        if (m_onMiddle) {
-          m_onMiddle();
-        }
+        auto callback = m_onMiddle;
+        if (callback) callback();
         return;
       }
       m_down = true;
       applyShape();
-      if (m_onDown) {
-        m_onDown();
-      }
       if (m_rippleEnabled) {
         startRipple(data.localX, data.localY);
       }
+      auto onDown = m_onDown;
+      if (onDown) onDown();
       return;
     }
     m_down = false;
@@ -176,15 +173,13 @@ namespace ii::kit {
     if (data.button != BTN_LEFT) {
       return;
     }
-    if (m_onRelease) {
-      m_onRelease();
-    }
-    if (m_onClicked) {
-      m_onClicked();
-    }
     if (m_rippleEnabled) {
       fadeRipple();
     }
+    auto onRelease = m_onRelease;
+    auto onClicked = m_onClicked;
+    if (onRelease) onRelease();
+    if (onClicked) onClicked();
   }
 
   void RippleButton::applyRipple() {

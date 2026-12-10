@@ -3,6 +3,7 @@
 #include "ii/kit/appearance.h"
 #include "ui/controls/label.h"
 
+#include <string>
 #include <string_view>
 
 namespace ii::kit {
@@ -17,6 +18,8 @@ namespace ii::kit {
   class StyledText : public Label {
   public:
     explicit StyledText(const Appearance& appearance);
+    StyledText(Appearance&&) = delete;
+    StyledText(const Appearance&&) = delete;
 
     // Label::measure(renderer) would otherwise hide the layout protocol's measure(renderer, constraints).
     using Label::measure;
@@ -36,6 +39,7 @@ namespace ii::kit {
     void applyFont(std::string_view text);
 
     const Appearance& m_appearance;
+    std::string m_automaticFamily;
   };
 
 } // namespace ii::kit

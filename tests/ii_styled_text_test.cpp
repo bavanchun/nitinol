@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <type_traits>
 #include <unistd.h>
 
 namespace {
@@ -17,6 +18,8 @@ namespace {
   using ii::kit::AppearanceOptions;
   using ii::kit::M3Colors;
   using ii::kit::StyledText;
+  static_assert(!std::is_constructible_v<StyledText, Appearance&&>);
+  static_assert(!std::is_constructible_v<StyledText, const Appearance&&>);
 
   float axis(const StyledText& text, const char* tag) {
     for (const auto& variation : text.font().variations) {
@@ -55,6 +58,9 @@ namespace {
     TEST_CHECK(StyledText::isNumberText("007"));
     TEST_CHECK(!StyledText::isNumberText("1.5"));
     TEST_CHECK(!StyledText::isNumberText(""));
+    text.setFontFamily("Custom Family");
+    text.setText("123");
+    TEST_CHECK(text.font().family == "Custom Family");
   }
 
   void translationCase() {
