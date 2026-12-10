@@ -1,0 +1,27 @@
+--- a/modules/ii/mediaControls/MediaControls.qml
++++ b/modules/ii/mediaControls/MediaControls.qml
+@@ -191,18 +191,20 @@
+     IpcHandler {
+         target: "mediaControls"
+ 
++        // nitinol: go through GlobalStates like the bar button and shortcuts do, so the loader keeps
++        // its binding and the state pushed to nitinol stays true (mediacontrols-ipc-state.patch).
+         function toggle(): void {
+-            mediaControlsLoader.active = !mediaControlsLoader.active;
+-            if (mediaControlsLoader.active)
++            GlobalStates.mediaControlsOpen = !GlobalStates.mediaControlsOpen;
++            if (GlobalStates.mediaControlsOpen)
+                 Notifications.timeoutAll();
+         }
+ 
+         function close(): void {
+-            mediaControlsLoader.active = false;
++            GlobalStates.mediaControlsOpen = false;
+         }
+ 
+         function open(): void {
+-            mediaControlsLoader.active = true;
++            GlobalStates.mediaControlsOpen = true;
+             Notifications.timeoutAll();
+         }
+     }

@@ -1,0 +1,18 @@
+--- a/services/Notifications.qml
++++ b/services/Notifications.qml
+@@ -260,8 +260,15 @@
+         notifFileView.reload()
+     }
+ 
++    // nitinol: push unread count and silent mode (tools/legacy-patches/notifications-push.patch;
++    // needs globalstates-push for GlobalStates.nitinolPushState).
++    onUnreadChanged: GlobalStates.nitinolPushState("notifUnread", root.unread)
++    onSilentChanged: GlobalStates.nitinolPushState("notifSilent", root.silent)
++
+     Component.onCompleted: {
+         refresh()
++        GlobalStates.nitinolPushState("notifUnread", root.unread)
++        GlobalStates.nitinolPushState("notifSilent", root.silent)
+     }
+ 
+     FileView {

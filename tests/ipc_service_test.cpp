@@ -1,3 +1,5 @@
+#include "ii/legacy_ipc.h"
+#include "ii/legacy_state.h"
 #include "ipc/ipc_client.h"
 #include "ipc/ipc_service.h"
 #include "ipc/unix_socket.h"
@@ -137,6 +139,26 @@ int main() {
   constexpr const char* kWaylandDisplay = "noctalia-ipc-service-test";
   TEST_CHECK(::setenv("XDG_RUNTIME_DIR", runtimeDir.c_str(), 1) == 0);
   TEST_CHECK(::setenv("WAYLAND_DISPLAY", kWaylandDisplay, 1) == 0);
+
+  {
+    IpcService bridge;
+    ii::LegacyState state;
+    ii::registerLegacyIpc(bridge, state);
+    TEST_CHECK(bridge.execute("state set screenLocked true") == "ok\n");
+    TEST_CHECK(state.screenLocked());
+    TEST_CHECK(bridge.execute("state set screenLocked") == "error: state requires set <key> <value>\n");
+    TEST_CHECK(bridge.execute("state set screenLocked false extra") == "error: state requires set <key> <value>\n");
+    TEST_CHECK(bridge.execute("state get screenLocked true") == "error: state requires set <key> <value>\n");
+    TEST_CHECK(bridge.execute("state set screenLocked invalid").starts_with("error:"));
+    TEST_CHECK(state.screenLocked());
+    TEST_CHECK(bridge.execute("bar open") == "error: the ii bar is not running\n");
+    TEST_CHECK(bridge.execute("bar open extra") == "error: bar requires <toggle|open|close>\n");
+    TEST_CHECK(bridge.execute("bar") == "error: bar requires <toggle|open|close>\n");
+    ii::LegacyBarAction received = ii::LegacyBarAction::Close;
+    state.setBarActionHandler([&](ii::LegacyBarAction action) { received = action; });
+    TEST_CHECK(bridge.execute("bar toggle") == "ok\n");
+    TEST_CHECK(received == ii::LegacyBarAction::Toggle);
+  }
 
   IpcService ipc;
   constexpr noctalia::cli::Command nonMsgCommand{"not-msg", {}, {}, {}, {}, {}, {}, false};

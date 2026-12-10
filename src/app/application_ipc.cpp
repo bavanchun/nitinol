@@ -11,6 +11,7 @@
 #include "dbus/notification/notification_service.h"
 #include "dbus/power/power_profiles_service.h"
 #include "debug/debug_service.h"
+#include "ii/legacy_ipc.h"
 #include "ipc/ipc_arg_parse.h"
 #include "launcher/app_provider.h"
 #include "launcher/dmenu_provider.h"
@@ -54,6 +55,21 @@ namespace {
 void Application::initIpc() {
   if (m_ipcService.start()) {
     kLog.info("IPC socket at {}", m_ipcService.socketPath());
+    process::RunOptions options;
+    options.timeout = std::chrono::seconds(2);
+    options.maxOutputBytes = 0;
+    process::RunCallbacks callbacks;
+    callbacks.onExit = [](process::RunResult result) {
+      if (!result) {
+        kLog.info("ii-legacy state repush unavailable");
+      }
+    };
+    if (!process::runAsync(
+            std::vector<std::string>{"qs", "-c", "ii-legacy", "ipc", "call", "nitinolBridge", "repush"},
+            std::move(callbacks), options
+        )) {
+      kLog.info("ii-legacy state repush unavailable");
+    }
   } else {
     kLog.warn("IPC disabled: could not bind socket");
   }
@@ -106,6 +122,8 @@ void Application::initIpc() {
       [](const std::string&) -> std::string { return std::string(logLevelName(currentLogLevel())) + "\n"; },
       IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
   );
+
+  ii::registerLegacyIpc(m_ipcService, m_legacyState);
 
   auto applyNotificationDnd = [this](bool enabled) {
     m_notificationManager.setDoNotDisturb(enabled);

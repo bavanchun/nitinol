@@ -28,6 +28,8 @@
 #include "idle/idle_manager.h"
 #include "idle/plugin_idle_watches.h"
 #include "ii/ii_shell_ui.h"
+#include "ii/legacy_panel_proxy.h"
+#include "ii/legacy_state.h"
 #include "ipc/ipc_poll_source.h"
 #include "ipc/ipc_service.h"
 #include "ipc/pixel_stream_service.h"
@@ -171,6 +173,12 @@ public:
   // Highest layer-shell layer occupied by any bar on the given output. Hot
   // corners place their trigger surfaces on this layer.
   LayerShellLayer hotCornerLayerForOutput(wl_output* output) const noexcept;
+
+  // Bridge to the legacy Quickshell process (ii-legacy). `legacyState()` holds what qs pushes through
+  // `nitinol msg state set`; the ii bar subscribes to it (screenLocked hides the bar) and sets the
+  // bar relay handler; `legacyPanelProxy()` opens and closes the panels qs still draws.
+  ii::LegacyState& legacyState() noexcept { return m_legacyState; }
+  ii::LegacyPanelProxy& legacyPanelProxy() noexcept { return m_legacyPanelProxy; }
 
 private:
   void initServices();
@@ -420,6 +428,8 @@ private:
   std::unique_ptr<PipeWireSpectrumPollSource> m_pipewireSpectrumPollSource;
   std::unique_ptr<PolkitPollSource> m_polkitPollSource;
   IpcService m_ipcService;
+  ii::LegacyState m_legacyState;
+  ii::LegacyPanelProxy m_legacyPanelProxy{m_legacyState};
   IpcPollSource m_ipcPollSource{m_ipcService};
   DmenuIpcService m_dmenuIpc;
   LocationService m_locationService;

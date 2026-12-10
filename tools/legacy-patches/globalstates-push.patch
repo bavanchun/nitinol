@@ -1,14 +1,69 @@
 --- a/GlobalStates.qml
 +++ b/GlobalStates.qml
-@@ -49,4 +49,23 @@
+@@ -49,4 +49,77 @@
              root.superDown = false
          }
      }
 +
-+    // nitinol: push shared state to the native shell (tools/legacy-patches/globalstates-push.patch).
-+    // Each change spawns `nitinol msg state set <key> <true|false>` from an argv array (no shell).
-+    function nitinolPushState(key: string, value: bool): void {
-+        Quickshell.execDetached(["nitinol", "msg", "state", "set", key, value ? "true" : "false"]);
++    // Keep at most one pending value per key; the current process is separate.
++    property var nitinolPending: ({})
++    property var nitinolOrder: []
++    property bool nitinolBusy: false
++
++    function nitinolPushState(key: string, value: var): void {
++        if (!(key in nitinolPending)) nitinolOrder.push(key);
++        nitinolPending[key] = String(value);
++        nitinolPushNext();
++    }
++
++    function nitinolPushNext(): void {
++        if (nitinolBusy || nitinolOrder.length === 0) return;
++        const key = nitinolOrder.shift();
++        const value = nitinolPending[key];
++        delete nitinolPending[key];
++        nitinolBusy = true;
++        nitinolPushProcess.command = ["nitinol", "msg", "state", "set", key, value];
++        nitinolPushTimeout.restart();
++        nitinolPushProcess.running = true;
++    }
++
++    function nitinolPushFinished(): void {
++        if (!nitinolBusy) return;
++        nitinolBusy = false;
++        nitinolPushTimeout.stop();
++        // Defer to avoid restarting the Process inside its state-change callback.
++        Qt.callLater(root.nitinolPushNext);
++    }
++
++    Process {
++        id: nitinolPushProcess
++        onRunningChanged: if (!running) root.nitinolPushFinished()
++    }
++    Timer {
++        id: nitinolPushTimeout
++        interval: 2000
++        onTriggered: {
++            if (nitinolPushProcess.running) nitinolPushProcess.signal(9);
++            else root.nitinolPushFinished();
++        }
++    }
++
++    function nitinolRepush(): void {
++        root.nitinolPushState("screenLocked", root.screenLocked);
++        root.nitinolPushState("sidebarLeftOpen", root.sidebarLeftOpen);
++        root.nitinolPushState("sidebarRightOpen", root.sidebarRightOpen);
++        root.nitinolPushState("overviewOpen", root.overviewOpen);
++        root.nitinolPushState("mediaControlsOpen", root.mediaControlsOpen);
++        root.nitinolPushState("oskOpen", root.oskOpen);
++        root.nitinolPushState("superDown", root.superDown);
++        root.nitinolPushState("superReleaseMightTrigger", root.superReleaseMightTrigger);
++        root.nitinolPushState("notifUnread", Notifications.unread);
++        root.nitinolPushState("notifSilent", Notifications.silent);
++        root.nitinolPushState("hyprsunsetGamma", Hyprsunset.gamma);
++    }
++    IpcHandler {
++        target: "nitinolBridge"
++        function repush(): void { root.nitinolRepush(); }
 +    }
 +    Connections {
 +        target: root
@@ -16,12 +71,11 @@
 +        function onSidebarLeftOpenChanged() { root.nitinolPushState("sidebarLeftOpen", root.sidebarLeftOpen); }
 +        function onSidebarRightOpenChanged() { root.nitinolPushState("sidebarRightOpen", root.sidebarRightOpen); }
 +        function onOverviewOpenChanged() { root.nitinolPushState("overviewOpen", root.overviewOpen); }
-+        Component.onCompleted: {
-+            root.nitinolPushState("screenLocked", root.screenLocked);
-+            root.nitinolPushState("sidebarLeftOpen", root.sidebarLeftOpen);
-+            root.nitinolPushState("sidebarRightOpen", root.sidebarRightOpen);
-+            root.nitinolPushState("overviewOpen", root.overviewOpen);
-+        }
++        function onMediaControlsOpenChanged() { root.nitinolPushState("mediaControlsOpen", root.mediaControlsOpen); }
++        function onOskOpenChanged() { root.nitinolPushState("oskOpen", root.oskOpen); }
++        function onSuperDownChanged() { root.nitinolPushState("superDown", root.superDown); }
++        function onSuperReleaseMightTriggerChanged() { root.nitinolPushState("superReleaseMightTrigger", root.superReleaseMightTrigger); }
 +    }
++    Component.onCompleted: Qt.callLater(root.nitinolRepush)
  }
 \ No newline at end of file
