@@ -6,6 +6,27 @@ Run `tools/vm.sh up`, `down`, `status`, `ssh [command...]`, `exec 'command'`, `s
 
 For snapshots, shut down and wait for `tools/vm.sh status` to report `shut off`. Run `tools/vm.sh snapshot name` and later `tools/vm.sh revert name` while shut off. A revert discards subsequent guest disk changes. Keep a separate backup if those changes matter. Snapshot support depends on the installed libvirt/QEMU version and the VM's firmware configuration.
 
+## Golden captures and spike measurements
+
+`tools/golden-capture.sh` captures the end-4 Resources widget (and its hover popup) from the guest, for `tools/golden-diff.sh`. Start the VM first. The script stops the guest's `hypridle` (it locks the session after 5 minutes and blanks the display after 10) and the live `qs -c ii` for the run, then restores both. It asserts one monitor at scale 1 and at least 1200 px wide and records the mode in `capture-info.txt`.
+
+```bash
+tools/golden-capture.sh --shell qs                       # patched copy of the guest's ii config, run with qs -p
+tools/golden-capture.sh --shell nitinol \
+  --build /mnt/nitinol/.claude/worktrees/spike/build-release   # a build visible inside the guest
+tools/golden-diff.sh reference/golden/spike/qs/mid-1.png reference/golden/spike/nitinol/mid-1.png --out /tmp/mid
+tools/golden-diff.sh --calibrate reference/golden/spike/nitinol
+```
+
+- Output goes to `<repo>/reference/golden/spike/{qs,nitinol}/<fixture>-<n>.png` (gitignored) next to the logged `.geom` rect and the popup crops. Run both halves from the same checkout, or copy the `qs` directory across worktrees: each checkout writes its own `reference/`.
+- `--build` is a path inside the guest. The guest mounts only the main checkout, so a worktree build is reachable under `/mnt/nitinol/.claude/worktrees/<name>/build-release`. The default is `/mnt/nitinol/build-release`.
+- The nitinol half runs the binary with a temporary `XDG_*` config enabling `[ii.bar]`, and with `NITINOL_II_COLORS_JSON` pointing at the guest's `~/.local/state/quickshell/user/generated/colors.json`. Without that variable the spike falls back to palette literals that differ from the generated palette by up to 7/255 in one channel.
+- Fixtures are `tools/fixture/resources/*.fixture` (one `NITINOL_FIXTURE_RESOURCES=...` line each). The qs patches `golden-resources-fixture` and `golden-resources-geometry` are applied to a copy in the guest; the live `ii` config is never modified.
+- The guest monitor is `Virtual-1`, 1280x800, scale 1, 74.994 Hz, so the frame period is 13.34 ms. Moving the pointer for hover uses `hyprctl dispatch 'hl.dsp.cursor.move({ x = X, y = Y })'`.
+- `tools/golden-diff.sh --measure PNG` prints the pie fill fraction of each disc. It reads about 0.04 above the true fraction (round caps and the sampling ring); compare readings with each other, not with the source value. A pie at exactly 0 reads as 1.0 because the end-4 shell draws a radial line there and nitinol draws nothing.
+- `tools/spike-measure.sh g4 FRAME_LOG --period-ms 13.34 --idle-log LOG` and `tools/spike-measure.sh g5 --breakdown` run inside the guest (the worktree is mounted there). The idle profile is printed every 10 s by `NITINOL_IDLE_PROFILE=1`.
+- A reboot clears the guest's `/tmp`; the script re-stages what it needs. The environment of a restarted live `qs` is copied from `/proc/<pid>/environ` of the running one, so keep the guest's own `qs -c ii` running when you start a capture.
+
 ## Rebuilding
 
 The following commands reproduce the setup. Start from a new domain name and empty VM directory; do not overwrite an existing disk or key without backing them up. The following uses Arch's current cloud image, so package versions may differ. The pinned end-4 commit does not pin the versions of the packages its installer downloads.

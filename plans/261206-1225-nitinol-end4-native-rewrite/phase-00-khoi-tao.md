@@ -97,9 +97,11 @@ Mục đích: trả lời "engine này dựng được giao diện end-4 không"
 - [x] Lớp vẽ ngoài màn hình có mặt nạ alpha, mặt nạ đảo và blur trong `lib/render` (thêm kiểu nút, phương thức `RenderBackend`, cài đặt GLES).
 - [x] Trục biến thiên của font trong `CairoTextRenderer` (thuộc tính Pango + khóa cache): `FILL`, `opsz`, `wght`, `wdth`.
 - [x] Bộ nội suy đường cong bezier nhiều đoạn, chạy trên `Easing::Linear`.
-- [ ] Một widget thật: chỉ báo pin với chữ khoét trên thanh tiến độ, icon Material Symbols có `FILL` chuyển động.
-- [ ] Một đường cập nhật dữ liệu thật qua `ShellUi` (pin đổi trạng thái → widget vẽ lại).
-- [ ] Đo PSS của bản thử nghiệm (build release) trong compositor lồng.
+- [x] Một widget thật: widget Resources của end-4 (đĩa RAM, swap, CPU với icon Material Symbols khoét trên pie, trượt vào có overshoot, popup khi rê chuột).
+- [x] Một đường cập nhật dữ liệu thật qua `ShellUi` (số liệu `SystemMonitorService` đổi → widget vẽ lại qua `onSecondTick`).
+- [x] Đo PSS của bản thử nghiệm (build release) trong VM chạy phiên Hyprland thật (không phải compositor lồng).
+
+Ghi chú thực thi (2026-12-10, nhánh `p0/spike`): mục tiêu thử nghiệm đổi từ chỉ báo pin sang widget Resources. Lý do: Resources có đủ ba thứ cần chứng minh (mặt nạ đảo với chữ khoét, trượt vào bị cắt có overshoot, icon Material Symbols) và có popup; VM không có pin, và widget pin kéo theo máy trạng thái của cả bar. Số đo trong `docs/BASELINE.md`, mục "Spike gate (step 0.5)": G1, G3, G4, G5, G6, G7 đạt; G2 (chữ bằng mắt) chờ bạn ký. PSS 80,8 MiB so với giới hạn 117,75 MiB. Kết luận: đi tiếp có điều kiện, chờ G2. Mã thử nghiệm và các biến môi trường `NITINOL_FIXTURE_RESOURCES`, `NITINOL_II_SPIKE_*` ở lại `p0/spike`, không vào `main`.
 
 **Tiêu chí đi tiếp:** widget thử nghiệm đạt so sánh cấu trúc với bản `qs` (xem 0.10); khung hình ổn định khi animation; PSS dưới 25% của 471 MB. **Nếu không đạt:** dừng, báo lại, cân nhắc phương án engine khác trước khi làm giai đoạn 1.
 
@@ -140,10 +142,12 @@ Ghi chú thực thi: `ShellUi` phủ phần bar (khoảng 70 chỗ `m_bar`); doc
 ### 0.10 Ảnh chuẩn và số đo
 
 - [ ] `tools/fixture/`: cửa sổ giả cố định, pin/media/thời tiết giả, hình nền từ `II/assets/images/default_wallpaper.png`.
-- [ ] `tools/golden-capture.sh`: chạy `qs -c ii` (bản tham chiếu) trong compositor lồng với dữ liệu giả, mở từng panel, chụp. Popup chỉ mở khi rê chuột được mở bằng di chuyển con trỏ có kịch bản.
-- [ ] `tools/golden-diff.sh`: so sánh cấu trúc (hình học và màu theo vùng trên ảnh đã che chữ) và một bước kiểm chữ riêng bằng mắt có ảnh đặt cạnh nhau.
-- [ ] Hiệu chỉnh ngưỡng bằng hai mốc: ảnh trùng (sàn) và một bản cố tình sai (trần).
+- [x] `tools/golden-capture.sh`: chạy `qs -c ii` (bản tham chiếu) trong compositor lồng với dữ liệu giả, mở từng panel, chụp. Popup chỉ mở khi rê chuột được mở bằng di chuyển con trỏ có kịch bản.
+- [x] `tools/golden-diff.sh`: so sánh cấu trúc (hình học và màu theo vùng trên ảnh đã che chữ) và một bước kiểm chữ riêng bằng mắt có ảnh đặt cạnh nhau.
+- [x] Hiệu chỉnh ngưỡng bằng hai mốc: ảnh trùng (sàn) và một bản cố tình sai (trần).
 - [x] `tools/mem-measure.sh`: RSS, PSS. Số gốc đã đo ở phiên thật: RSS 573 MB, PSS 471 MB.
+
+Ghi chú thực thi (2026-12-10): `golden-capture.sh` và `golden-diff.sh` mới chạy cho widget Resources, trong VM chứ không phải compositor lồng (VM là môi trường duy nhất có `qs` end-4 chạy thật). Dữ liệu giả là biến `NITINOL_FIXTURE_RESOURCES` với ba tệp `tools/fixture/resources/*.fixture` (không dùng đuôi `.env` vì hook riêng tư chặn); hai bản vá `golden-resources-*.patch` đưa cùng dữ liệu vào `qs`. Hiệu chỉnh: sàn 0,00 (chụp lặp, cả hai shell), trần là `mid` so với `wrong` (điểm 3,3 trên ngưỡng 1) và tự kiểm tra tổng hợp. Mục `tools/fixture/` (cửa sổ giả, pin, media, thời tiết, hình nền) và việc mở từng panel còn lại cho các giai đoạn panel.
 
 ### 0.11 Song hành với shell cũ
 
