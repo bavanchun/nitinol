@@ -476,12 +476,18 @@ def main():
     ap.add_argument("--thresholds", default=DEFAULT_THRESHOLDS)
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--calibrate", metavar="DIR")
+    ap.add_argument("--check-discs", metavar="PNG", help="exit 0 only if PNG shows three pie discs (capture sanity)")
     ap.add_argument("--popup", action="store_true", help="compare popup captures (informational)")
     ap.add_argument("--out", metavar="DIR", help="write montage.png here")
     ap.add_argument("ref", nargs="?")
     ap.add_argument("cand", nargs="?")
     args = ap.parse_args()
     th = load_thresholds(args.thresholds)
+    if args.check_discs:
+        try:
+            return 0 if len(analyse(load_png(args.check_discs), th)["discs"]) == 3 else 1
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            return 1
     if args.self_test:
         return run_self_test(th)
     if args.calibrate:
