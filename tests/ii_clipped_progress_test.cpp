@@ -21,7 +21,8 @@ namespace {
     const Appearance appearance;
     Node root;
     root.setSize(width, height);
-    auto* progress = static_cast<ClippedProgress*>(root.addChild(std::make_unique<ClippedProgress>(appearance, vertical)));
+    auto* progress =
+        static_cast<ClippedProgress*>(root.addChild(std::make_unique<ClippedProgress>(appearance, vertical)));
     progress->setBarSize(width, height);
     progress->setHighlightColor(rgba(1.0F, 1.0F, 1.0F, 1.0F));
     progress->setValue(value);
@@ -61,6 +62,27 @@ namespace {
       TEST_CHECK(labelledInk < plainInk - 8.0F * scale * scale);
       TEST_CHECK(labelledInk > plainInk * 0.5F);
       TEST_NEAR(px(labelled, 0.5F, 0.5F).a, 0.0F, 0.0F);
+
+      // A leading glyph is knocked out with the text, and takes the text's room: more ink gone, still inside the pill.
+      {
+        const Appearance appearance;
+        Node root;
+        root.setSize(30.0F, 18.0F);
+        auto* withIcon = static_cast<ClippedProgress*>(root.addChild(std::make_unique<ClippedProgress>(appearance)));
+        withIcon->setHighlightColor(rgba(1.0F, 1.0F, 1.0F, 1.0F));
+        withIcon->setValue(0.5F);
+        withIcon->setLeadingIcon("bolt", 12.0F, 1.0F, -2.0F, -2.0F);
+        TEST_CHECK(withIcon->hasLeadingIcon());
+        auto renderer = ii_test::makeRenderer(harness);
+        root.layout(renderer);
+        const gl_test::Image bolted = harness.render(root, 30.0F, 18.0F, scale);
+        const float boltedInk = ii_test::alphaSum(bolted);
+        TEST_CHECK(boltedInk < labelledInk - 3.0F * scale * scale);
+        TEST_CHECK(boltedInk > plainInk * 0.4F);
+        TEST_NEAR(px(bolted, 0.5F, 0.5F).a, 0.0F, 0.0F);
+        withIcon->clearLeadingIcon();
+        TEST_CHECK(!withIcon->hasLeadingIcon());
+      }
 
       // Full value fills the whole pill.
       const gl_test::Image full = draw(harness, 30.0F, 18.0F, false, 1.0F, "", scale);
