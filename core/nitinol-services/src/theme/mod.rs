@@ -171,6 +171,11 @@ fn parse_palette(bytes: &[u8]) -> Option<Vec<Role>> {
         return None;
     };
     let mut roles = builtin();
+    let indices: std::collections::HashMap<String, usize> = roles
+        .iter()
+        .enumerate()
+        .map(|(index, role)| (role.name.clone(), index))
+        .collect();
     let mut valid = 0usize;
     for (name, value) in &entries {
         let Some(argb) = value.as_str().and_then(parse_color) else {
@@ -180,8 +185,8 @@ fn parse_palette(bytes: &[u8]) -> Option<Vec<Role>> {
             continue;
         }
         valid += 1;
-        match roles.iter_mut().find(|role| role.name == *name) {
-            Some(role) => role.argb = argb,
+        match indices.get(name) {
+            Some(&index) => roles[index].argb = argb,
             None => roles.push(Role {
                 name: name.clone(),
                 argb,
