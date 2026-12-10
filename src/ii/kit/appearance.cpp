@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cctype>
 #include <exception>
 #include <fstream>
 #include <iterator>
@@ -20,7 +21,10 @@ namespace ii::kit {
 
     // Qt reads an 8-digit colour string as #AARRGGBB; the engine's parser reads #RRGGBBAA.
     bool parseQtColor(std::string_view text, Color& out) {
-      if (text.size() == 9 && text.front() == '#') {
+      while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
+      while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+      if (text.empty() || text.front() != '#') return false;
+      if (text.size() == 9) {
         std::string rotated = "#";
         rotated.append(text.substr(3));
         rotated.append(text.substr(1, 2));
@@ -147,28 +151,28 @@ namespace ii::kit {
     Color mix(const Color& a, const Color& b, float percentage) {
       const float rest = 1.0F - percentage;
       return Color{
-          .r = percentage * a.r + rest * b.r,
-          .g = percentage * a.g + rest * b.g,
-          .b = percentage * a.b + rest * b.b,
-          .a = percentage * a.a + rest * b.a,
+          .r = clamp01(percentage * a.r + rest * b.r),
+          .g = clamp01(percentage * a.g + rest * b.g),
+          .b = clamp01(percentage * a.b + rest * b.b),
+          .a = clamp01(percentage * a.a + rest * b.a),
       };
     }
 
     Color transparentize(const Color& color, float percentage) {
-      return Color{.r = color.r, .g = color.g, .b = color.b, .a = color.a * (1.0F - percentage)};
+      return Color{.r = clamp01(color.r), .g = clamp01(color.g), .b = clamp01(color.b), .a = clamp01(color.a * (1.0F - percentage))};
     }
 
     Color solveOverlayColor(const Color& base, const Color& target, float overlayOpacity) {
       if (overlayOpacity <= 0.0F) {
         // Nothing can be seen through an overlay that is not there; the QML divides by zero here.
-        return Color{.r = target.r, .g = target.g, .b = target.b, .a = 0.0F};
+        return Color{.r = clamp01(target.r), .g = clamp01(target.g), .b = clamp01(target.b), .a = 0.0F};
       }
       const float rest = 1.0F - overlayOpacity;
       return Color{
           .r = clamp01((target.r - base.r * rest) / overlayOpacity),
           .g = clamp01((target.g - base.g * rest) / overlayOpacity),
           .b = clamp01((target.b - base.b * rest) / overlayOpacity),
-          .a = overlayOpacity,
+          .a = clamp01(overlayOpacity),
       };
     }
 

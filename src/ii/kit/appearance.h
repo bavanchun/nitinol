@@ -154,8 +154,8 @@ namespace ii::kit {
 
   // end-4's Appearance singleton as a value: the palette, the colours derived from it and the options that
   // shaped them. Rounding, font sizes, curves, durations and fixed sizes are compile-time values in
-  // ii/kit/tokens.h. Widgets take a const Appearance& and never change it; a theme change builds a new one with
-  // resolve() and hands it over, which is the seam the theme store feeds.
+  // ii/kit/tokens.h. Widgets using an Appearance must not outlive it. A theme change rebuilds the widgets;
+  // existing widgets do not rebind to a new Appearance.
   class Appearance {
   public:
     // The palette of Appearance.qml with the default options.
