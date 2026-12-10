@@ -210,6 +210,10 @@ public:
   void addKeyboardLayoutPollFds(std::vector<pollfd>& fds) const;
   void dispatchKeyboardLayoutPoll(const std::vector<pollfd>& fds, std::size_t startIdx);
 
+  // Runs a Hyprland dispatcher: `lua` (a call such as `hl.dsp.focus({ workspace = "r+1" })`) when the configuration is
+  // Lua, otherwise `legacy` in the `hyprctl dispatch` form. False when the compositor is not Hyprland or refused.
+  bool dispatchHyprland(std::string_view lua, std::string_view legacy) const;
+
   bool requestSessionExit() const;
   bool setOutputPower(bool on) const;
   void setOutputPowerOffPending(bool pending) noexcept { m_outputPowerOffPending = pending; }

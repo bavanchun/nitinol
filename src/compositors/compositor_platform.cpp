@@ -1597,6 +1597,8 @@ std::vector<WorkspaceWindowAssignment> CompositorPlatform::workspaceWindowAssign
             .title = window.title,
             .x = window.x,
             .y = window.y,
+            .width = window.width,
+            .height = window.height,
             .minimizeState = window.minimizeState,
         }
     );
@@ -1771,6 +1773,16 @@ void CompositorPlatform::dispatchKeyboardLayoutPoll(const std::vector<pollfd>& f
   if (m_keyboardLayoutBackend != nullptr && m_keyboardLayoutBackend->pollFd() >= 0 && startIdx < fds.size()) {
     m_keyboardLayoutBackend->dispatchPoll(fds[startIdx].revents);
   }
+}
+
+bool CompositorPlatform::dispatchHyprland(std::string_view lua, std::string_view legacy) const {
+  if (compositors::detect() != compositors::CompositorKind::Hyprland) {
+    return false;
+  }
+  auto& runtime = m_runtimeRegistry->hyprland();
+  std::string command = "dispatch ";
+  command += runtime.configIsLua() ? lua : legacy;
+  return runtime.request(command).has_value();
 }
 
 bool CompositorPlatform::requestSessionExit() const {
