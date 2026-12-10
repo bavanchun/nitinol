@@ -3,7 +3,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -42,7 +42,10 @@ pub(super) struct Contents {
 /// Reads the whole file. `NotFound` is returned as-is so callers can treat a
 /// missing file differently from an unreadable one.
 pub(super) fn read(path: &Path) -> io::Result<Contents> {
-    let mut file = File::open(path)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() {
         return Err(io::Error::new(
@@ -74,7 +77,18 @@ pub(super) fn current_id(path: &Path) -> io::Result<Option<FileId>> {
 /// Resolves a symlinked config (dotfile managers do this) so the rename
 /// replaces the target and the link stays a link.
 pub(super) fn write_target(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    fs::canonicalize(path).unwrap_or_else(|_| {
+        fs::read_link(path).map_or_else(
+            |_| path.to_path_buf(),
+            |target| {
+                if target.is_absolute() {
+                    target
+                } else {
+                    path.parent().unwrap_or(Path::new(".")).join(target)
+                }
+            },
+        )
+    })
 }
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -82,11 +96,12 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// Replaces `target` with `bytes` atomically: readers see the old or the new
 /// content, never a partial file. A new file is created `0600`; an existing
 /// one keeps its permission bits.
-pub(super) fn atomic_write(target: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<()> {
+pub(super) fn prepare_write(target: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<PreparedWrite> {
     let dir = target
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
     let name = target
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "config path has no file name"))?
@@ -97,21 +112,44 @@ pub(super) fn atomic_write(target: &Path, bytes: &[u8], mode: Option<u32>) -> io
         TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
 
-    let result = (|| {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode.unwrap_or(0o600))
-            .open(&temp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&temp, target)?;
-        // Persist the rename itself.
-        File::open(dir)?.sync_all()
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temp);
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode.unwrap_or(0o600))
+        .open(&temp)?;
+    let prepared = PreparedWrite {
+        temp,
+        target: target.to_path_buf(),
+        dir: dir.to_path_buf(),
+    };
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    Ok(prepared)
+}
+
+pub(super) struct PreparedWrite {
+    temp: PathBuf,
+    target: PathBuf,
+    dir: PathBuf,
+}
+
+impl PreparedWrite {
+    pub fn commit(self) -> io::Result<()> {
+        fs::rename(&self.temp, &self.target)?;
+        if let Err(err) = File::open(&self.dir).and_then(|dir| dir.sync_all()) {
+            crate::report(format_args!("config directory sync failed after rename: {err}"));
+        }
+        Ok(())
     }
-    result
+}
+
+impl Drop for PreparedWrite {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temp);
+    }
+}
+
+#[cfg(test)]
+pub(super) fn atomic_write(target: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<()> {
+    prepare_write(target, bytes, mode)?.commit()
 }

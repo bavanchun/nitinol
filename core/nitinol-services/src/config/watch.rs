@@ -90,6 +90,17 @@ fn sleep_or_stop(stop: &OwnedFd, ms: i32) -> bool {
     poll(&mut fds, ms).is_some() && fds[0].revents == 0
 }
 
+fn target_path(path: &Path) -> Option<std::path::PathBuf> {
+    std::fs::canonicalize(path).ok().or_else(|| {
+        let link = std::fs::read_link(path).ok()?;
+        Some(if link.is_absolute() {
+            link
+        } else {
+            path.parent()?.join(link)
+        })
+    })
+}
+
 fn run(store: &ConfigStore, stop: &OwnedFd) {
     let Some(dir) = store.path().parent().map(Path::to_path_buf) else {
         return;
@@ -111,6 +122,21 @@ fn run(store: &ConfigStore, stop: &OwnedFd) {
                     | WatchMask::DELETE_SELF
                     | WatchMask::MOVE_SELF,
             )?;
+            if let Some(target) = target_path(store.path())
+                && let Some(parent) = target.parent()
+                && parent != dir
+            {
+                inotify.watches().add(
+                    parent,
+                    WatchMask::CLOSE_WRITE
+                        | WatchMask::MOVED_TO
+                        | WatchMask::MOVED_FROM
+                        | WatchMask::CREATE
+                        | WatchMask::DELETE
+                        | WatchMask::DELETE_SELF
+                        | WatchMask::MOVE_SELF,
+                )?;
+            }
             Ok(inotify)
         }) {
             Ok(inotify) => inotify,
@@ -127,7 +153,8 @@ fn run(store: &ConfigStore, stop: &OwnedFd) {
         };
         // Anything written between the initial load and the watch.
         store.reload();
-        if !watch_until_lost(store, stop, inotify, &name) {
+        let target_name = target_path(store.path()).and_then(|p| p.file_name().map(OsString::from));
+        if !watch_until_lost(store, stop, inotify, &name, target_name.as_ref()) {
             return;
         }
         store.reload();
@@ -141,7 +168,7 @@ struct Drained {
 }
 
 /// Reads every pending event without blocking.
-fn drain(inotify: &mut Inotify, buffer: &mut [u8], name: &OsString) -> Drained {
+fn drain(inotify: &mut Inotify, buffer: &mut [u8], name: &OsString, target_name: Option<&OsString>) -> Drained {
     let mut drained = Drained::default();
     loop {
         let events = match inotify.read_events(buffer) {
@@ -161,7 +188,11 @@ fn drain(inotify: &mut Inotify, buffer: &mut [u8], name: &OsString) -> Drained {
                 drained.lost = true;
             }
             // Overflow means events were dropped: re-read to be safe.
-            if event.mask.contains(EventMask::Q_OVERFLOW) || event.name.is_some_and(|n| n == name.as_os_str()) {
+            if event.mask.contains(EventMask::Q_OVERFLOW)
+                || event
+                    .name
+                    .is_some_and(|n| n == name.as_os_str() || target_name.is_some_and(|target| n == target.as_os_str()))
+            {
                 drained.relevant = true;
             }
         }
@@ -170,7 +201,13 @@ fn drain(inotify: &mut Inotify, buffer: &mut [u8], name: &OsString) -> Drained {
 
 /// Returns false when asked to stop, true when the watch was lost (directory
 /// moved or removed) and must be re-established.
-fn watch_until_lost(store: &ConfigStore, stop: &OwnedFd, mut inotify: Inotify, name: &OsString) -> bool {
+fn watch_until_lost(
+    store: &ConfigStore,
+    stop: &OwnedFd,
+    mut inotify: Inotify,
+    name: &OsString,
+    target_name: Option<&OsString>,
+) -> bool {
     let mut buffer = [0u8; 4096];
     loop {
         let mut fds = [pollfd(stop.as_raw_fd()), pollfd(inotify.as_raw_fd())];
@@ -181,7 +218,7 @@ fn watch_until_lost(store: &ConfigStore, stop: &OwnedFd, mut inotify: Inotify, n
         if fds[0].revents != 0 {
             return false;
         }
-        let mut seen = drain(&mut inotify, &mut buffer, name);
+        let mut seen = drain(&mut inotify, &mut buffer, name, target_name);
         // Let a multi-step writer finish: wait until the directory is quiet.
         while seen.relevant && !seen.lost {
             let mut quiet = [pollfd(stop.as_raw_fd()), pollfd(inotify.as_raw_fd())];
@@ -191,7 +228,7 @@ fn watch_until_lost(store: &ConfigStore, stop: &OwnedFd, mut inotify: Inotify, n
             if quiet[1].revents == 0 {
                 break;
             }
-            let more = drain(&mut inotify, &mut buffer, name);
+            let more = drain(&mut inotify, &mut buffer, name, target_name);
             seen.lost |= more.lost;
         }
         if seen.lost {
@@ -199,6 +236,7 @@ fn watch_until_lost(store: &ConfigStore, stop: &OwnedFd, mut inotify: Inotify, n
         }
         if seen.relevant {
             store.reload();
+            return true; // Re-resolve the target after changes to the symlink.
         }
     }
 }

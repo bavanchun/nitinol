@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <type_traits>
+#include <utility>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -11,8 +13,9 @@ namespace noctalia::core_bridge {
   // written in end-4's format while Quickshell (qs) keeps running and rewrites the same file.
   //
   // The Rust core watches the file and wakes the main loop; whoever handles that wake calls
-  // refresh(), which pulls the new snapshot. The core must be started (RustPollSource::start) before
-  // open(), and stopped (which closes the service too) after the store is no longer used.
+  // refresh(), which pulls the new snapshot. If opened before the core starts, starting it
+  // signals any pending events. After each
+  // eventfd drain, call refresh() to consume the config events. Stopping the core closes the service.
   //
   // The snapshot is the end-4 defaults with the file merged on top, so a key missing from the file
   // reads as its default. A malformed file never replaces it: the last good snapshot stays and the
@@ -43,7 +46,7 @@ namespace noctalia::core_bridge {
     // Stops watching. Idempotent; the last snapshot stays readable.
     void close();
 
-    [[nodiscard]] bool isOpen() const noexcept { return m_open; }
+    [[nodiscard]] bool isOpen() const;
     [[nodiscard]] Status status() const noexcept { return m_status; }
     [[nodiscard]] std::uint64_t generation() const noexcept { return m_generation; }
     // The effective configuration: an object once open (empty before).
@@ -53,6 +56,17 @@ namespace noctalia::core_bridge {
     template <typename T> [[nodiscard]] T value(std::string_view pointer, T fallback) const {
       try {
         if (const auto* node = find(pointer); node != nullptr) {
+          if constexpr (std::is_same_v<T, int> || std::is_same_v<T, unsigned>) {
+            if (node->is_number_unsigned()) {
+              const auto n = node->get<std::uint64_t>();
+              if (!std::in_range<T>(n)) return fallback;
+            } else if (node->is_number_integer()) {
+              const auto n = node->get<std::int64_t>();
+              if (!std::in_range<T>(n)) return fallback;
+            } else {
+              return fallback;
+            }
+          }
           return node->get<T>();
         }
       } catch (const nlohmann::json::exception&) {
@@ -72,7 +86,7 @@ namespace noctalia::core_bridge {
     [[nodiscard]] const nlohmann::json* find(std::string_view pointer) const;
     void pullSnapshot();
 
-    bool m_open = false;
+    mutable bool m_open = false;
     Status m_status = Status::Closed;
     std::uint64_t m_generation = 0;
     nlohmann::json m_json = nlohmann::json::object();

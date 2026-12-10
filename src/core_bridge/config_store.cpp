@@ -31,9 +31,10 @@ namespace noctalia::core_bridge {
   std::string ConfigStore::defaultPath() { return std::string(config_default_path()); }
 
   bool ConfigStore::open(std::string path) {
-    if (m_open) {
+    if (isOpen()) {
       return true;
     }
+    m_open = false;
     if (path.empty()) {
       path = defaultPath();
     }
@@ -52,17 +53,27 @@ namespace noctalia::core_bridge {
     return true;
   }
 
+  bool ConfigStore::isOpen() const {
+    if (m_open && config_snapshot().status == ConfigStatus::Closed) {
+      m_open = false;
+    }
+    return m_open;
+  }
+
   void ConfigStore::close() {
     if (!m_open) {
       return;
     }
-    config_close();
+    if (isOpen()) {
+      config_close();
+    }
     m_open = false;
   }
 
   ConfigStore::Changes ConfigStore::refresh() {
     Changes changes;
-    if (!m_open) {
+    if (!isOpen()) {
+      m_open = false;
       return changes;
     }
     const std::uint32_t events = config_take_events();
@@ -75,7 +86,8 @@ namespace noctalia::core_bridge {
   }
 
   int ConfigStore::set(const std::string& dottedKey, const nlohmann::json& value) {
-    if (!m_open) {
+    if (!isOpen()) {
+      m_open = false;
       return -ENODEV;
     }
     const int rc = config_set(dottedKey, value.dump());

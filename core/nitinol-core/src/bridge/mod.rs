@@ -105,7 +105,13 @@ fn core_start() -> i32 {
         || {
             fault_point("core_start");
             match runtime::start() {
-                Ok(fd) => fd.into_raw_fd(),
+                Ok(fd) => {
+                    // Events may have accumulated while the runtime was stopped.
+                    if config::has_events() {
+                        runtime::wake_main_loop();
+                    }
+                    fd.into_raw_fd()
+                }
                 Err(err) => {
                     crate::report(format_args!("core_start failed: {err}"));
                     -err.errno()

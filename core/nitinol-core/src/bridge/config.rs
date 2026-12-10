@@ -79,6 +79,10 @@ pub(super) fn config_open(path: &str) -> i32 {
     )
 }
 
+pub(super) fn has_events() -> bool {
+    service().as_ref().is_some_and(|running| running.store().has_events())
+}
+
 /// Also called by `core_stop`.
 pub(super) fn close() {
     // Dropping the service joins the watcher; take it out of the lock first so

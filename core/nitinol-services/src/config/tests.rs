@@ -427,3 +427,139 @@ fn default_path_prefers_xdg_and_ignores_relative_values() {
         Path::new("/home/someone/.config/illogical-impulse/config.json")
     );
 }
+
+#[test]
+fn untouched_numbers_keep_digits_with_exponent_normalization() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("config.json");
+    let numbers = r#"[1,-42,184467440737095516160000,1e2,0.1,1.0,1.2345678901234567]"#;
+    fs::write(&path, format!(r#"{{"numbers":{numbers},"name":"é"}}"#)).unwrap();
+    open(&path).set("osk.layout", r#""us""#).unwrap();
+    let output = fs::read_to_string(path).unwrap();
+    let parsed: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(parsed["numbers"].to_string(), numbers.replace("1e2", "1e+2"));
+    for literal in ["184467440737095516160000", "1e+2", "0.1", "1.0", "1.2345678901234567"] {
+        assert!(output.contains(literal));
+    }
+    assert_eq!(parsed["name"], "é");
+}
+
+#[test]
+fn missing_parent_is_created_privately_on_first_write() {
+    let dir = TempDir::new().unwrap();
+    let parent = dir.path().join("new");
+    let path = parent.join("config.json");
+    open(&path).set("osk.layout", r#""us""#).unwrap();
+    assert_eq!(fs::metadata(parent).unwrap().permissions().mode() & 0o777, 0o700);
+    assert_eq!(read_json(&path)["osk"]["layout"], "us");
+}
+
+#[test]
+fn scalar_ancestor_is_not_overwritten() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("config.json");
+    let original = r#"{"tray":"keep"}"#;
+    fs::write(&path, original).unwrap();
+    assert!(matches!(
+        open(&path).set("tray.pinnedItems", "[]"),
+        Err(SetError::FileMalformed)
+    ));
+    assert_eq!(fs::read_to_string(path).unwrap(), original);
+}
+
+#[test]
+fn repeated_changes_wake_even_when_events_remain_pending() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("config.json");
+    let (wake, wakes) = counting_wake();
+    let store = ConfigStore::open(path.clone(), wake).unwrap();
+    fs::write(&path, r#"{"n":1}"#).unwrap();
+    store.reload();
+    fs::write(&path, r#"{"n":2}"#).unwrap();
+    store.reload();
+    assert_eq!(wakes.load(Ordering::SeqCst), 2);
+    assert_eq!(store.take_events(), EVENT_CHANGED);
+}
+
+#[test]
+fn symlink_target_replacements_are_watched() {
+    let dir = TempDir::new().unwrap();
+    let target_dir = dir.path().join("target");
+    fs::create_dir(&target_dir).unwrap();
+    let target = target_dir.join("other.json");
+    let link = dir.path().join("config.json");
+    fs::write(&target, "{}").unwrap();
+    symlink(&target, &link).unwrap();
+    let service = ConfigService::start(link, counting_wake().0).unwrap();
+    qs_rewrite(&target, |doc| {
+        doc.insert("external".into(), json!(true));
+    });
+    wait_for("symlink target rewrite", || {
+        service.store().snapshot().json.contains("\"external\":true")
+    });
+    fs::remove_file(&target).unwrap();
+    wait_for("symlink target removal", || {
+        service.store().snapshot().status == Status::Defaults
+    });
+    fs::write(&target, r#"{"restored":true}"#).unwrap();
+    wait_for("symlink target recreation", || {
+        service.store().snapshot().json.contains("\"restored\":true")
+    });
+}
+
+#[test]
+fn fifo_is_rejected_without_blocking() {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("config.json");
+    let name = CString::new(path.as_os_str().as_bytes()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    assert_eq!(open(&path).snapshot().status, Status::Malformed);
+}
+
+#[test]
+fn concurrent_reloads_cannot_publish_an_older_snapshot_last() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("config.json");
+    fs::write(&path, r#"{"version":1}"#).unwrap();
+    let store = open(&path);
+    let (read_tx, read_rx) = std::sync::mpsc::channel();
+    let (resume_tx, resume_rx) = std::sync::mpsc::channel();
+    let mut first_read = true;
+    *lock(&store.before_publish) = Some(Box::new(move || {
+        if first_read {
+            first_read = false;
+            read_tx.send(()).unwrap();
+            resume_rx.recv().unwrap();
+        }
+    }));
+    let first_store = Arc::clone(&store);
+    let first = thread::spawn(move || first_store.reload());
+    read_rx.recv().unwrap();
+    fs::write(&path, r#"{"version":2}"#).unwrap();
+    let second_store = Arc::clone(&store);
+    let second = thread::spawn(move || second_store.reload());
+    resume_tx.send(()).unwrap();
+    first.join().unwrap();
+    second.join().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&store.snapshot().json).unwrap()["version"],
+        2
+    );
+}
+
+#[test]
+fn reserved_number_marker_is_never_mistaken_for_user_data() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("config.json");
+    let original = r#"{"other":{"$serde_json::private::Number":"123"}}"#;
+    fs::write(&path, original).unwrap();
+    let store = open(&path);
+    assert_eq!(store.snapshot().status, Status::Malformed);
+    assert!(matches!(
+        store.set("osk.layout", r#""us""#),
+        Err(SetError::FileMalformed)
+    ));
+    assert_eq!(fs::read_to_string(path).unwrap(), original);
+}

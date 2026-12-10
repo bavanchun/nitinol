@@ -90,10 +90,13 @@ namespace {
   void ownedKeyWritePreservesTheRest() {
     TempDir dir;
     const fs::path file = dir.path / "config.json";
-    replaceFile(file, R"({"zeta":{"deep":[1,2]},"bar":{"bottom":true},"tray":{"pinnedItems":["a"]}})");
+    replaceFile(file, R"({"zeta":{"deep":[1,2]},"bar":{"bottom":true},"tray":{"pinnedItems":["a"]},"nums":[-1,1.5,4294967296]})");
     ConfigStore store;
     TEST_CHECK(store.open(file.string()));
     TEST_CHECK(store.status() == ConfigStore::Status::Loaded);
+    TEST_CHECK(store.value<unsigned>("/nums/0", 9) == 9);
+    TEST_CHECK(store.value<int>("/nums/1", 9) == 9);
+    TEST_CHECK(store.value<int>("/nums/2", 9) == 9);
     TEST_CHECK(store.value<bool>("/bar/bottom", false));
 
     TEST_CHECK(store.set("tray.pinnedItems", nlohmann::json::array({"x", "y"})) == 0);
@@ -104,6 +107,22 @@ namespace {
     TEST_CHECK(onDisk["tray"]["pinnedItems"] == nlohmann::json::array({"x", "y"}));
     TEST_CHECK(onDisk["zeta"]["deep"] == nlohmann::json::array({1, 2}));
     TEST_CHECK(onDisk["bar"]["bottom"] == true);
+  }
+
+  void openingBeforeCoreStartSignalsPendingChanges() {
+    TempDir dir;
+    ConfigStore store;
+    TEST_CHECK(store.open((dir.path / "config.json").string()));
+    TEST_CHECK(store.set("osk.layout", "us") == 0);
+    RustPollSource source;
+    TEST_CHECK(source.start());
+    std::vector<pollfd> fds;
+    const auto start = source.addPollFds(fds);
+    TEST_CHECK(::poll(fds.data(), fds.size(), 1000) > 0);
+    source.dispatch(fds, start);
+    TEST_CHECK(store.refresh().changed);
+    source.stop();
+    TEST_CHECK(!store.isOpen());
   }
 
   void otherWriterIsSeenAndMalformedIsKept() {
@@ -135,6 +154,7 @@ namespace {
 
     // Stopping the core also stops the config service: the store is closed under it.
     source.stop();
+    TEST_CHECK(!store.isOpen());
     TEST_CHECK(store.set("osk.layout", "us") == -ENODEV);
     store.close();
   }
@@ -144,6 +164,7 @@ namespace {
 int main() {
   defaultsOnMissingFile();
   ownedKeyWritePreservesTheRest();
+  openingBeforeCoreStartSignalsPendingChanges();
   otherWriterIsSeenAndMalformedIsKept();
   return 0;
 }
