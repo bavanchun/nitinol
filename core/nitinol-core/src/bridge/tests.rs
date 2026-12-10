@@ -1,12 +1,19 @@
 //! Lifecycle tests of the bridge entry points (the same functions C++ calls,
 //! minus the generated `cxx` shim).
 
+use std::sync::Arc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use nitinol_services::weather::{Fetch, Timing};
 
 use super::config::{config_close, config_default_path, config_open, config_set, config_snapshot, config_take_events};
-use super::ffi::ConfigStatus;
+use super::ffi::{ConfigStatus, ThemeStatus, WeatherStatus};
+use super::theme::{theme_close, theme_default_path, theme_open, theme_snapshot, theme_take_events};
+use super::weather::{
+    TEST_TRANSPORT, weather_close, weather_open, weather_set_policy, weather_snapshot, weather_take_events,
+};
 use super::{START_PANICKED, core_start, core_stop, core_take_heartbeats, core_version};
 use crate::runtime::{HEARTBEAT_PERIOD, test_hooks};
 
@@ -280,5 +287,198 @@ fn config_entry_points_follow_the_documented_contract() {
     core_stop();
     assert_eq!(config_snapshot().status, ConfigStatus::Closed);
     assert_eq!(test_hooks::live_threads(), 0);
+    close(fd);
+}
+
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn role(snapshot: &super::ffi::ThemeSnapshot, name: &str) -> Option<u32> {
+    snapshot.roles.iter().find(|r| r.name == name).map(|r| r.argb)
+}
+
+#[test]
+fn theme_entry_points_follow_the_documented_contract() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    // Neither the directory nor the file exists yet.
+    let path = dir.path().join("generated").join("colors.json");
+    let path_str = path.to_str().unwrap();
+
+    assert_eq!(theme_snapshot().status, ThemeStatus::Closed);
+    assert_eq!(theme_snapshot().generation, 0);
+    assert!(theme_snapshot().roles.is_empty());
+    assert_eq!(theme_take_events(), 0);
+    assert_eq!(theme_open(""), -libc::EINVAL);
+    theme_close(); // not open: no-op
+
+    let fd = core_start();
+    assert!(fd >= 0);
+    assert_eq!(theme_open(path_str), 0);
+    assert_eq!(theme_open(path_str), -libc::EALREADY);
+    let snap = theme_snapshot();
+    assert_eq!(snap.status, ThemeStatus::Defaults);
+    assert!(snap.dark_mode);
+    assert!(snap.roles.len() >= 60);
+    assert_eq!(role(&snap, "background"), Some(0xff14_1313));
+    let before = snap.generation;
+    let _ = drain(fd);
+
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let temporary = path.with_extension("tmp");
+    std::fs::write(&temporary, r##"{"background": "#fef7ff", "primary": "#6750a4"}"##).unwrap();
+    std::fs::rename(&temporary, &path).unwrap();
+    wait_for("the palette", || theme_snapshot().status == ThemeStatus::Loaded);
+    assert!(
+        poll_readable(fd, Duration::from_secs(2)),
+        "a change wakes the main loop"
+    );
+    assert!(drain(fd).is_some());
+    assert_eq!(theme_take_events(), 1);
+    assert_eq!(theme_take_events(), 0);
+    let snap = theme_snapshot();
+    assert!(snap.generation > before);
+    assert!(!snap.dark_mode);
+    assert_eq!(role(&snap, "primary"), Some(0xff67_50a4));
+
+    // A broken file keeps the last good palette.
+    std::fs::write(&path, "{ broken").unwrap();
+    wait_for("malformed file", || theme_snapshot().status == ThemeStatus::Malformed);
+    assert_eq!(role(&theme_snapshot(), "primary"), Some(0xff67_50a4));
+    assert_eq!(theme_take_events(), 2);
+
+    arm_fault("theme_snapshot");
+    assert_eq!(theme_snapshot().status, ThemeStatus::Closed);
+    arm_fault("theme_open");
+    assert_eq!(theme_open(path_str), -libc::ENOTRECOVERABLE);
+    arm_fault("theme_take_events");
+    assert_eq!(theme_take_events(), 0);
+    arm_fault("theme_default_path");
+    assert_eq!(theme_default_path(), "");
+
+    core_stop();
+    assert_eq!(theme_snapshot().status, ThemeStatus::Closed);
+    close(fd);
+}
+
+const J1: &str = r#"{"current_condition": [{"temp_C": "24", "temp_F": "75", "humidity": "78"}],
+  "nearest_area": [{"areaName": [{"value": "Testville"}]}]}"#;
+
+fn canned_transport() -> (Fetch, Timing) {
+    let fetch: Fetch = Arc::new(|_request| Box::pin(async { Ok(J1.as_bytes().to_vec()) }));
+    (fetch, Timing::default())
+}
+
+#[test]
+fn weather_entry_points_follow_the_documented_contract() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let config_path = dir.path().join("config.json");
+    let hosts = vec!["wttr.in".to_owned()];
+    let none: Vec<String> = Vec::new();
+
+    // Closed: harmless defaults.
+    assert_eq!(weather_snapshot().status, WeatherStatus::Closed);
+    assert_eq!(weather_snapshot().generation, 0);
+    assert_eq!(weather_take_events(), 0);
+    assert_eq!(weather_set_policy(&hosts, false), -libc::ENODEV);
+    assert_eq!(weather_open(&hosts, false), -libc::ENODEV, "needs the config service");
+    weather_close(); // not open: no-op
+
+    let fd = core_start();
+    assert!(fd >= 0);
+    // Weather is off unless end-4's config enables it.
+    assert_eq!(config_open(config_path.to_str().unwrap()), 0);
+    *TEST_TRANSPORT.lock().unwrap() = Some(canned_transport());
+    assert_eq!(weather_open(&hosts, false), 0);
+    assert_eq!(weather_open(&hosts, false), -libc::EALREADY);
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(weather_snapshot().status, WeatherStatus::Off);
+    assert_eq!(weather_snapshot().data.temp, "");
+
+    // Enabling in the config file is followed live.
+    let _ = drain(fd);
+    std::fs::write(
+        &config_path,
+        r#"{"bar": {"weather": {"enable": true, "city": "Rome"}}}"#,
+    )
+    .unwrap();
+    wait_for("data", || weather_snapshot().status == WeatherStatus::Ready);
+    let snap = weather_snapshot();
+    assert_eq!(snap.data.temp, "24°C");
+    assert_eq!(snap.data.city, "Testville");
+    assert_eq!(snap.data.humidity, "78%");
+    assert!(snap.fetched_unix > 1_700_000_000);
+    assert!(
+        poll_readable(fd, Duration::from_secs(2)),
+        "a change wakes the main loop"
+    );
+    assert!(drain(fd).is_some());
+    assert_eq!(weather_take_events(), 1);
+    assert_eq!(weather_take_events(), 0);
+
+    // An empty allowlist does not block weather; offline mode does.
+    assert_eq!(weather_set_policy(&none, false), 0);
+    assert_eq!(weather_snapshot().status, WeatherStatus::Ready);
+    assert_eq!(weather_set_policy(&none, true), 0);
+    wait_for("blocked", || weather_snapshot().status == WeatherStatus::Blocked);
+    assert_eq!(weather_snapshot().data.temp, "");
+    assert_eq!(weather_set_policy(&hosts, true), 0);
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(weather_snapshot().status, WeatherStatus::Blocked);
+    assert_eq!(weather_set_policy(&hosts, false), 0);
+    wait_for("data again", || weather_snapshot().status == WeatherStatus::Ready);
+
+    // Panics never escape.
+    arm_fault("weather_snapshot");
+    assert_eq!(weather_snapshot().status, WeatherStatus::Closed);
+    arm_fault("weather_set_policy");
+    assert_eq!(weather_set_policy(&hosts, false), -libc::ENOTRECOVERABLE);
+    arm_fault("weather_open");
+    assert_eq!(weather_open(&hosts, false), -libc::ENOTRECOVERABLE);
+    arm_fault("weather_take_events");
+    assert_eq!(weather_take_events(), 0);
+
+    // Closing the config service closes weather, which follows it.
+    config_close();
+    assert_eq!(weather_snapshot().status, WeatherStatus::Closed);
+    assert_eq!(weather_set_policy(&hosts, false), -libc::ENODEV);
+
+    // core_stop closes it as well.
+    assert_eq!(config_open(config_path.to_str().unwrap()), 0);
+    assert_eq!(weather_open(&hosts, false), 0);
+    core_stop();
+    assert_eq!(weather_snapshot().status, WeatherStatus::Closed);
+    assert_eq!(config_snapshot().status, ConfigStatus::Closed);
+    *TEST_TRANSPORT.lock().unwrap() = None;
+    close(fd);
+}
+
+#[test]
+fn weather_with_the_real_transport_stays_silent_when_blocked() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let config_path = dir.path().join("config.json");
+    std::fs::write(
+        &config_path,
+        r#"{"bar": {"weather": {"enable": true, "city": "Rome"}}}"#,
+    )
+    .unwrap();
+    *TEST_TRANSPORT.lock().unwrap() = None;
+
+    let fd = core_start();
+    assert!(fd >= 0);
+    assert_eq!(config_open(config_path.to_str().unwrap()), 0);
+    // Offline mode prevents a request even though weather is enabled.
+    assert_eq!(weather_open(&Vec::new(), true), 0);
+    wait_for("blocked", || weather_snapshot().status == WeatherStatus::Blocked);
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(weather_snapshot().status, WeatherStatus::Blocked);
+    core_stop();
     close(fd);
 }

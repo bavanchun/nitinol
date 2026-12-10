@@ -23,7 +23,6 @@
 //! deep-merged on top, which is what `qs` shows for keys missing from the file.
 
 mod file;
-mod watch;
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +32,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Map, Value};
+
+use crate::watch::Watcher;
 
 /// end-4's defaults (`tools/config-defaults-extract.py` regenerates them).
 const DEFAULTS_JSON: &str = include_str!("../../../../reference/end4/defaults/config.json");
@@ -101,6 +102,31 @@ impl From<io::Error> for SetError {
 /// Called (from any thread) when an event is pending.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
+/// Called (from the thread that applied the change, with no lock of the store
+/// held) after the effective configuration changed. It must be quick, and must
+/// not call `reload` or `set`.
+pub type Listener = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Default)]
+struct Listeners {
+    next_id: u64,
+    entries: Vec<(u64, Listener)>,
+}
+
+/// Keeps a listener registered; dropping it unregisters the listener.
+pub struct Subscription {
+    listeners: std::sync::Weak<Mutex<Listeners>>,
+    id: u64,
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        if let Some(listeners) = self.listeners.upgrade() {
+            lock(&listeners).entries.retain(|(id, _)| *id != self.id);
+        }
+    }
+}
+
 struct State {
     effective: Value,
     json: String,
@@ -113,6 +139,7 @@ pub struct ConfigStore {
     path: PathBuf,
     defaults: Value,
     wake: Wake,
+    listeners: Arc<Mutex<Listeners>>,
     state: Mutex<State>,
     /// Serialises this process's writers; the other process is handled by
     /// the re-read and compare in `set`.
@@ -224,6 +251,7 @@ impl ConfigStore {
             }),
             defaults,
             wake,
+            listeners: Arc::default(),
             write_lock: Mutex::new(()),
             reload_lock: Mutex::new(()),
             #[cfg(test)]
@@ -255,6 +283,24 @@ impl ConfigStore {
         std::mem::take(&mut lock(&self.state).events)
     }
 
+    /// Runs `read` on the effective configuration (an object) without copying it.
+    pub fn with_effective<R>(&self, read: impl FnOnce(&Value) -> R) -> R {
+        read(&lock(&self.state).effective)
+    }
+
+    /// Registers `listener` to be called after each change of the effective
+    /// configuration. The first load is not a change.
+    pub fn subscribe(&self, listener: Listener) -> Subscription {
+        let mut listeners = lock(&self.listeners);
+        let id = listeners.next_id;
+        listeners.next_id += 1;
+        listeners.entries.push((id, listener));
+        Subscription {
+            listeners: Arc::downgrade(&self.listeners),
+            id,
+        }
+    }
+
     /// Whether events are waiting for a consumer.
     pub fn has_events(&self) -> bool {
         lock(&self.state).events != 0
@@ -282,6 +328,7 @@ impl ConfigStore {
         }
         let mut state = lock(&self.state);
         let mut pending = false;
+        let mut changed = false;
         match outcome {
             Ok((effective, status)) => {
                 let json = effective.to_string();
@@ -292,6 +339,7 @@ impl ConfigStore {
                     state.generation += 1;
                     state.events |= EVENT_CHANGED;
                     pending = true;
+                    changed = true;
                 }
             }
             Err(reason) => {
@@ -310,6 +358,16 @@ impl ConfigStore {
         drop(state);
         if pending {
             (self.wake)();
+        }
+        if changed {
+            let listeners: Vec<Listener> = lock(&self.listeners)
+                .entries
+                .iter()
+                .map(|(_, f)| Arc::clone(f))
+                .collect();
+            for listener in listeners {
+                listener();
+            }
         }
     }
 
@@ -366,13 +424,18 @@ impl ConfigStore {
 /// the watcher thread.
 pub struct ConfigService {
     store: Arc<ConfigStore>,
-    _watcher: watch::Watcher,
+    _watcher: Watcher,
 }
 
 impl ConfigService {
     pub fn start(path: PathBuf, wake: Wake) -> io::Result<Self> {
         let store = ConfigStore::open(path, wake)?;
-        let watcher = watch::Watcher::spawn(Arc::clone(&store))?;
+        let reloading = Arc::clone(&store);
+        let watcher = Watcher::spawn(
+            "config",
+            store.path().to_path_buf(),
+            Arc::new(move || reloading.reload()),
+        )?;
         Ok(ConfigService {
             store,
             _watcher: watcher,
@@ -381,5 +444,11 @@ impl ConfigService {
 
     pub fn store(&self) -> &ConfigStore {
         &self.store
+    }
+
+    /// The store itself, for services that follow the configuration. It stays
+    /// usable after the service stops, but is then no longer kept current.
+    pub fn shared_store(&self) -> Arc<ConfigStore> {
+        Arc::clone(&self.store)
     }
 }
