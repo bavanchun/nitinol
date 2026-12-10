@@ -5,6 +5,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use super::config::{config_close, config_default_path, config_open, config_set, config_snapshot, config_take_events};
+use super::ffi::ConfigStatus;
 use super::{START_PANICKED, core_start, core_stop, core_take_heartbeats, core_version};
 use crate::runtime::{HEARTBEAT_PERIOD, test_hooks};
 
@@ -127,7 +129,10 @@ fn rust_threads_block_all_signals() {
     core_stop();
     close(fd);
     let (after, unblocked_seen) = test_hooks::signal_masks();
-    assert!(after >= before + 2, "runtime and blocking threads must both record their mask");
+    assert!(
+        after >= before + 2,
+        "runtime and blocking threads must both record their mask"
+    );
     assert!(!unblocked_seen, "a Rust thread ran with a signal unblocked");
 }
 
@@ -138,7 +143,10 @@ fn caller_signal_mask_is_restored() {
         let mut set = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
         // SAFETY: query only; initialised on success.
         unsafe {
-            assert_eq!(libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), set.as_mut_ptr()), 0);
+            assert_eq!(
+                libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), set.as_mut_ptr()),
+                0
+            );
             (1..libc::SIGRTMIN())
                 .map(|sig| libc::sigismember(set.as_ptr(), sig))
                 .collect::<Vec<_>>()
@@ -183,7 +191,10 @@ fn panics_never_escape_entry_points() {
 
     arm_fault("core_start");
     assert_eq!(core_start(), START_PANICKED);
-    assert!(test_hooks::rust_wake_fd().is_none(), "a panicked start must not leave a runtime");
+    assert!(
+        test_hooks::rust_wake_fd().is_none(),
+        "a panicked start must not leave a runtime"
+    );
     assert_eq!(test_hooks::live_threads(), 0);
 
     arm_fault("core_version");
@@ -205,4 +216,69 @@ fn panics_never_escape_entry_points() {
     assert_eq!(test_hooks::live_threads(), 0);
     close(fd);
     assert_eq!(core_version(), env!("CARGO_PKG_VERSION"));
+}
+
+#[test]
+fn config_entry_points_follow_the_documented_contract() {
+    let _serial = serial();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    let path_str = path.to_str().unwrap();
+
+    // Closed: harmless defaults.
+    assert_eq!(config_snapshot().status, ConfigStatus::Closed);
+    assert_eq!(config_snapshot().generation, 0);
+    assert_eq!(config_take_events(), 0);
+    assert_eq!(config_set("tray.pinnedItems", "[]"), -libc::ENODEV);
+    assert_eq!(config_open(""), -libc::EINVAL);
+    config_close(); // not open: no-op
+
+    let fd = core_start();
+    assert!(fd >= 0);
+    assert_eq!(config_open(path_str), 0);
+    assert_eq!(config_open(path_str), -libc::EALREADY);
+    let snap = config_snapshot();
+    assert_eq!(snap.status, ConfigStatus::Defaults);
+    assert!(snap.generation >= 1 && snap.json.starts_with('{'));
+
+    assert_eq!(config_set("tray.pinnedItems", r#"["a"]"#), 0);
+    assert_eq!(config_set("bar.bottom", "true"), -libc::EPERM);
+    assert_eq!(config_set("tray.pinnedItems", "{oops"), -libc::EINVAL);
+    assert!(
+        poll_readable(fd, Duration::from_secs(2)),
+        "a change wakes the main loop"
+    );
+    assert!(drain(fd).is_some());
+    assert_eq!(config_take_events(), 1);
+    assert_eq!(config_snapshot().status, ConfigStatus::Loaded);
+
+    // A broken file keeps the last good snapshot and is refused for writes.
+    let good = config_snapshot().json;
+    std::fs::write(&path, "{ broken").unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while config_snapshot().status != ConfigStatus::Malformed {
+        assert!(std::time::Instant::now() < deadline, "malformed file was not noticed");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(config_snapshot().json, good);
+    assert_eq!(config_set("osk.layout", r#""us""#), -libc::EBADMSG);
+    assert_eq!(std::fs::read(&path).unwrap(), b"{ broken");
+
+    // Panics never escape.
+    arm_fault("config_snapshot");
+    assert_eq!(config_snapshot().status, ConfigStatus::Closed);
+    arm_fault("config_set");
+    assert_eq!(config_set("osk.layout", r#""us""#), -libc::ENOTRECOVERABLE);
+    arm_fault("config_open");
+    assert_eq!(config_open(path_str), -libc::ENOTRECOVERABLE);
+    arm_fault("config_take_events");
+    assert_eq!(config_take_events(), 0);
+    arm_fault("config_default_path");
+    assert_eq!(config_default_path(), "");
+
+    // core_stop closes the config service too.
+    core_stop();
+    assert_eq!(config_snapshot().status, ConfigStatus::Closed);
+    assert_eq!(test_hooks::live_threads(), 0);
+    close(fd);
 }
