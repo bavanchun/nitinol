@@ -120,9 +120,9 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 
 ### 1.2 Nhánh B: lõi Rust (song song với A sau khi chốt file cầu nối)
 
-- [ ] Chốt các file `bridge/*.rs` trước (kiểu dữ liệu, hàm snapshot, mã sự kiện).
-- [ ] `config`: đọc, theo dõi, ghi nguyên tử; test khứ hồi trên tệp mặc định sinh ra và trên tệp có khóa lạ; test hai bên cùng ghi.
-- [ ] `persistent`, `theme`, `weather`, `hyprsunset`.
+- [x] Chốt các file `bridge/*.rs` trước (kiểu dữ liệu, hàm snapshot, mã sự kiện): đã chốt cho `config` (`bridge/config.rs`, kiểu chung trong `bridge/mod.rs`; cxxbridge chỉ đọc `mod.rs` nên kiểu `ConfigStatus/ConfigSnapshot` nằm ở đó). `theme` và `weather` chốt khi làm.
+- [x] `config`: đọc, theo dõi, ghi nguyên tử; test khứ hồi trên tệp mặc định sinh ra và trên tệp có khóa lạ; test hai bên cùng ghi.
+- [ ] `theme`, `weather` (không làm `persistent`, `hyprsunset`: xem "Chốt sau khảo sát 1.0").
 
 ### 1.3 Nhánh C: kit, đa ngôn ngữ, bar
 

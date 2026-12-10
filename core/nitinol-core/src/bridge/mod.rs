@@ -8,6 +8,7 @@
 //! and returns the entry point's documented error value. A panic never unwinds
 //! into C++ (cxx would abort the process if it did).
 
+mod config;
 mod guard;
 #[cfg(test)]
 mod tests;
@@ -15,10 +16,34 @@ mod tests;
 use std::os::fd::IntoRawFd;
 
 use crate::runtime;
+use config::{config_close, config_default_path, config_open, config_set, config_snapshot, config_take_events};
 use guard::guard;
 
 #[cxx::bridge(namespace = "noctalia::core_bridge")]
 mod ffi {
+    /// Where the config stands (see `nitinol_services::config::Status`).
+    #[derive(Debug)]
+    #[repr(u8)]
+    enum ConfigStatus {
+        /// No config file: the end-4 defaults are in effect.
+        Defaults = 0,
+        /// The file was read and merged over the defaults.
+        Loaded = 1,
+        /// The file is unusable; the last good configuration is in effect.
+        Malformed = 2,
+        /// `config_open` was not called, or failed.
+        Closed = 3,
+    }
+
+    /// The effective configuration (end-4 defaults with the file merged on
+    /// top) as one JSON object, which C++ parses with nlohmann.
+    struct ConfigSnapshot {
+        /// Bumped on every change; 0 while `status` is `Closed`.
+        generation: u64,
+        status: ConfigStatus,
+        json: String,
+    }
+
     extern "Rust" {
         /// Starts the Rust core: one tokio runtime on a dedicated thread with
         /// all signals blocked. Returns a readable fd (an eventfd duplicate,
@@ -37,6 +62,36 @@ mod ffi {
         /// Heartbeats counted since the previous call (demo snapshot; the
         /// counter is reset by each call). 0 on panic.
         fn core_take_heartbeats() -> u64;
+
+        /// `$XDG_CONFIG_HOME/illogical-impulse/config.json` (else under
+        /// `$HOME/.config`); empty when neither names an absolute directory.
+        fn config_default_path() -> String;
+
+        /// Loads `path` (end-4's `config.json`), watches it and wakes the main
+        /// loop (the `core_start` eventfd) on changes. Returns 0, or a
+        /// negative errno: -EALREADY if open, -EINVAL for an empty path,
+        /// -ENOTRECOVERABLE if Rust panicked. The file need not exist yet.
+        fn config_open(path: &str) -> i32;
+
+        /// Stops watching and joins the watcher thread. Idempotent.
+        fn config_close();
+
+        /// Current effective configuration; status `Closed` and an empty
+        /// `json` when not open.
+        fn config_snapshot() -> ConfigSnapshot;
+
+        /// Bit set of changes since the previous call, which resets it:
+        /// 1 = the effective config changed, 2 = the file was unusable and the
+        /// last good config stays. 0 when none or not open.
+        fn config_take_events() -> u32;
+
+        /// Sets one key nitinol owns (`tray.pinnedItems`, `osk.layout`) to the
+        /// JSON text `value_json`, rewriting the file atomically and keeping
+        /// every other key. Returns 0, or a negative errno: -ENODEV not open,
+        /// -EPERM key not owned, -EINVAL value is not JSON, -EBADMSG the file
+        /// is malformed (left untouched), -EAGAIN the file kept changing,
+        /// other -errno on I/O failure, -ENOTRECOVERABLE if Rust panicked.
+        fn config_set(key: &str, value_json: &str) -> i32;
     }
 }
 
@@ -50,7 +105,13 @@ fn core_start() -> i32 {
         || {
             fault_point("core_start");
             match runtime::start() {
-                Ok(fd) => fd.into_raw_fd(),
+                Ok(fd) => {
+                    // Events may have accumulated while the runtime was stopped.
+                    if config::has_events() {
+                        runtime::wake_main_loop();
+                    }
+                    fd.into_raw_fd()
+                }
                 Err(err) => {
                     crate::report(format_args!("core_start failed: {err}"));
                     -err.errno()
@@ -66,6 +127,8 @@ fn core_stop() {
         || (),
         || {
             fault_point("core_stop");
+            // The watcher wakes the runtime's eventfd, so it goes first.
+            config::close();
             runtime::stop();
         },
     );

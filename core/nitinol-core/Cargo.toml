@@ -16,3 +16,6 @@ cxx.workspace = true
 libc.workspace = true
 tokio.workspace = true
 nitinol-services.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

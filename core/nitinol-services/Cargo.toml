@@ -9,3 +9,11 @@ publish.workspace = true
 [lib]
 # Plain rlib: linked into the shell only through nitinol-core, the one staticlib.
 crate-type = ["rlib"]
+
+[dependencies]
+inotify.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
