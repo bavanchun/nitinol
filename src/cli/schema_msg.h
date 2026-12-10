@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cli/schema.h"
+#include "ii/legacy_state.h"
 #include "theme/scheme.h"
 
 #include <array>
@@ -156,6 +157,16 @@ namespace noctalia::cli {
   };
   inline constexpr std::array kMsgMicVolumeDownPositionals{
       Positional{"step", {}, {}, false, false, false},
+  };
+  inline constexpr std::array<std::string_view, 3> kMsgBarRelayActionChoices{"toggle", "open", "close"};
+  inline constexpr std::array kMsgBarRelayPositionals{
+      Positional{"action", {}, kMsgBarRelayActionChoices, true, false, false},
+  };
+  inline constexpr std::array<std::string_view, 1> kMsgStateActionChoices{"set"};
+  inline constexpr std::array kMsgStatePositionals{
+      Positional{"action", {}, kMsgStateActionChoices, true, false, false},
+      Positional{"key", {}, ii::kLegacyKeyNames, true, false, false},
+      Positional{"value", {}, {}, true, false, false},
   };
   inline constexpr std::array kMsgMicVolumeOsdPositionals{
       Positional{"value", {}, {}, false, false, false},
@@ -376,6 +387,10 @@ namespace noctalia::cli {
         {},
         false
     };
+    inline constexpr Command bar{"bar", "Open, close or toggle the bar (relay target of the legacy `bar` IPC)",
+                                 {},    {},
+                                 {},    kMsgBarRelayPositionals,
+                                 {},    false};
     inline constexpr Command barShow{"bar-show", "Show one or all bars", {}, {}, {}, kMsgBarShowPositionals, {}, false};
     inline constexpr Command barToggle{
         "bar-toggle", "Toggle visibility for one or all bars", {}, {}, {}, kMsgBarTogglePositionals, {}, false
@@ -791,6 +806,12 @@ namespace noctalia::cli {
         {},
         false
     };
+    inline constexpr Command state{
+        "state", "Set a value the legacy Quickshell process pushes (screenLocked, sidebarLeftOpen, ...)",
+        {},      {},
+        {},      kMsgStatePositionals,
+        {},      false
+    };
     inline constexpr Command status{"status", "Print current state as JSON", {}, {}, {}, {}, {}, false};
     inline constexpr Command taskbarCycle{
         "taskbar-cycle",
@@ -934,6 +955,7 @@ namespace noctalia::cli {
 
   inline constexpr std::array kMsgSubcommands{
       msg::annotate,
+      msg::bar,
       msg::barAutoHideSet,
       msg::barHide,
       msg::barLayerSet,
@@ -1024,6 +1046,7 @@ namespace noctalia::cli {
       msg::settingsOpenPlugin,
       msg::settingsOpenWidget,
       msg::settingsToggle,
+      msg::state,
       msg::status,
       msg::taskbarCycle,
       msg::templatesApply,

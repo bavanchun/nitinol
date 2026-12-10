@@ -1,0 +1,22 @@
+--- a/services/Hyprsunset.qml
++++ b/services/Hyprsunset.qml
+@@ -1,6 +1,7 @@
+ pragma Singleton
+ 
+ import QtQuick
++import qs
+ import qs.modules.common
+ import Quickshell
+ import Quickshell.Io
+@@ -102,6 +103,11 @@
+         }
+     }
+ 
++    // nitinol: push gamma (tools/legacy-patches/hyprsunset-gamma-push.patch; needs globalstates-push
++    // for GlobalStates.nitinolPushState). qs keeps owning gamma; nitinol only displays it.
++    onGammaChanged: GlobalStates.nitinolPushState("hyprsunsetGamma", root.gamma)
++    Component.onCompleted: GlobalStates.nitinolPushState("hyprsunsetGamma", root.gamma)
++
+     function enableTemperature() {
+         root.temperatureActive = true;
+ 

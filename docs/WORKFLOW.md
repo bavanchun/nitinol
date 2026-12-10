@@ -8,6 +8,8 @@ Both shells run in one session. Each shared resource has exactly one owner. Defa
 
 Quickshell-side changes go through `tools/legacy-sync.sh`, which builds the stripped `ii-legacy` copy from a read-only end-4 source and applies the patches switched `on` in `tools/legacy-patches/series.tsv` (or passed with `--patch <name>`). Ported panels are replaced by stubs that forward their IPC to `nitinol msg`. Panel ownership is recorded in `src/ii/panels.tsv`. "No patch" below means that the legacy side has no patch for it yet; disable it in the `ii` configuration or stop the external service instead.
 
+When the bridge patches are enabled, nitinol requests a full legacy state snapshot after its IPC socket starts. If Quickshell dies afterward, the last pushed values remain until they change or nitinol restarts; there is no process-death monitor. To clear a stale lock flag after confirming the legacy shell has stopped, run `nitinol msg state set screenLocked false`. The first bar click while a Quickshell focus grab is active is still swallowed; resolving later toggles from pushed state does not restore that click.
+
 | Resource | Owner now | Nitinol knob | Quickshell knob |
 |---|---|---|---|
 | Notification D-Bus name (`org.freedesktop.Notifications`) | qs | `notification.enable_daemon` (off) | Patch `notifications-no-server` (off) removes the `NotificationServer`. Turn it on at the same time as `enable_daemon`. |
