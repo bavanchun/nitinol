@@ -1,0 +1,32 @@
+{
+  "current_condition": [
+    {
+      "FeelsLikeC": "26",
+      "FeelsLikeF": "79",
+      "humidity": "78",
+      "precipInches": "0.0",
+      "precipMM": "0.1",
+      "pressure": "1012",
+      "pressureInches": "30",
+      "temp_C": "24",
+      "temp_F": "75",
+      "uvIndex": "5",
+      "visibility": "10",
+      "visibilityMiles": "6",
+      "weatherCode": "116",
+      "winddir16Point": "NE",
+      "windspeedKmph": "11",
+      "windspeedMiles": "7"
+    }
+  ],
+  "nearest_area": [
+    {
+      "areaName": [{ "value": "Fixtureville" }]
+    }
+  ],
+  "weather": [
+    {
+      "astronomy": [{ "sunrise": "06:02 AM", "sunset": "05:31 PM" }]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+--- a/services/Weather.qml
++++ b/services/Weather.qml
+@@ -94,6 +94,13 @@
+         command += " | ";
+         // only take the current weather, location, asytronmy data
+         command += "jq '{current: .current_condition[0], location: .nearest_area[0], astronomy: .weather[0].astronomy[0]}'";
++
++        // nitinol: deterministic golden fixture (tools/legacy-patches/golden-weather-fixture.patch).
++        // NITINOL_FIXTURE_WEATHER=/path/to/wttr-j1.json is read instead of querying wttr.in.
++        const nitinolFixture = Quickshell.env("NITINOL_FIXTURE_WEATHER");
++        if (nitinolFixture) {
++            command = "cat '" + nitinolFixture + "' | jq '{current: .current_condition[0], location: .nearest_area[0], astronomy: .weather[0].astronomy[0]}'";
++        }
+         fetcher.command[2] = command;
+         fetcher.running = true;
+     }
