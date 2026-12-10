@@ -26,7 +26,7 @@ Before switching a resource, turn the previous owner's knob off first, then enab
 
 1. Note what changed: `grep -E 'upgraded (quickshell|qt6|wayland|sdbus-c\+\+|pipewire|cairo|pango|libpam|rust|clang|llvm|mold)' /var/log/pacman.log | tail`.
 2. Rebuild from scratch when a library ABI moved: `just rebuild debug`. Rerun `just setup` if the Rust toolchain changed.
-3. Run the suite: `ak host gate -- meson test -C build-debug`. Fix failures before deploying.
+3. Run the suite: `ak host gate -- env NITINOL_TEST_REQUIRE_GL=1 meson test -C build-debug`. This requires headless GL and the Material Symbols Rounded font; without the switch, unavailable resources skip their tests. Fix failures before deploying.
 4. Smoke test in the disposable VM, not on the real session: see [VM.md](VM.md).
 5. Rebuild the Quickshell package if Qt or Quickshell changed (a Qt upgrade breaks the installed `qs` until it is rebuilt). Check `qs --version` and that `qs -c ii` still starts, since it is the fallback shell.
 6. Rerun `tools/legacy-sync.sh` against the end-4 source so `ii-legacy` keeps matching.

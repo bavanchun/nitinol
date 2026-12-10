@@ -78,8 +78,8 @@ Overall: go. No gate failed; G2 passed the human text sign-off on 2026-12-10. G4
 Known deviations and limits:
 
 - Popup: nitinol's card is 371 x 142 against 355 x 120 and its value columns are spaced wider. Not gating; phase 1 matches it.
-- A pie at exactly 0 draws nothing in nitinol; Qt strokes a 2 px radial line. Gating fixtures avoid 0.
-- Nitinol's icon ink is about 30 % larger than Qt's at the same size (knockout area ratio 1.32 and 1.35, within the 0.6 to 1.6 limit). A weight or optical-size difference is the likely cause; check it in phase 1.
+- A pie at exactly 0 drew nothing in nitinol; Qt strokes a 2 px radial line. Fixed in phase 1: the pie now draws that line (`tests/ring_node_test.cpp`).
+- Nitinol's icon ink was about 30 % larger than Qt's at the same size (knockout area ratio 1.32 and 1.35, within the 0.6 to 1.6 limit) because the spike set `wght` 600. Measured in phase 1: when `variableAxes` has no `wght`, Qt 6.12 paints Material Symbols at wght 500 whatever `font.weight` is. `ii::kit::MaterialSymbol` now sets 500, and `tests/ii_material_symbol_test.cpp` holds its ink within 6 % of Qt's (measured 0.1 to 4 %).
 - The VM's `qs` and nitinol PSS are measured with 1280x800 and one output; the 471 MiB baseline is a 1920x1080 session. A one-widget bar is not a full shell: the limit leaves about 37 MiB of room for the remaining panels.
 - `golden-diff.sh --measure` reads about 0.04 above the true pie fraction (see `docs/VM.md`).
 

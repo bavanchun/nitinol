@@ -61,6 +61,15 @@ namespace {
     return static_cast<std::uint8_t>(std::lround(std::clamp(level, 0.0F, 1.0F) * 255.0F));
   }
 
+  // `original` moved towards the 0..1 `target` level by `mix`.
+  std::uint8_t blendByte(std::uint8_t original, float target, float mix) noexcept {
+    if (mix >= 1.0F) {
+      return toByte(target);
+    }
+    const float from = static_cast<float>(original) / 255.0F;
+    return toByte(from + (std::clamp(target, 0.0F, 1.0F) - from) * mix);
+  }
+
 } // namespace
 
 namespace image_effects {
@@ -78,8 +87,10 @@ namespace image_effects {
     }
   }
 
-  void colorizeAppIcon(std::uint8_t* rgba, int width, int height, const Color& tint, bool lightTheme) noexcept {
-    if (rgba == nullptr || width <= 0 || height <= 0) {
+  void
+  colorizeAppIcon(std::uint8_t* rgba, int width, int height, const Color& tint, bool lightTheme, float mix) noexcept {
+    mix = std::isnan(mix) ? 1.0F : std::clamp(mix, 0.0F, 1.0F);
+    if (rgba == nullptr || width <= 0 || height <= 0 || mix <= 0.0F) {
       return;
     }
 
@@ -143,9 +154,9 @@ namespace image_effects {
         level = 1.0F - level;
       }
       const float displayLevel = minDisplayLevel + (1.0F - minDisplayLevel) * level;
-      rgba[offset] = toByte(tint.r * displayLevel);
-      rgba[offset + 1U] = toByte(tint.g * displayLevel);
-      rgba[offset + 2U] = toByte(tint.b * displayLevel);
+      rgba[offset] = blendByte(rgba[offset], tint.r * displayLevel, mix);
+      rgba[offset + 1U] = blendByte(rgba[offset + 1U], tint.g * displayLevel, mix);
+      rgba[offset + 2U] = blendByte(rgba[offset + 2U], tint.b * displayLevel, mix);
     }
   }
 

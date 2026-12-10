@@ -12,13 +12,15 @@
 #include <string>
 #include <sys/types.h>
 #include <thread>
+#include <unistd.h>
 
 namespace {
 
   using noctalia::theme::HookRunner;
   using noctalia::theme::TemplateEngine;
 
-  const std::filesystem::path kRoot = std::filesystem::temp_directory_path() / "noctalia_hook_async_test";
+  const std::filesystem::path kRoot =
+      std::filesystem::temp_directory_path() / ("noctalia_hook_async_test-" + std::to_string(::getpid()));
 
   void writeFile(const std::filesystem::path& path, const std::string& text) {
     std::ofstream out(path);

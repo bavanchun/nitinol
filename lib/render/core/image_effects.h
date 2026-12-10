@@ -13,7 +13,11 @@ namespace image_effects {
   void blur(std::vector<std::uint8_t>& rgba, int width, int height, int radius);
 
   // App-icon colorization: desaturate, stretch contrast, and tint. `lightTheme` selects the display-level floor.
-  void colorizeAppIcon(std::uint8_t* rgba, int width, int height, const Color& tint, bool lightTheme) noexcept;
+  // `mix` in [0, 1] blends the result with the original colours (Qt Colorizer's `colorization`): 1 is the full
+  // effect, 0 leaves the pixels unchanged. Alpha is never touched.
+  void colorizeAppIcon(
+      std::uint8_t* rgba, int width, int height, const Color& tint, bool lightTheme, float mix = 1.0F
+  ) noexcept;
 
   // Symbolic icon recolor: alpha-mask icons keep their alpha; opaque monochrome rasters turn luminance into alpha.
   void symbolicMask(std::vector<std::uint8_t>& rgba, const Color& color) noexcept;

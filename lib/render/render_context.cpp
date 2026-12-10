@@ -889,7 +889,7 @@ void RenderContext::renderLayer(
       m_targetStack.empty() ? static_cast<std::uint32_t>(bh) : m_targetStack.back().height;
   composite.draw(
       entry.content->colorTexture(), entry.mask != nullptr ? entry.mask->colorTexture() : TextureId{}, maskMode,
-      opacity,
+      opacity, layer->brightness(),
       LayerCompositeRect{
           .x = x0, .y = y0, .width = static_cast<std::int32_t>(width), .height = static_cast<std::int32_t>(height)
       },

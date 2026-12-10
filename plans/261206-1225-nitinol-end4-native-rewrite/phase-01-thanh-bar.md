@@ -109,9 +109,14 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 
 ### 1.1 Nhánh A: engine (C++)
 
-- [ ] Lớp ngoài màn hình + mặt nạ + blur, bản sạch.
-- [ ] Trục font biến thiên, bản sạch.
-- [ ] Bezier.
+- [x] Lớp ngoài màn hình + mặt nạ + blur, bản sạch (đã ở `main` từ giai đoạn 0; thêm `LayerNode::setBrightness`).
+- [x] Trục font biến thiên, bản sạch (đã ở `main`; `ii::kit::MaterialSymbol` dùng nó).
+- [x] Bezier (đã ở `main`).
+- [x] Quạt tiến độ 0: vẽ vạch bán kính như Qt (`ring_program.cpp`, `tests/ring_node_test.cpp`).
+- [x] Bóng tham số hóa: `BoxShadowNode` (blur, lệch, spread, bo góc), `tests/box_shadow_node_test.cpp`.
+- [x] Gợn sóng tỏa tròn: `RippleNode` + `RippleProgram` ở `lib/`, mô hình thời gian `ii::kit::RippleModel` (`tests/ripple_*_test.cpp`, `tests/ii_ripple_model_test.cpp`).
+- [x] Độ trộn và độ sáng: `colorizeAppIcon(..., mix)` (và `ImageDecodeRequest::appIconMix`), `LayerNode::setBrightness`.
+- [x] Độ nặng biểu tượng: Qt dùng `wght` 500 khi `variableAxes` không có `wght` (đo; giả thuyết 400 sai); `MaterialSymbol::kWeight`, `tests/ii_material_symbol_test.cpp`.
 
 ### 1.2 Nhánh B: lõi Rust (song song với A sau khi chốt file cầu nối)
 

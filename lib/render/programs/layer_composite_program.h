@@ -24,7 +24,7 @@ struct LayerCompositeRect {
 };
 
 // Draws a LayerNode's offscreen texture back into the bound framebuffer as one axis-aligned,
-// pixel-aligned quad: premultiplied content × opacity × mask factor. Both textures were rendered
+// pixel-aligned quad: premultiplied content × opacity × mask factor, then brightness. Both textures were rendered
 // with the same scene projection as the bound framebuffer, so their rows are bottom-up.
 class LayerCompositeProgram final : public RenderExtension {
 public:
@@ -34,8 +34,8 @@ public:
 
   // targetWidth/targetHeight: size of the bound framebuffer in pixels.
   void draw(
-      TextureId content, TextureId mask, LayerMaskMode maskMode, float opacity, LayerCompositeRect rect,
-      std::uint32_t targetWidth, std::uint32_t targetHeight
+      TextureId content, TextureId mask, LayerMaskMode maskMode, float opacity, float brightness,
+      LayerCompositeRect rect, std::uint32_t targetWidth, std::uint32_t targetHeight
   ) const;
 
 private:
@@ -46,4 +46,5 @@ private:
   GLint m_maskLocation = -1;
   GLint m_maskModeLocation = -1;
   GLint m_opacityLocation = -1;
+  GLint m_brightnessLocation = -1;
 };
