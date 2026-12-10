@@ -3,9 +3,9 @@
 
 #include "render/backend/gles_framebuffer.h"
 #include "render/backend/render_backend.h"
-#include "render/layer_cache.h"
 #include "render/core/texture_manager.h"
 #include "render/gl_shared_context.h"
+#include "render/layer_cache.h"
 #include "render/render_context.h"
 #include "render/render_target.h"
 #include "render/scene/custom_draw_node.h"
@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <tuple>
@@ -78,6 +79,9 @@ namespace {
     TEST_CHECK(darker.at(30, 10).a == 0.0F);
 
     TEST_CHECK(layerPtr->layerRenderCount() == 1);
+
+    layerPtr->setBrightness(std::numeric_limits<float>::quiet_NaN());
+    TEST_CHECK(layerPtr->brightness() == -0.5F);
 
     layerPtr->setBrightness(7.0F); // clamped to 1: full white where there is ink
     TEST_CHECK(layerPtr->brightness() == 1.0F);
@@ -592,21 +596,21 @@ namespace {
     constexpr float kTextY = 12.4F;
     const auto content = [&](float dx, float dy, Node& parent, bool withImage, bool withText) {
       if (withImage) {
-      auto image = std::make_unique<ImageNode>();
-      image->setTextureId(texture.id);
-      image->setTextureSize(kTexture, kTexture);
-      image->setSize(6, 6);
-      image->setPosition(kImageX - dx, kImageY - dy);
-      parent.addChild(std::move(image));
+        auto image = std::make_unique<ImageNode>();
+        image->setTextureId(texture.id);
+        image->setTextureSize(kTexture, kTexture);
+        image->setSize(6, 6);
+        image->setPosition(kImageX - dx, kImageY - dy);
+        parent.addChild(std::move(image));
       }
       if (withText) {
-      auto text = std::make_unique<TextNode>();
-      text->setText("Hi");
-      text->setFontFamily("sans-serif");
-      text->setFontSize(10.0F);
-      text->setColor(rgba(1.0F, 0.0F, 0.0F, 1.0F));
-      text->setPosition(kTextX - dx, kTextY - dy);
-      parent.addChild(std::move(text));
+        auto text = std::make_unique<TextNode>();
+        text->setText("Hi");
+        text->setFontFamily("sans-serif");
+        text->setFontSize(10.0F);
+        text->setColor(rgba(1.0F, 0.0F, 0.0F, 1.0F));
+        text->setPosition(kTextX - dx, kTextY - dy);
+        parent.addChild(std::move(text));
       }
     };
 

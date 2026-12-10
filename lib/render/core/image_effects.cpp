@@ -89,7 +89,7 @@ namespace image_effects {
 
   void
   colorizeAppIcon(std::uint8_t* rgba, int width, int height, const Color& tint, bool lightTheme, float mix) noexcept {
-    mix = std::clamp(mix, 0.0F, 1.0F);
+    mix = std::isnan(mix) ? 1.0F : std::clamp(mix, 0.0F, 1.0F);
     if (rgba == nullptr || width <= 0 || height <= 0 || mix <= 0.0F) {
       return;
     }

@@ -16,11 +16,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <memory>
 #include <vector>
 
 namespace gl_test {
+
+  inline bool requireGl() {
+    const char* value = std::getenv("NITINOL_TEST_REQUIRE_GL");
+    return value != nullptr && std::strcmp(value, "1") == 0;
+  }
+
+  inline int unavailable() { return requireGl() ? 1 : 77; }
 
   struct Pixel {
     float r = 0.0F;
@@ -51,7 +60,10 @@ namespace gl_test {
       try {
         shared.initializeSurfaceless();
       } catch (const std::exception& e) {
-        std::fprintf(stderr, "skipping: %s\n", e.what());
+        std::fprintf(stderr, "%s: %s\n", requireGl() ? "GL required" : "skipping", e.what());
+        if (requireGl()) {
+          std::exit(1);
+        }
         return false;
       }
       context.initialize(shared);

@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -59,6 +60,9 @@ namespace {
     image_effects::colorizeAppIcon(over.data(), 2, 2, kTint, false, 7.0F);
     image_effects::colorizeAppIcon(full.data(), 2, 2, kTint, false, 1.0F);
     TEST_CHECK(over == full);
+    Pixels nan = sample();
+    image_effects::colorizeAppIcon(nan.data(), 2, 2, kTint, false, std::numeric_limits<float>::quiet_NaN());
+    TEST_CHECK(nan == full);
     Pixels under = sample();
     image_effects::colorizeAppIcon(under.data(), 2, 2, kTint, false, -3.0F);
     TEST_CHECK(under == sample());

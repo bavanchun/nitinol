@@ -136,8 +136,11 @@ int main() {
   axesCase();
   FcInit();
   if (!fontInstalled()) {
-    std::printf("skipping ink check: %s is not installed\n", MaterialSymbol::kDefaultFamily);
-    return 77;
+    std::fprintf(
+        stderr, "%s: %s is not installed\n", gl_test::requireGl() ? "font required" : "skipping ink check",
+        MaterialSymbol::kDefaultFamily
+    );
+    return gl_test::unavailable();
   }
   Harness h;
   if (!h.init()) {
