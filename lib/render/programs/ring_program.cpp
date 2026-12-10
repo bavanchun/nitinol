@@ -33,7 +33,8 @@ void main() {
 
   // Distances are logical px. The fill is the exact distance to a round-capped arc, so the caps
   // and the arc body blend without an angular seam; progress 0 draws no fill and 1 draws the
-  // closed circle without caps.
+  // closed circle without caps. In pie mode progress 0 is the single radial stroke Qt paints for an
+  // empty PathAngleArc (its closing PathLine), so the sector math runs for every progress.
   constexpr char kFragmentShaderSource[] = R"(
 precision highp float;
 
@@ -79,10 +80,7 @@ void main() {
     if (u_pie > 0.5) {
         // Track: filled disc out to the bounds. Fill: sector of the stroke-path radius, dilated by halfStroke.
         float discCov = 1.0 - smoothstep(-u_aa, u_aa, length(p) - (radius + halfStroke));
-        float pieCov = 0.0;
-        if (u_progress > 0.0) {
-            pieCov = 1.0 - smoothstep(-u_aa, u_aa, sector_distance(p, radius, TWO_PI * u_progress) - halfStroke);
-        }
+        float pieCov = 1.0 - smoothstep(-u_aa, u_aa, sector_distance(p, radius, TWO_PI * u_progress) - halfStroke);
         float pieFillA = pieCov * u_fill.a;
         float pieTrackA = discCov * u_track.a * (1.0 - pieFillA);
         float pieAlpha = pieFillA + pieTrackA;

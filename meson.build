@@ -1225,6 +1225,7 @@ if build_tests
     'context_menu_control',
     'easing_curve',
     'ring_coverage',
+    'ring_node',
     'stepper_input',
     'grid_item_cursor',
     'i18n_language_tag',
