@@ -137,9 +137,9 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 ### 1.4 Phím tắt, IPC, cầu nối trạng thái
 
 - [ ] Extension `global_shortcuts`; `quickshell:barToggle`, `barOpen`, `barClose` do `nitinol` đăng ký; trạng thái giữ SUPER từ `workspaceNumber` qua cầu nối `GlobalStates`. Kiểm tra nhấn/nhả và mỗi phím gây đúng một hành động khi `qs` chạy cùng.
-- [ ] `legacy_panel_proxy` cho các nút mở panel chưa chuyển.
-- [ ] Bản vá `GlobalStates.qml` đẩy trạng thái sang `nitinol`; `nitinol` ẩn bề mặt khi khóa.
-- [ ] Mẩu chuyển tiếp IPC `bar` trong `ii-legacy`.
+- [ ] `legacy_panel_proxy` cho các nút mở panel chưa chuyển. Đã xong phía C++ (`src/ii/legacy_panel_proxy.*`, chỉ gọi `open`/`close`, `toggle` quy ra từ trạng thái; `tests/legacy_panel_proxy_test.cpp`); còn nối vào nút của bar sau khi hai nhánh gộp, và kiểm trong VM.
+- [ ] Bản vá `GlobalStates.qml` đẩy trạng thái sang `nitinol`; `nitinol` ẩn bề mặt khi khóa. Đã xong: `nitinol msg state set` + `ii::LegacyState` (`app.legacyState()`, `subscribe` cho `screenLocked`) và các bản vá `globalstates-push`, `notifications-push`, `hyprsunset-gamma-push`, `mediacontrols-ipc-state` (đều `off` trong `series.tsv`, bật ở 1.5); còn bar đăng ký `screenLocked` và kiểm trong VM.
+- [ ] Mẩu chuyển tiếp IPC `bar` trong `ii-legacy`. Mẩu sinh sẵn đã chuyển `bar toggle|open|close` sang `nitinol msg bar <fn>`; phía `nitinol` có lệnh `bar` gọi `LegacyState::setBarActionHandler`, còn bar nối hàm này và kiểm trong VM.
 
 ### 1.5 Chuyển giao trên phiên thật
 
