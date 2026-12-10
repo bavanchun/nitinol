@@ -1,5 +1,6 @@
 #include "ii/bar/bar_panel.h"
 
+#include "core/deferred_call.h"
 #include "core/log.h"
 #include "core/ui_phase.h"
 #include "ii/kit/anim.h"
@@ -45,6 +46,7 @@ namespace ii::bar {
       : m_wayland(wayland), m_renderContext(renderContext), m_appearance(appearance) {}
 
   BarPanel::~BarPanel() {
+    *m_alive = false;
     m_hovered = nullptr;
     m_instances.clear();
   }
@@ -54,6 +56,10 @@ namespace ii::bar {
       return;
     }
     m_options = options;
+    if (!m_options.autoHide.showWhenPressingSuper) {
+      m_superTimer.stop();
+      m_superShow = false;
+    }
     syncOutputs();
     for (auto& instance : m_instances) {
       instance->relayout = true;
@@ -67,25 +73,35 @@ namespace ii::bar {
       return;
     }
     m_active = active;
+    if (!active) {
+      m_superTimer.stop();
+      m_superShow = false;
+    }
     syncOutputs();
   }
 
   void BarPanel::syncOutputs() {
+    if (m_options.vertical && !m_warnedVertical) {
+      kLog.warn("vertical ii bar is not supported until phase 2");
+      m_warnedVertical = true;
+    }
     if (!m_active || m_options.vertical) {
       releaseHover();
       m_instances.clear();
       return;
     }
 
-    std::vector<wl_output*> wanted;
+    std::vector<const WaylandOutput*> wanted;
     for (const auto& output : m_wayland.outputs()) {
       if (outputEligible(output) && m_options.showsOn(output.connectorName)) {
-        wanted.push_back(output.output);
+        wanted.push_back(&output);
       }
     }
 
     std::erase_if(m_instances, [&](const std::unique_ptr<Instance>& instance) {
-      if (std::ranges::find(wanted, instance->output) != wanted.end()) {
+      if (instance->surface->isRunning() && std::ranges::any_of(wanted, [&](const auto* output) {
+            return output->generation == instance->outputGeneration && output->output == instance->output;
+          })) {
         return false;
       }
       if (m_hovered == instance.get()) {
@@ -94,22 +110,25 @@ namespace ii::bar {
       return true;
     });
 
-    for (wl_output* output : wanted) {
-      const auto existing =
-          std::ranges::find_if(m_instances, [&](const auto& instance) { return instance->output == output; });
+    for (const WaylandOutput* output : wanted) {
+      const auto existing = std::ranges::find_if(m_instances, [&](const auto& instance) {
+        return instance->outputGeneration == output->generation && instance->output == output->output;
+      });
       if (existing != m_instances.end()) {
         // The output may have changed size, which decides the shortened form.
         (*existing)->relayout = true;
         (*existing)->surface->requestLayout();
       } else {
-        createInstance(output);
+        createInstance(*output);
       }
     }
   }
 
-  void BarPanel::createInstance(wl_output* output) {
+  void BarPanel::createInstance(const WaylandOutput& info) {
+    wl_output* output = info.output;
     auto instance = std::make_unique<Instance>();
     instance->output = output;
+    instance->outputGeneration = info.generation;
     auto* inst = instance.get();
 
     const bool hidden = isHidden(m_options, mustShow(*inst));
@@ -117,8 +136,7 @@ namespace ii::bar {
     instance->appliedSpec = surfaceSpec(m_options, mustShow(*inst));
     const SurfaceSpec& spec = instance->appliedSpec;
 
-    const WaylandOutput* info = findOutput(m_wayland, output);
-    const auto width = info != nullptr ? static_cast<std::uint32_t>(std::max(info->effectiveLogicalWidth(), 1)) : 1920U;
+    const auto width = static_cast<std::uint32_t>(std::max(info.effectiveLogicalWidth(), 1));
 
     instance->surface = std::make_unique<LayerSurface>(
         m_wayland,
@@ -138,6 +156,13 @@ namespace ii::bar {
     );
     instance->surface->setRenderContext(m_renderContext);
     instance->surface->setAnimationManager(&instance->animations);
+    instance->surface->setClosedCallback([this, alive = std::weak_ptr<bool>(m_alive)] {
+      DeferredCall::callLater([this, alive] {
+        if (const auto guard = alive.lock(); guard && *guard) {
+          syncOutputs();
+        }
+      });
+    });
     instance->surface->setConfigureCallback([inst](std::uint32_t, std::uint32_t) { inst->surface->requestLayout(); });
     instance->surface->setPrepareFrameCallback([this, inst](bool, bool needsLayout) {
       prepareFrame(*inst, needsLayout);
@@ -237,7 +262,7 @@ namespace ii::bar {
   }
 
   void BarPanel::setSuperDown(bool down) {
-    if (!m_options.autoHide.showWhenPressingSuper) {
+    if (down && (!m_active || !m_options.autoHide.showWhenPressingSuper)) {
       return;
     }
     const auto reveal = [this](bool show) {
@@ -319,6 +344,11 @@ namespace ii::bar {
     switch (event.type) {
     case PointerEvent::Type::Enter: {
       Instance* entered = instanceForSurface(event.surface);
+      if (m_hovered != nullptr && m_hovered != entered) {
+        Instance* previous = m_hovered;
+        releaseHover();
+        applyState(*previous, true);
+      }
       if (entered == nullptr) {
         break;
       }
@@ -326,14 +356,12 @@ namespace ii::bar {
       entered->hovered = true;
       entered->dispatcher.pointerEnter(static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial);
       // Entering the strip of a hidden bar reveals it.
-      if (m_hovered == entered) {
-        applyState(*entered, true);
-      }
+      applyState(*entered, true);
       break;
     }
     case PointerEvent::Type::Leave: {
       Instance* left = m_hovered;
-      if (left == nullptr) {
+      if (left == nullptr || left->surface->wlSurface() != event.surface) {
         break;
       }
       m_hovered = nullptr;
@@ -343,12 +371,12 @@ namespace ii::bar {
       break;
     }
     case PointerEvent::Type::Motion:
-      if (m_hovered != nullptr) {
+      if (m_hovered != nullptr && m_hovered->surface->wlSurface() == event.surface) {
         m_hovered->dispatcher.pointerMotion(static_cast<float>(event.sx), static_cast<float>(event.sy), 0);
       }
       break;
     case PointerEvent::Type::Button:
-      if (m_hovered != nullptr) {
+      if (m_hovered != nullptr && m_hovered->surface->wlSurface() == event.surface) {
         consumed = m_hovered->dispatcher.pointerButton(
             static_cast<float>(event.sx), static_cast<float>(event.sy), event.button, event.pressed, event.serial,
             event.time, event.touch
@@ -356,7 +384,7 @@ namespace ii::bar {
       }
       break;
     case PointerEvent::Type::Axis:
-      if (m_hovered != nullptr) {
+      if (m_hovered != nullptr && m_hovered->surface->wlSurface() == event.surface) {
         consumed = m_hovered->dispatcher.pointerAxis(
             static_cast<float>(event.sx), static_cast<float>(event.sy), event.axis, event.axisSource, event.axisValue,
             event.axisDiscrete, event.axisValue120, event.axisLines, event.axisGestureSerial

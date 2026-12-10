@@ -58,6 +58,9 @@ namespace {
     source.addPollFds(fds);
     TEST_CHECK(fds.empty());
 
+    int callbacks = 0;
+    source.setWakeCallback([&] { ++callbacks; });
+
     // Start: one runtime thread, a readable fd owned by this side.
     TEST_CHECK(source.start());
     TEST_CHECK(source.running());
@@ -71,6 +74,7 @@ namespace {
     // Wake: the 1 s heartbeat makes the fd readable; dispatch drains it and pulls the snapshot.
     TEST_CHECK(pollOnce(source, 3000));
     TEST_CHECK(source.wakes() >= 1);
+    TEST_CHECK(callbacks == 1);
     TEST_CHECK(source.heartbeats() >= 1);
     // Level-triggered poll: once drained, the fd is quiet until the next heartbeat.
     pollfd quiet{.fd = fd, .events = POLLIN, .revents = 0};
@@ -81,6 +85,8 @@ namespace {
     TEST_CHECK(!source.running());
     TEST_CHECK(threadsSettleTo(baseThreads));
     TEST_CHECK(!fdIsOpen(fd));
+    source.dispatch({pollfd{.fd = fd, .events = POLLIN, .revents = POLLIN}}, 0);
+    TEST_CHECK(callbacks == 1);
     source.stop(); // idempotent
     TEST_CHECK(source.heartbeats() >= 1);
   }

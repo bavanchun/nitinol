@@ -223,6 +223,10 @@ namespace {
     scene.configure(renderer, options, 1920.0F, 1920.0F);
     TEST_NEAR(slots.left->parent()->y(), 23.0F, 0.0F);
 
+    options.deadPixelWorkaround = true;
+    scene.configure(renderer, options, 1920.0F, 1920.0F);
+    TEST_NEAR(slots.left->parent()->y(), 22.0F, 0.0F);
+
     // Too narrow for the centre row: the sides do not go negative.
     scene.configure(renderer, BarOptions{}, 300.0F, 1920.0F);
     TEST_CHECK(slots.left->width() >= 0.0F && slots.right->width() >= 0.0F);

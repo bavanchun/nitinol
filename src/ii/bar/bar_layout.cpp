@@ -141,7 +141,9 @@ namespace ii::bar {
     metrics.barHeight = kit::Appearance::barHeight(options.cornerStyle);
     const auto rounding = static_cast<float>(tokens::rounding::screenRounding);
     metrics.surfaceHeight = metrics.barHeight + rounding;
-    metrics.contentY = options.bottom ? metrics.surfaceHeight - metrics.barHeight : 0.0F;
+    metrics.contentY = options.bottom
+        ? metrics.surfaceHeight - metrics.barHeight - (options.deadPixelWorkaround ? 1.0F : 0.0F)
+        : 0.0F;
     metrics.decoratorY = options.bottom ? metrics.contentY - rounding : metrics.contentY + metrics.barHeight;
     metrics.backgroundInset = options.floating() ? tokens::sizes::hyprlandGapsOut : 0.0F;
     metrics.hiddenOffset = options.bottom ? metrics.barHeight : -metrics.barHeight;

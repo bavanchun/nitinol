@@ -174,6 +174,9 @@ namespace {
     TEST_CHECK((inputRegion(options, 1920, false) == std::vector<BarRect>{{0, 21, 1920, 42}}));
     TEST_CHECK((inputRegion(options, 1920, true) == std::vector<BarRect>{{0, 61, 1920, 2}}));
 
+    options.deadPixelWorkaround = true;
+    TEST_CHECK((inputRegion(options, 1920, true) == std::vector<BarRect>{{0, 60, 1920, 3}}));
+    options.deadPixelWorkaround = false;
     options.bottom = false;
     options.cornerStyle = 1;
     TEST_CHECK((inputRegion(options, 800, false) == std::vector<BarRect>{{0, 0, 800, 52}}));

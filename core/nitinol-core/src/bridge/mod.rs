@@ -16,7 +16,7 @@ mod tests;
 use std::os::fd::IntoRawFd;
 
 use crate::runtime;
-use config::{config_close, config_default_path, config_open, config_set, config_snapshot, config_take_events};
+use config::{config_close, config_default_path, config_is_open, config_open, config_set, config_snapshot, config_take_events};
 use guard::guard;
 
 #[cxx::bridge(namespace = "noctalia::core_bridge")]
@@ -75,6 +75,8 @@ mod ffi {
 
         /// Stops watching and joins the watcher thread. Idempotent.
         fn config_close();
+
+        fn config_is_open() -> bool;
 
         /// Current effective configuration; status `Closed` and an empty
         /// `json` when not open.

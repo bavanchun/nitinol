@@ -95,7 +95,7 @@ namespace ii::bar {
         options.bottom ? kit::RoundCorner::Corner::BottomRight : kit::RoundCorner::Corner::TopRight
     );
     m_leftCorner->setPosition(0.0F, metrics.decoratorY);
-    m_rightCorner->setPosition(surfaceWidth - rounding, metrics.decoratorY);
+    m_rightCorner->setPosition(surfaceWidth - rounding - (options.deadPixelWorkaround ? 1.0F : 0.0F), metrics.decoratorY);
 
     // The content area, and the centre row in it: the two side groups at a fixed width around the middle group,
     // centred. The separators of a borderless bar take room in the row but, as in end-4 (a Rectangle with no height

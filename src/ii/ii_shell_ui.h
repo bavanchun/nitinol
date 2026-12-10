@@ -92,7 +92,7 @@ namespace ii {
     // Creates or destroys the bar panel to match the switch, and shows or hides it.
     void syncBar();
     void onNitinolConfigReloaded();
-    // Loads the Appearance and opens end-4's config; the first call does the work.
+    // Loads the Appearance once; the config store is retried separately.
     void ensureKitLoaded();
     void applyEndConfig();
     void reloadAppearance();
@@ -105,6 +105,8 @@ namespace ii {
     std::string m_language;
     bool m_translationsLoaded = false;
     bool m_kitLoaded = false;
+    bool m_shutDown = false;
+    bool m_outputsReady = false;
     bool m_barEnabled = false;
     bool m_barOpen = true;
     bool m_locked = false;

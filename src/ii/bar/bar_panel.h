@@ -15,6 +15,7 @@
 class RenderContext;
 class WaylandConnection;
 struct PointerEvent;
+struct WaylandOutput;
 struct wl_output;
 struct wl_surface;
 
@@ -71,6 +72,7 @@ namespace ii::bar {
   private:
     struct Instance {
       wl_output* output = nullptr;
+      std::uint64_t outputGeneration = 0;
       // Declared first so it outlives the surface and the scene that reference it.
       AnimationManager animations;
       std::unique_ptr<LayerSurface> surface;
@@ -85,7 +87,7 @@ namespace ii::bar {
       bool regionApplied = false;
     };
 
-    void createInstance(wl_output* output);
+    void createInstance(const WaylandOutput& output);
     void prepareFrame(Instance& instance, bool needsLayout);
     void configureScene(Instance& instance, float width);
     // Brings the surface's anchors, exclusive zone, margins and input region in line with the options and the
@@ -106,6 +108,8 @@ namespace ii::bar {
     Timer m_superTimer;
     std::vector<std::unique_ptr<Instance>> m_instances;
     Instance* m_hovered = nullptr;
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+    bool m_warnedVertical = false;
   };
 
 } // namespace ii::bar

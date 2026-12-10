@@ -1147,6 +1147,7 @@ void WaylandConnection::bindGlobal(
     m_outputs.push_back(
         WaylandOutput{
             .name = name,
+            .generation = ++m_nextOutputGeneration,
             .interfaceName = interfaceName,
             .connectorName = {},
             .description = {},

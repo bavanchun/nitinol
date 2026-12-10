@@ -1,9 +1,17 @@
 #include "app/shell_ui.h"
+#include "config/config_service.h"
+#include "core_bridge/config_store.h"
+#include "render/render_context.h"
+#include "wayland/wayland_connection.h"
 #include "ii/ii_shell_ui.h"
 #include "tests/test_check.h"
 #include "wayland/wayland_seat.h"
 
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
 #include <string>
 #include <vector>
 
@@ -154,6 +162,85 @@ namespace {
     TEST_CHECK(!ui.isVisible());
   }
 
+  void enabledIiShutdownIsFinal() {
+    namespace fs = std::filesystem;
+    auto dir = fs::temp_directory_path() / ("nitinol-ii-ui-" + std::to_string(::getpid()));
+    fs::create_directories(dir / "nitinol");
+    ::setenv("NITINOL_CONFIG_HOME", dir.c_str(), 1);
+    ::setenv("NITINOL_STATE_HOME", dir.c_str(), 1);
+    ::setenv("NITINOL_DATA_HOME", dir.c_str(), 1);
+    ::setenv("XDG_CONFIG_DIRS", dir.c_str(), 1);
+    ::setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+    {
+      std::ofstream out(dir / "nitinol/config.toml");
+      out << "[ii.bar]\nenabled = true\n";
+    }
+    {
+      ConfigService config;
+      WaylandConnection wayland;
+      RenderContext render;
+      noctalia::core_bridge::ConfigStore store;
+      ii::IiShellUi ui;
+      const char* homeEnv = ::getenv("HOME");
+      const std::string home = homeEnv != nullptr ? homeEnv : "";
+      ::setenv("HOME", "", 1);
+      ::setenv("XDG_CONFIG_HOME", "", 1);
+      ui.initialize({.wayland = &wayland, .renderContext = &render, .config = &config, .endConfig = &store});
+      ui.onOutputsChanged();
+      TEST_CHECK(ui.barEnabled());
+      TEST_CHECK(!store.isOpen());
+      if (homeEnv != nullptr) {
+        ::setenv("HOME", home.c_str(), 1);
+      } else {
+        ::unsetenv("HOME");
+      }
+      ::setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+      {
+        std::ofstream out(dir / "nitinol/config.toml");
+        out << "[ii.bar]\nenabled = false\n";
+      }
+      config.forceReload();
+      {
+        std::ofstream out(dir / "nitinol/config.toml");
+        out << "[ii.bar]\nenabled = true\n";
+      }
+      config.forceReload();
+      TEST_CHECK(store.isOpen());
+      ui.onBarCloseShortcut(ShortcutEvent{.action = ShortcutAction::Pressed});
+      TEST_CHECK(!ui.barOpen());
+      ui.setScreenLocked(true);
+      ui.setScreenLocked(false);
+      ui.onBarOpenShortcut(ShortcutEvent{.action = ShortcutAction::Pressed});
+      TEST_CHECK(ui.barOpen());
+      ui.shutdown();
+      store.close();
+      {
+        std::ofstream out(dir / "nitinol/config.toml");
+        out << "[ii.bar]\nenabled = false\n";
+      }
+      config.forceReload();
+      {
+        std::ofstream out(dir / "nitinol/config.toml");
+        out << "[ii.bar]\nenabled = true\n";
+      }
+      config.forceReload();
+      ui.onOutputsChanged();
+      ui.setScreenLocked(true);
+      ui.setScreenLocked(false);
+      ui.onBarToggleShortcut(ShortcutEvent{.action = ShortcutAction::Pressed});
+      ui.onEndConfigChanged();
+      TEST_CHECK(!ui.isVisible());
+      TEST_CHECK(!store.isOpen());
+      TEST_CHECK(ui.idleInhibitAnchorSurfaces().empty());
+    }
+    ::unsetenv("NITINOL_CONFIG_HOME");
+    ::unsetenv("NITINOL_STATE_HOME");
+    ::unsetenv("NITINOL_DATA_HOME");
+    ::unsetenv("XDG_CONFIG_DIRS");
+    ::unsetenv("XDG_CONFIG_HOME");
+    fs::remove_all(dir);
+  }
+
   void iiUiOwnsNothingYet() {
     ii::IiShellUi ui;
     ui.onTopicChanged(ShellTopic::Workspaces);
@@ -175,5 +262,6 @@ int main() {
   iiShortcutNamesMatchTheLegacyBar();
   iiUiOwnsNothingYet();
   iiBarStateStaysPutWhileDisabled();
+  enabledIiShutdownIsFinal();
   return 0;
 }

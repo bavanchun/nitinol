@@ -755,6 +755,14 @@ location = "https://example.invalid/bad"
     }
   }
 
+  void checkIiChangeSet() {
+    Config before;
+    Config after = before;
+    after.ii.bar.enabled = !before.ii.bar.enabled;
+    TEST_CHECK(computeConfigChangeSet(before, after).ii);
+    TEST_CHECK(computeConfigChangeSet(before, after).any());
+  }
+
   void checkMonitorOverrideChangeSet() {
     Config before;
     BarConfig bar;
@@ -1337,6 +1345,7 @@ widget_spacing = 8
   checkStorageKeySourceValidation();
   checkPanelFloatingLayerValidation();
   checkClamps();
+  checkIiChangeSet();
   checkMonitorOverrideChangeSet();
   checkPluginAutoUpdateMode();
   checkAutoUpdateScopeSelection();

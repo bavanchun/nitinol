@@ -102,6 +102,10 @@ pub(super) fn config_close() {
     );
 }
 
+pub(super) fn config_is_open() -> bool {
+    guard("config_is_open", || false, || service().is_some())
+}
+
 pub(super) fn config_snapshot() -> ConfigSnapshot {
     guard("config_snapshot", closed, || {
         fault_point("config_snapshot");

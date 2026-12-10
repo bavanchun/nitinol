@@ -107,14 +107,13 @@ namespace ii {
     }
     m_kitLoaded = true;
     m_appearance = kit::Appearance::load();
-    if (m_services.endConfig != nullptr) {
-      // Opening is a no-op when already open; a failure is logged and leaves the defaults.
-      (void)m_services.endConfig->open();
-    }
   }
 
   void IiShellUi::applyEndConfig() {
-    const auto* store = m_services.endConfig;
+    auto* store = m_services.endConfig;
+    if (store != nullptr && !store->isOpen()) {
+      (void)store->open();
+    }
     const bool open = store != nullptr && store->isOpen();
     m_barOptions = open ? bar::BarOptions::fromJson(store->json()) : bar::BarOptions{};
 
@@ -157,7 +156,8 @@ namespace ii {
   }
 
   void IiShellUi::syncBar() {
-    const bool runnable = m_barEnabled && m_services.wayland != nullptr && m_services.renderContext != nullptr;
+    const bool runnable = !m_shutDown && m_outputsReady && m_barEnabled && m_services.wayland != nullptr
+        && m_services.renderContext != nullptr;
     if (!runnable) {
       m_bar.reset();
       return;
@@ -175,6 +175,7 @@ namespace ii {
   void IiShellUi::registerIpc(IpcService& /*ipc*/) {}
 
   void IiShellUi::shutdown() {
+    m_shutDown = true;
     m_bar.reset();
     if (m_shortcuts == nullptr) {
       return;
@@ -186,9 +187,8 @@ namespace ii {
   }
 
   void IiShellUi::onOutputsChanged() {
-    if (m_bar != nullptr) {
-      m_bar->syncOutputs();
-    }
+    m_outputsReady = true;
+    syncBar();
   }
 
   void IiShellUi::onTopicChanged(ShellTopic /*topic*/) {}
