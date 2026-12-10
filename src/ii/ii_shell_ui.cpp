@@ -1,10 +1,13 @@
 #include "ii/ii_shell_ui.h"
 
+#include "compositors/compositor_platform.h"
 #include "config/config_service.h"
 #include "core/log.h"
 #include "core_bridge/config_store.h"
 #include "ii/kit/translation.h"
 #include "shell/wayland/hyprland/global_shortcuts.h"
+
+#include <nlohmann/json.hpp>
 
 namespace ii {
 
@@ -89,6 +92,22 @@ namespace ii {
     if (m_bar != nullptr) {
       m_bar->setSuperDown(down);
     }
+    if (m_widgets != nullptr) {
+      m_widgets->setSuperDown(down);
+    }
+  }
+
+  void IiShellUi::setSuperReleaseMightTrigger() {
+    if (m_widgets != nullptr) {
+      m_widgets->setSuperReleaseMightTrigger();
+    }
+  }
+
+  void IiShellUi::setOverviewToggle(std::function<void()> toggle) {
+    m_overviewToggle = std::move(toggle);
+    if (m_widgets != nullptr) {
+      m_widgets->setOnToggleOverview(m_overviewToggle);
+    }
   }
 
   void IiShellUi::onNitinolConfigReloaded() {
@@ -116,6 +135,8 @@ namespace ii {
     }
     const bool open = store != nullptr && store->isOpen();
     m_barOptions = open ? bar::BarOptions::fromJson(store->json()) : bar::BarOptions{};
+    const bool widgetsChanged =
+        m_widgets != nullptr && m_widgets->setConfig(open ? store->json() : nlohmann::json::object());
 
     const std::string language = open ? store->value<std::string>("/language/ui", "auto") : std::string("auto");
     const bool languageChanged = !m_translationsLoaded || language != m_language;
@@ -130,6 +151,8 @@ namespace ii {
       if (languageChanged) {
         // The strings are baked into the widgets.
         m_bar->dropScenes();
+        m_bar->rebuild();
+      } else if (widgetsChanged) {
         m_bar->rebuild();
       }
     }
@@ -156,15 +179,32 @@ namespace ii {
   }
 
   void IiShellUi::syncBar() {
-    const bool runnable = !m_shutDown && m_outputsReady && m_barEnabled && m_services.wayland != nullptr
+    const bool runnable = !m_shutDown
+        && m_outputsReady
+        && m_barEnabled
+        && m_services.wayland != nullptr
         && m_services.renderContext != nullptr;
     if (!runnable) {
+      // The scenes go first: their widgets listen to the feeds the controller owns.
       m_bar.reset();
+      m_widgets.reset();
+      m_compositorView.reset();
       return;
     }
     if (m_bar == nullptr) {
       ensureKitLoaded();
+      if (m_services.compositor != nullptr) {
+        m_compositorView = std::make_unique<bar::PlatformCompositorView>(*m_services.compositor);
+      }
+      m_widgets = std::make_unique<bar::BarWidgets>(m_appearance, m_compositorView.get());
+      m_widgets->setOnToggleOverview(m_overviewToggle);
+      m_widgets->setRelayoutRequest([this] {
+        if (m_bar != nullptr) {
+          m_bar->rebuild();
+        }
+      });
       m_bar = std::make_unique<bar::BarPanel>(*m_services.wayland, m_services.renderContext, m_appearance);
+      m_bar->setScenePopulator([this](const bar::BarPanel::SceneContext& context) { m_widgets->populate(context); });
       // Brings in the options, and the translations the widgets will use, before the first surface.
       applyEndConfig();
     }
@@ -177,6 +217,8 @@ namespace ii {
   void IiShellUi::shutdown() {
     m_shutDown = true;
     m_bar.reset();
+    m_widgets.reset();
+    m_compositorView.reset();
     if (m_shortcuts == nullptr) {
       return;
     }
@@ -191,7 +233,11 @@ namespace ii {
     syncBar();
   }
 
-  void IiShellUi::onTopicChanged(ShellTopic /*topic*/) {}
+  void IiShellUi::onTopicChanged(ShellTopic topic) {
+    if ((topic == ShellTopic::Workspaces || topic == ShellTopic::Toplevels) && m_widgets != nullptr) {
+      m_widgets->onCompositorChanged();
+    }
+  }
 
   void IiShellUi::onAppearanceChanged() { reloadAppearance(); }
 

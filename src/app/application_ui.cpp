@@ -960,6 +960,7 @@ void Application::initBarDockAndLayout() {
   m_iiUi.initialize(
       ii::IiServices{
           .shortcuts = &m_wayland.extension<GlobalShortcuts>(),
+          .compositor = &m_compositorPlatform,
           .wayland = &m_wayland,
           .renderContext = &m_renderContext,
           .config = &m_configService,

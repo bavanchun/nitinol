@@ -3,14 +3,18 @@
 #include "app/shell_ui.h"
 #include "ii/bar/bar_layout.h"
 #include "ii/bar/bar_panel.h"
+#include "ii/bar/bar_widgets.h"
+#include "ii/bar/compositor_feed.h"
 #include "ii/kit/appearance.h"
 #include "shell/wayland/hyprland/global_shortcut_registry.h"
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
 
+class CompositorPlatform;
 class ConfigService;
 class GlobalShortcuts;
 class RenderContext;
@@ -26,6 +30,8 @@ namespace ii {
   // part that needs it inert.
   struct IiServices {
     GlobalShortcuts* shortcuts = nullptr;
+    // The workspaces and windows the bar shows; the workspace widgets stay empty without it.
+    CompositorPlatform* compositor = nullptr;
     WaylandConnection* wayland = nullptr;
     RenderContext* renderContext = nullptr;
     // Nitinol's own configuration: the `[ii.bar] enabled` switch.
@@ -78,8 +84,12 @@ namespace ii {
 
     // GlobalStates.screenLocked: every surface is hidden while the screen is locked.
     void setScreenLocked(bool locked);
-    // GlobalStates.superDown: reveals an auto-hidden bar.
+    // GlobalStates.superDown: reveals an auto-hidden bar and, after the configured delay, shows the workspace numbers.
     void setSuperDown(bool down);
+    // GlobalStates.superReleaseMightTrigger: super is about to open the overview, so the numbers stay hidden.
+    void setSuperReleaseMightTrigger();
+    // The workspaces' right-click (GlobalStates.overviewOpen toggles); nothing happens until it is set.
+    void setOverviewToggle(std::function<void()> toggle);
     // end-4's config.json changed (the application refreshes the ConfigStore and calls this).
     void onEndConfigChanged();
 
@@ -100,6 +110,10 @@ namespace ii {
     IiServices m_services;
     // Declared before the panel: the widgets hold it by reference.
     kit::Appearance m_appearance;
+    // Declared before the panel for the same reason: the scenes' widgets read through them.
+    std::unique_ptr<bar::PlatformCompositorView> m_compositorView;
+    std::unique_ptr<bar::BarWidgets> m_widgets;
+    std::function<void()> m_overviewToggle;
     std::unique_ptr<bar::BarPanel> m_bar;
     bar::BarOptions m_barOptions;
     std::string m_language;

@@ -1,5 +1,6 @@
 #include "ii/bar/bar_layout.h"
 
+#include "ii/bar/json_read.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/tokens.h"
 #include "shell/wayland/layer_surface.h"
@@ -13,49 +14,9 @@ namespace ii::bar {
 
   namespace {
 
-    using nlohmann::json;
-
-    const json* find(const json& root, const char* pointer) {
-      try {
-        const json::json_pointer path(pointer);
-        if (root.contains(path)) {
-          return &root.at(path);
-        }
-      } catch (const json::exception&) {
-      }
-      return nullptr;
-    }
-
-    bool readBool(const json& root, const char* pointer, bool fallback) {
-      const json* node = find(root, pointer);
-      return node != nullptr && node->is_boolean() ? node->get<bool>() : fallback;
-    }
-
-    int readInt(const json& root, const char* pointer, int fallback, int minimum, int maximum) {
-      const json* node = find(root, pointer);
-      if (node == nullptr || !node->is_number()) {
-        return fallback;
-      }
-      const double value = node->get<double>();
-      if (!std::isfinite(value) || value < static_cast<double>(minimum) || value > static_cast<double>(maximum)) {
-        return fallback;
-      }
-      return static_cast<int>(value);
-    }
-
-    std::vector<std::string> readStrings(const json& root, const char* pointer) {
-      std::vector<std::string> result;
-      const json* node = find(root, pointer);
-      if (node == nullptr || !node->is_array()) {
-        return result;
-      }
-      for (const auto& item : *node) {
-        if (item.is_string()) {
-          result.push_back(item.get<std::string>());
-        }
-      }
-      return result;
-    }
+    using json_read::readBool;
+    using json_read::readInt;
+    using json_read::readStrings;
 
     constexpr int kMaxHoverRegion = 1000;
     constexpr int kMaxDelayMs = 60'000;
@@ -141,9 +102,8 @@ namespace ii::bar {
     metrics.barHeight = kit::Appearance::barHeight(options.cornerStyle);
     const auto rounding = static_cast<float>(tokens::rounding::screenRounding);
     metrics.surfaceHeight = metrics.barHeight + rounding;
-    metrics.contentY = options.bottom
-        ? metrics.surfaceHeight - metrics.barHeight - (options.deadPixelWorkaround ? 1.0F : 0.0F)
-        : 0.0F;
+    metrics.contentY =
+        options.bottom ? metrics.surfaceHeight - metrics.barHeight - (options.deadPixelWorkaround ? 1.0F : 0.0F) : 0.0F;
     metrics.decoratorY = options.bottom ? metrics.contentY - rounding : metrics.contentY + metrics.barHeight;
     metrics.backgroundInset = options.floating() ? tokens::sizes::hyprlandGapsOut : 0.0F;
     metrics.hiddenOffset = options.bottom ? metrics.barHeight : -metrics.barHeight;
