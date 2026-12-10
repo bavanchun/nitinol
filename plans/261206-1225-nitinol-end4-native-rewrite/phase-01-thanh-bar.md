@@ -62,6 +62,8 @@ Chọn theo khuyến nghị của `reports/phase-01-scout.md` mục 7; bạn có
 5. Ước lượng ở mục 5 của báo cáo khảo sát là mốc để so "vượt gấp đôi".
 6. Bỏ chấm báo của nút sidebar trái (sự kiện `Ai`/`Booru`), vì chat AI ở sidebar trái nằm ngoài phạm vi.
 
+Focus grab (thử trong VM ngày 2026-12-10, 3 lần): khi một panel của `qs` đang giữ grab, cú bấm đầu tiên lên client khác chỉ làm `qs` đóng panel, client kia không nhận được nút nhấn; cú thứ hai mới tới. `nitinol` không thể tự thêm bề mặt của mình vào grab của `qs` vì đối tượng Wayland thuộc từng kết nối. Quyết định: `legacy_panel_proxy` gọi `open`/`close` tường minh theo trạng thái panel do bản vá `GlobalStates` đẩy sang, không gọi `toggle`. Chấp nhận khác biệt nhỏ: khi một panel `qs` đang mở, bấm một nút khác trên bar cần hai lần; hết khi các panel đó chuyển sang `nitinol`.
+
 Cảnh báo "main loop spin": không phải vòng quay liên tục. Lượt chạy 951 giây chỉ có 9 cảnh báo; đo lúc rảnh 10 giây được 2,32 % CPU; chạy 22 giây trong phiên Wayland ảo không có cảnh báo nào. Đọc mã: `LockKeysService` bỏ phiếu 0 khi đến hạn làm mới rồi lùi hạn 200 ms, `SystemBus` xóa cờ chờ trước khi xử lý. Cảnh báo lấy mẫu lại từng nguồn sau khi phát hiện, nên tên nguồn có thể chỉ là nguồn vừa đến hạn. Không sửa; xem lại nếu đo được CPU cao lúc rảnh ở 1.5.
 
 ## File inventory
