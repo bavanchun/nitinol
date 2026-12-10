@@ -123,6 +123,7 @@ _noctalia_ui_sources = files(
   'i18n/i18n.cpp',
   'i18n/i18n_service.cpp',
   'i18n/language_tag.cpp',
+  'i18n/source_catalog.cpp',
   'render/animation/animation.cpp',
   'render/animation/animation_manager.cpp',
   'render/animation/motion_service.cpp',
