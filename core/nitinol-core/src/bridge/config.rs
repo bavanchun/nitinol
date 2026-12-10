@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use nitinol_services::config::{ConfigService, SetError, Snapshot, Status};
+use nitinol_services::config::{ConfigService, ConfigStore, SetError, Snapshot, Status};
 
 use super::ffi::{ConfigSnapshot, ConfigStatus};
 use super::{fault_point, guard::guard};
@@ -83,8 +83,15 @@ pub(super) fn has_events() -> bool {
     service().as_ref().is_some_and(|running| running.store().has_events())
 }
 
-/// Also called by `core_stop`.
+/// The store of the open service, for services that follow the configuration.
+pub(super) fn shared_store() -> Option<Arc<ConfigStore>> {
+    service().as_ref().map(ConfigService::shared_store)
+}
+
+/// Also called by `core_stop`. The weather service follows this one, so it
+/// stops first.
 pub(super) fn close() {
+    super::weather::close();
     // Dropping the service joins the watcher; take it out of the lock first so
     // the join does not run under it.
     let taken = service().take();
