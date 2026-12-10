@@ -49,6 +49,7 @@
 #include "shell/wallpaper/panel/wallpaper_panel.h"
 #include "shell/wallpaper/wallpaper_paths.h"
 #include "shell/wayland/foreign_toplevels.h"
+#include "shell/wayland/hyprland/global_shortcuts.h"
 #include "shell/wayland/shell_globals.h"
 #include "system/brightness_service.h"
 #include "system/easyeffects_service.h"
@@ -954,6 +955,7 @@ void Application::initBarDockAndLayout() {
   m_trayMenu.setClosedCallback([this] { m_noctaliaUi.bar().reevaluateAutoHideAfterPopup(); });
 
   m_noctaliaUi.bar().initialize(barServices());
+  m_iiUi.initialize(m_wayland.extension<GlobalShortcuts>());
   m_idleInhibitor.setAnchorSurfacesProvider([this] { return m_ui.idleInhibitAnchorSurfaces(); });
   m_panelManager.setOpenWidgetSettingsCallback([this](std::string barName, std::string widgetName) {
     m_settingsWindow.openToBarWidget(std::move(barName), std::move(widgetName));
