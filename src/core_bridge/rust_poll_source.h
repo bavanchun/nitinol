@@ -3,8 +3,10 @@
 #include "core/poll_source.h"
 
 #include <cstdint>
+#include <functional>
 #include <poll.h>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace noctalia::core_bridge {
@@ -38,6 +40,9 @@ namespace noctalia::core_bridge {
     // Wakes drained from the eventfd since start().
     [[nodiscard]] std::uint64_t wakes() const noexcept { return m_wakes; }
 
+    // Runs on the main loop after each wake has been drained, so a consumer of the core's data can pull it.
+    void setWakeCallback(std::function<void()> callback) { m_wakeCallback = std::move(callback); }
+
     [[nodiscard]] static std::string version();
 
     void dispatch(const std::vector<pollfd>& fds, std::size_t startIdx) override;
@@ -50,6 +55,7 @@ namespace noctalia::core_bridge {
     int m_fd = -1;
     std::uint64_t m_heartbeats = 0;
     std::uint64_t m_wakes = 0;
+    std::function<void()> m_wakeCallback;
   };
 
 } // namespace noctalia::core_bridge
