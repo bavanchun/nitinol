@@ -1230,6 +1230,7 @@ if build_tests
     'ripple_coverage',
     'ripple_node',
     'box_shadow_node',
+    'image_effects',
     'stepper_input',
     'grid_item_cursor',
     'i18n_language_tag',
