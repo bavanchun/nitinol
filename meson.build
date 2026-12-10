@@ -472,6 +472,7 @@ _noctalia_sources = files(
   'src/ii/kit/translation.cpp',
   'src/ii/legacy_panel_proxy.cpp',
   'src/ii/legacy_state.cpp',
+  'src/ii/legacy_ipc.cpp',
   'src/auth/fingerprint_authenticator.cpp',
   'src/auth/pam_authenticator.cpp',
   'src/calendar/caldav_client.cpp',

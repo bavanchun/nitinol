@@ -14,7 +14,7 @@
 #
 # name	state	phase	description
 notifications-no-server	off	notifications	Remove the NotificationServer block from services/Notifications.qml (nitinol owns org.freedesktop.Notifications); keeps the singleton API loadable with an always-empty placeholder.
-globalstates-push	off	1	GlobalStates.qml pushes screenLocked, sidebarLeftOpen, sidebarRightOpen, overviewOpen, mediaControlsOpen, oskOpen, superDown and superReleaseMightTrigger to `nitinol msg state set <key> <value>` on change and once at startup, through an ordered async queue (argv array, no shell). Defines GlobalStates.nitinolPushState used by the next three.
+globalstates-push	off	1	GlobalStates.qml pushes screenLocked, sidebarLeftOpen, sidebarRightOpen, overviewOpen, mediaControlsOpen, oskOpen, superDown and superReleaseMightTrigger to `nitinol msg state set <key> <value>` on change and once at startup, through a coalescing async queue (argv array, no shell). Defines GlobalStates.nitinolPushState used by the next two.
 notifications-push	off	1	services/Notifications.qml pushes notifUnread and notifSilent on change and at startup. Needs globalstates-push.
 hyprsunset-gamma-push	off	1	services/Hyprsunset.qml pushes hyprsunsetGamma on change and at startup (qs keeps owning gamma). Needs globalstates-push.
 mediacontrols-ipc-state	off	1	MediaControls.qml IPC open/close/toggle go through GlobalStates.mediaControlsOpen (upstream sets the loader's `active` directly, which breaks its binding and leaves the pushed state stale); required for the legacy panel proxy.

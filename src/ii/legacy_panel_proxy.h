@@ -24,10 +24,9 @@ namespace ii {
   // Runs `qs -c <config> ipc call <target> <function>` for the bar.
   //
   // Only the explicit `open` and `close` functions are ever sent, never `toggle`. A toggle intent is
-  // resolved here from the open state qs pushed through LegacyState. Reason (VM experiment, plan
-  // reports/261210-2359-codex-focus-grab.md): a click on another client while a qs focus grab is
-  // active only dismisses the qs panel, and qs's own `toggle` after that would reopen it. With the
-  // pushed state the proxy sees "closed" and sends `open` only if that is what the user wants.
+  // resolved here from the open state qs pushed through LegacyState. The first click on the bar
+  // while qs has a focus grab is swallowed while dismissing the panel; this does not fix input
+  // delivery. Pushed state prevents a second toggle on later clicks or keyboard/IPC calls.
   //
   // Every target (sidebarLeft, sidebarRight, mediaControls, osk, search) exposes both `open` and
   // `close` in reference/end4, so no toggle-only fallback exists. mediaControls needs the

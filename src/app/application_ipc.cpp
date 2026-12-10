@@ -11,6 +11,7 @@
 #include "dbus/notification/notification_service.h"
 #include "dbus/power/power_profiles_service.h"
 #include "debug/debug_service.h"
+#include "ii/legacy_ipc.h"
 #include "ipc/ipc_arg_parse.h"
 #include "launcher/app_provider.h"
 #include "launcher/dmenu_provider.h"
@@ -54,6 +55,21 @@ namespace {
 void Application::initIpc() {
   if (m_ipcService.start()) {
     kLog.info("IPC socket at {}", m_ipcService.socketPath());
+    process::RunOptions options;
+    options.timeout = std::chrono::seconds(2);
+    options.maxOutputBytes = 0;
+    process::RunCallbacks callbacks;
+    callbacks.onExit = [](process::RunResult result) {
+      if (!result) {
+        kLog.info("ii-legacy state repush unavailable");
+      }
+    };
+    if (!process::runAsync(
+            std::vector<std::string>{"qs", "-c", "ii-legacy", "ipc", "call", "nitinolBridge", "repush"},
+            std::move(callbacks), options
+        )) {
+      kLog.info("ii-legacy state repush unavailable");
+    }
   } else {
     kLog.warn("IPC disabled: could not bind socket");
   }
@@ -107,37 +123,7 @@ void Application::initIpc() {
       IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
   );
 
-  m_ipcService.bind(
-      noctalia::cli::msg::state,
-      [this](const std::string& args) -> std::string {
-        const auto parts = noctalia::ipc::splitWords(args);
-        if (parts.size() != 3 || parts[0] != "set") {
-          return "error: state requires set <key> <value>\n";
-        }
-        const auto result = m_legacyState.set(parts[1], parts[2]);
-        if (!result.ok) {
-          return "error: " + result.error + "\n";
-        }
-        return "ok\n";
-      },
-      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
-  );
-
-  m_ipcService.bind(
-      noctalia::cli::msg::bar,
-      [this](const std::string& args) -> std::string {
-        const auto parts = noctalia::ipc::splitWords(args);
-        const auto action = parts.size() == 1 ? ii::parseLegacyBarAction(parts[0]) : std::nullopt;
-        if (!action.has_value()) {
-          return "error: bar requires <toggle|open|close>\n";
-        }
-        if (!m_legacyState.requestBarAction(*action)) {
-          return "error: the ii bar is not running\n";
-        }
-        return "ok\n";
-      },
-      IpcService::HandlerOptions{.actionEditorVisibility = IpcService::ActionEditorVisibility::Hidden}
-  );
+  ii::registerLegacyIpc(m_ipcService, m_legacyState);
 
   auto applyNotificationDnd = [this](bool enabled) {
     m_notificationManager.setDoNotDisturb(enabled);

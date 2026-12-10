@@ -105,7 +105,14 @@ namespace ii {
   }
 
   LegacyPanelProxy::Launcher LegacyPanelProxy::defaultLauncher() {
-    return [](const std::vector<std::string>& argv) { return process::runAsync(argv); };
+    return [](const std::vector<std::string>& argv) {
+      process::RunOptions options;
+      options.timeout = std::chrono::seconds(2);
+      options.maxOutputBytes = 0;
+      process::RunCallbacks callbacks;
+      callbacks.onExit = [](process::RunResult) {};
+      return process::runAsync(argv, std::move(callbacks), options);
+    };
   }
 
 } // namespace ii

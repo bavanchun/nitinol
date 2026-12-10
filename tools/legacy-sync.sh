@@ -313,6 +313,11 @@ selected_patches() {
     [ "$found" -eq 1 ] || die "--patch $p: not listed in $SERIES"
     on[$p]=1
   done
+  for name in notifications-push hyprsunset-gamma-push; do
+    if [ -n "${on[$name]:-}" ] && [ -z "${on[globalstates-push]:-}" ]; then
+      die "$name requires globalstates-push"
+    fi
+  done
   for name in "${order[@]+"${order[@]}"}"; do
     [ -z "${on[$name]:-}" ] || echo "$name"
   done
@@ -436,6 +441,11 @@ self_test() {
   bar_re='^[[:space:]]*PanelLoader[[:space:]]*\{.*component:[[:space:]]*Bar[[:space:]]*\{[[:space:]]*\}[[:space:]]*\}[[:space:]]*$'
   vbar_re='^[[:space:]]*PanelLoader[[:space:]]*\{.*component:[[:space:]]*VerticalBar[[:space:]]*\{[[:space:]]*\}[[:space:]]*\}[[:space:]]*$'
 
+  for f in notifications-push hyprsunset-gamma-push; do
+    refuses "$f requires globalstates-push" "$f requires globalstates-push" \
+      "$self" --patch "$f" "$ref" "$t/out/missing-dependency"
+  done
+
   echo "# manifest check against reference/end4"
   check "real manifest matches reference IPC targets and shortcuts" "$self" --check "$ref"
 
@@ -516,7 +526,7 @@ self_test() {
   if grep -q 'NotificationServer[[:space:]]*{' "$out2/services/Notifications.qml"; then bad "NotificationServer block removed"; else ok "NotificationServer block removed"; fi
   check "notifServer placeholder keeps API references valid" grep -Fq 'readonly property var trackedNotifications: ({ "values": [] })' "$out2/services/Notifications.qml"
   check "public API functions still present" grep -q 'function discardAllNotifications()' "$out2/services/Notifications.qml"
-  check "GlobalStates pushes state via an argv array" grep -Fq '["nitinol", "msg", "state", "set", key, String(value)]' "$out2/GlobalStates.qml"
+  check "GlobalStates pushes state via an argv array" grep -Fq '["nitinol", "msg", "state", "set", key, value]' "$out2/GlobalStates.qml"
   check "GlobalStates pushes through one async Process, never a shell" grep -Fq 'nitinolPushProcess.running = true' "$out2/GlobalStates.qml"
   if grep -Eq 'bash|sh -c|execDetached\(\[?"?(sh|bash)' "$out2/GlobalStates.qml"; then bad "GlobalStates push uses no shell"; else ok "GlobalStates push uses no shell"; fi
   for v in screenLocked sidebarLeftOpen sidebarRightOpen overviewOpen mediaControlsOpen oskOpen superDown superReleaseMightTrigger; do
@@ -576,9 +586,9 @@ self_test() {
         bad "qmllint (Qt 6) parses ${lf#"$t"/out/}"; printf '%s\n' "$lint_out" | grep -E '\[syntax\]|Error' | head -5
       fi
     done
-    # Re-sync with both patches for the GlobalStates check (the earlier run switched them off).
-    "$self" --manifest "$t/bar.tsv" --patch notifications-no-server --patch globalstates-push "$ref" "$t/out/patched" 2>/dev/null
-    for lf in "$t/out/patched/GlobalStates.qml" "$t/out/patched/services/Notifications.qml"; do
+    # Re-sync with the bridge patches for syntax checks (the earlier run switched them off).
+    "$self" --manifest "$t/bar.tsv" --patch notifications-no-server --patch globalstates-push --patch notifications-push --patch hyprsunset-gamma-push "$ref" "$t/out/patched" 2>/dev/null
+    for lf in "$t/out/patched/GlobalStates.qml" "$t/out/patched/services/Notifications.qml" "$t/out/patched/services/Hyprsunset.qml"; do
       if lint_out="$("$qmllint" "$lf" 2>&1)" && ! grep -q '\[syntax\]' <<<"$lint_out"; then
         ok "qmllint (Qt 6) parses patched ${lf#"$t"/out/patched/}"
       else
