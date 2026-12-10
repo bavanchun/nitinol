@@ -179,7 +179,8 @@ capture_once() { # shell fixture n logfile popup_ns
     start_shell "$logf" "$fxenv" -- qs -p "$QS_COPY"
   else
     start_shell "$logf" "$fxenv" "XDG_CONFIG_HOME=$GD/xdg-config" "XDG_STATE_HOME=$GD/xdg-state" \
-      "XDG_CACHE_HOME=$GD/xdg-cache" -- "$BUILD/nitinol"
+      "XDG_CACHE_HOME=$GD/xdg-cache" \
+      "NITINOL_II_COLORS_JSON=\$HOME/.local/state/quickshell/user/generated/colors.json" -- "$BUILD/nitinol"
   fi
   read -r x y w h < <(wait_geom "$logf")
   log "$shell $fx #$n: widget rect $x,$y ${w}x$h"
