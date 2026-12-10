@@ -1,0 +1,338 @@
+//! end-4's `config.json`, shared with a running Quickshell (`qs`).
+//!
+//! Two processes write this file while they run side by side, so:
+//!
+//! - Reading never fails hard. A missing file means the defaults; a file that
+//!   is unreadable or not a JSON object keeps the last good configuration and
+//!   raises `EVENT_MALFORMED`. The file itself is never touched in that case.
+//! - Writing is restricted to the keys nitinol owns (`OWNED_KEYS`). Each write
+//!   re-reads the file, changes only the owned key, and replaces the file
+//!   atomically. If another writer got in between the read and the rename, the
+//!   write is redone on top of its version.
+//! - The content is only ever parsed as JSON data; nothing in it is executed,
+//!   expanded or used as a command.
+//!
+//! The effective configuration is the embedded end-4 defaults with the file
+//! deep-merged on top, which is what `qs` shows for keys missing from the file.
+
+mod file;
+mod watch;
+
+#[cfg(test)]
+mod tests;
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde_json::{Map, Value};
+
+/// end-4's defaults (`tools/config-defaults-extract.py` regenerates them).
+const DEFAULTS_JSON: &str = include_str!("../../../../reference/end4/defaults/config.json");
+
+/// Keys (dotted paths) nitinol may write. Everything else belongs to `qs`.
+pub const OWNED_KEYS: [&str; 2] = ["tray.pinnedItems", "osk.layout"];
+
+/// The effective configuration changed.
+pub const EVENT_CHANGED: u32 = 1;
+/// The file could not be used; the previous configuration stays in effect.
+pub const EVENT_MALFORMED: u32 = 2;
+
+/// Rewrites tried when another writer replaces the file mid-write.
+const WRITE_ATTEMPTS: usize = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// No config file: the defaults are in effect.
+    Defaults,
+    /// The file was read and merged over the defaults.
+    Loaded,
+    /// The file is unusable; the last good configuration is in effect.
+    Malformed,
+}
+
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    /// Bumped on every change of `json` or `status`; starts at 1.
+    pub generation: u64,
+    pub status: Status,
+    /// The effective configuration as one JSON object.
+    pub json: String,
+}
+
+#[derive(Debug)]
+pub enum SetError {
+    /// The key is not in `OWNED_KEYS`.
+    NotOwned,
+    /// The value is not valid JSON.
+    InvalidValue,
+    /// The file is not a JSON object; it is left untouched.
+    FileMalformed,
+    /// Another writer kept replacing the file; gave up without writing.
+    Contended,
+    Io(io::Error),
+}
+
+impl std::fmt::Display for SetError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SetError::NotOwned => f.write_str("key is not owned by nitinol"),
+            SetError::InvalidValue => f.write_str("value is not valid JSON"),
+            SetError::FileMalformed => f.write_str("config file is malformed; not overwriting it"),
+            SetError::Contended => f.write_str("config file kept changing; gave up"),
+            SetError::Io(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl From<io::Error> for SetError {
+    fn from(err: io::Error) -> Self {
+        SetError::Io(err)
+    }
+}
+
+/// Called (from any thread) when an event is pending.
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
+
+struct State {
+    effective: Value,
+    json: String,
+    generation: u64,
+    status: Status,
+    events: u32,
+}
+
+pub struct ConfigStore {
+    path: PathBuf,
+    defaults: Value,
+    wake: Wake,
+    state: Mutex<State>,
+    /// Serialises this process's writers; the other process is handled by
+    /// the re-read and compare in `set`.
+    write_lock: Mutex<()>,
+    #[cfg(test)]
+    before_commit: Mutex<Option<Box<dyn FnMut() + Send>>>,
+}
+
+/// `$XDG_CONFIG_HOME/illogical-impulse/config.json`, falling back to
+/// `$HOME/.config/...`. `None` when neither variable names a usable directory.
+pub fn default_path() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .map(|home| home.join(".config"))
+        })?;
+    Some(base.join("illogical-impulse").join("config.json"))
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    // Every critical section leaves the data consistent, so a poisoned lock is
+    // still safe to use.
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn merge(base: &mut Value, over: Value) {
+    match (base, over) {
+        (Value::Object(base), Value::Object(over)) => {
+            for (key, value) in over {
+                match base.get_mut(&key) {
+                    Some(slot) => merge(slot, value),
+                    None => {
+                        base.insert(key, value);
+                    }
+                }
+            }
+        }
+        (slot, over) => *slot = over,
+    }
+}
+
+fn set_path(root: &mut Map<String, Value>, path: &str, value: Value) {
+    let mut keys = path.split('.').peekable();
+    let mut node = root;
+    while let Some(key) = keys.next() {
+        if keys.peek().is_none() {
+            node.insert(key.to_owned(), value);
+            return;
+        }
+        let child = node.entry(key.to_owned()).or_insert_with(|| Value::Object(Map::new()));
+        if !child.is_object() {
+            *child = Value::Object(Map::new());
+        }
+        let Value::Object(next) = child else {
+            unreachable!("just made an object")
+        };
+        node = next;
+    }
+}
+
+fn parse_object(bytes: &[u8]) -> Option<Map<String, Value>> {
+    match serde_json::from_slice::<Value>(bytes) {
+        Ok(Value::Object(map)) => Some(map),
+        _ => None,
+    }
+}
+
+impl ConfigStore {
+    /// Loads `path` once. Does not watch it; see `ConfigService`.
+    pub fn open(path: PathBuf, wake: Wake) -> io::Result<Arc<Self>> {
+        let defaults: Value = serde_json::from_str(DEFAULTS_JSON)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, format!("embedded defaults: {err}")))?;
+        let store = Arc::new(ConfigStore {
+            path,
+            state: Mutex::new(State {
+                json: defaults.to_string(),
+                effective: defaults.clone(),
+                generation: 1,
+                status: Status::Defaults,
+                events: 0,
+            }),
+            defaults,
+            wake,
+            write_lock: Mutex::new(()),
+            #[cfg(test)]
+            before_commit: Mutex::new(None),
+        });
+        store.reload();
+        // The first load is not news to the caller, which takes a snapshot.
+        lock(&store.state).events = 0;
+        Ok(store)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        let state = lock(&self.state);
+        Snapshot {
+            generation: state.generation,
+            status: state.status,
+            json: state.json.clone(),
+        }
+    }
+
+    /// Pending `EVENT_*` bits since the previous call.
+    pub fn take_events(&self) -> u32 {
+        std::mem::take(&mut lock(&self.state).events)
+    }
+
+    /// Re-reads the file and publishes the result.
+    pub fn reload(&self) {
+        let outcome = match file::read(&self.path) {
+            Ok(contents) => match parse_object(&contents.bytes) {
+                Some(map) => {
+                    let mut effective = self.defaults.clone();
+                    merge(&mut effective, Value::Object(map));
+                    Ok((effective, Status::Loaded))
+                }
+                None => Err("not a JSON object".to_owned()),
+            },
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok((self.defaults.clone(), Status::Defaults)),
+            Err(err) => Err(err.to_string()),
+        };
+
+        let mut state = lock(&self.state);
+        let before = state.events;
+        match outcome {
+            Ok((effective, status)) => {
+                let json = effective.to_string();
+                if json != state.json || status != state.status {
+                    state.effective = effective;
+                    state.json = json;
+                    state.status = status;
+                    state.generation += 1;
+                    state.events |= EVENT_CHANGED;
+                }
+            }
+            Err(reason) => {
+                crate::report(format_args!(
+                    "config {} unusable ({reason}); keeping the last good configuration",
+                    self.path.display()
+                ));
+                if state.status != Status::Malformed {
+                    state.status = Status::Malformed;
+                    state.generation += 1;
+                }
+                state.events |= EVENT_MALFORMED;
+            }
+        }
+        let pending = state.events != before;
+        drop(state);
+        if pending {
+            (self.wake)();
+        }
+    }
+
+    /// Sets one owned key (dotted path) to the JSON value `value_json`.
+    pub fn set(&self, key: &str, value_json: &str) -> Result<(), SetError> {
+        if !OWNED_KEYS.contains(&key) {
+            return Err(SetError::NotOwned);
+        }
+        let value: Value = serde_json::from_str(value_json).map_err(|_| SetError::InvalidValue)?;
+        let _writer = lock(&self.write_lock);
+
+        for _ in 0..WRITE_ATTEMPTS {
+            let (mut doc, seen, mode) = match file::read(&self.path) {
+                Ok(contents) => {
+                    let doc = parse_object(&contents.bytes).ok_or(SetError::FileMalformed)?;
+                    (doc, Some(contents.id), Some(contents.mode))
+                }
+                Err(err) if err.kind() == io::ErrorKind::NotFound => (Map::new(), None, None),
+                Err(err) => return Err(err.into()),
+            };
+
+            let unchanged = doc.clone();
+            set_path(&mut doc, key, value.clone());
+            if doc == unchanged {
+                // Already what we want: no write, so no echo for `qs` to react to.
+                self.reload();
+                return Ok(());
+            }
+            let mut bytes = serde_json::to_vec_pretty(&Value::Object(doc))
+                .map_err(|err| SetError::Io(io::Error::new(io::ErrorKind::InvalidData, err)))?;
+            bytes.push(b'\n');
+
+            #[cfg(test)]
+            if let Some(hook) = lock(&self.before_commit).as_mut() {
+                hook();
+            }
+
+            // The other writer's window: if the file is not the one we read,
+            // start over from its new content instead of overwriting it.
+            if file::current_id(&self.path)? != seen {
+                continue;
+            }
+            file::atomic_write(&file::write_target(&self.path), &bytes, mode)?;
+            self.reload();
+            return Ok(());
+        }
+        Err(SetError::Contended)
+    }
+}
+
+/// A store plus the watcher that keeps it current. Dropping it stops and joins
+/// the watcher thread.
+pub struct ConfigService {
+    store: Arc<ConfigStore>,
+    _watcher: watch::Watcher,
+}
+
+impl ConfigService {
+    pub fn start(path: PathBuf, wake: Wake) -> io::Result<Self> {
+        let store = ConfigStore::open(path, wake)?;
+        let watcher = watch::Watcher::spawn(Arc::clone(&store))?;
+        Ok(ConfigService {
+            store,
+            _watcher: watcher,
+        })
+    }
+
+    pub fn store(&self) -> &ConfigStore {
+        &self.store
+    }
+}

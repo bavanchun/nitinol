@@ -9,4 +9,13 @@
 //! A service only moves into a crate of its own when it pulls in a heavy
 //! dependency (zbus, bluer, pipewire); everything else stays in this crate.
 //!
-//! No services exist yet.
+//! Services: `config` (end-4 `config.json`). Thread helpers live in `thread`.
+
+pub mod config;
+pub mod thread;
+
+/// Writes one diagnostic line to stderr. Never panics (unlike `eprintln!`).
+pub(crate) fn report(message: std::fmt::Arguments<'_>) {
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stderr().lock(), "nitinol-services: {message}");
+}

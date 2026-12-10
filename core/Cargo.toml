@@ -17,6 +17,9 @@ publish = false
 cxx = "=1.0.205"
 libc = "0.2"
 tokio = { version = "1.54", default-features = false, features = ["rt", "time", "sync", "macros"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+inotify = { version = "0.10", default-features = false }
+tempfile = "3"
 nitinol-services = { path = "nitinol-services" }
 
 # Every bridge entry point relies on catch_unwind; aborting on panic would turn
