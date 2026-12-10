@@ -2,7 +2,7 @@
 //! and atomic replacement (temp file, fsync, rename, directory fsync).
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -42,22 +42,7 @@ pub(super) struct Contents {
 /// Reads the whole file. `NotFound` is returned as-is so callers can treat a
 /// missing file differently from an unreadable one.
 pub(super) fn read(path: &Path) -> io::Result<Contents> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
-        .open(path)?;
-    let meta = file.metadata()?;
-    if !meta.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "config path is not a regular file",
-        ));
-    }
-    let mut bytes = Vec::with_capacity(usize::try_from(meta.size().min(MAX_CONFIG_BYTES)).unwrap_or(0));
-    let read = (&mut file).take(MAX_CONFIG_BYTES + 1).read_to_end(&mut bytes)?;
-    if read as u64 > MAX_CONFIG_BYTES {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "config file is too large"));
-    }
+    let (bytes, meta) = crate::fsutil::read_regular(path, MAX_CONFIG_BYTES)?;
     Ok(Contents {
         bytes,
         id: FileId::of(&meta),

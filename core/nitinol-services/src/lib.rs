@@ -12,7 +12,9 @@
 //! Services: `config` (end-4 `config.json`). Thread helpers live in `thread`.
 
 pub mod config;
+mod fsutil;
 pub mod thread;
+mod watch;
 
 /// Writes one diagnostic line to stderr. Never panics (unlike `eprintln!`).
 pub(crate) fn report(message: std::fmt::Arguments<'_>) {
