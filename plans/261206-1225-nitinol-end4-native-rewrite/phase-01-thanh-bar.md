@@ -130,6 +130,7 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 - [ ] Kit theo danh sách chốt ở 1.0.
 - [x] `bar_panel`: bề mặt, vùng dành riêng, nền, bóng, góc theo `bar.cornerStyle`, `bar.bottom`, `bar.borderless`, `bar.showBackground`, tự ẩn.
 - [ ] Widget: clock → workspaces → active_window → battery → resources → media → xkb → notif_count → util_buttons → weather → left_sidebar_button.
+  - Tiến độ: đã có battery, resources, media, xkb, notif_count dưới dạng node tự chứa (`src/ii/bar/{battery,resources,media,xkb,notif_count}.*`, nhận `Appearance&`, tùy chọn và nguồn dữ liệu; test `ii_bar_*`). Chưa nối vào các ô của `BarScene` (đợi nhánh clock/workspaces/active_window gộp), chưa so ảnh chuẩn, popup battery/resources là bước riêng (mỗi widget có sẵn `setOnHoverChanged`).
 - [ ] Systray và menu ngữ cảnh.
 - [ ] Popup: battery, clock, resources, weather.
 - [ ] Sau mỗi widget: so với ảnh chuẩn trong compositor lồng.
