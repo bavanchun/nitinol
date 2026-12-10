@@ -1,7 +1,7 @@
 ---
 phase: 1
 title: "Thanh bar"
-status: pending
+status: in-progress
 priority: P1
 effort: "tính lại sau thử nghiệm 0.5; ước lượng thô ban đầu 5-7 tuần"
 dependencies: [0]

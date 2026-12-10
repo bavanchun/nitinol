@@ -1,7 +1,7 @@
 ---
 phase: 0
 title: "Khởi tạo repo, thử nghiệm kỹ thuật và nền móng"
-status: in-progress
+status: completed
 priority: P1
 effort: "ước lượng thô 2-3 tuần (gồm 1 tuần thử nghiệm kỹ thuật)"
 dependencies: []
@@ -160,7 +160,7 @@ Ghi chú thực thi (2026-12-10): `golden-capture.sh` và `golden-diff.sh` mới
 - [x] `docs/WORKFLOW.md`: danh sách việc sau mỗi lần `pacman -Syu` (build lại, chạy kiểm tra khói, build lại gói Quickshell nếu cần).
 - [x] `gitleaks` + quy tắc dữ liệu cá nhân trên toàn repo.
 - [x] `gh repo create nitinol --public --source . --remote origin` rồi đẩy `main` (2026-12-06, bạn đồng ý, giữ email hiện tại trong lịch sử commit; chỉ đẩy `main`, các nhánh `p0/*` đẩy sau khi nghiệm thu). Bước này công khai nội dung: chỉ chạy sau khi bạn đồng ý tại thời điểm đó.
-- [ ] Tag `p0-done`.
+- [x] Tag `p0-done` (2026-12-10, sau khi bạn duyệt G2).
 
 ## File inventory
 

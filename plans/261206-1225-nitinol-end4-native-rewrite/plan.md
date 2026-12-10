@@ -32,8 +32,8 @@ Bằng chứng nền nằm ở `reports/scout-report.md` (cục bộ, không đ�
 
 | Phase | Name | Status | Phụ thuộc |
 |-------|------|--------|-----------|
-| 0 | [Khởi tạo, thử nghiệm kỹ thuật, nền móng](./phase-00-khoi-tao.md) | In progress | - |
-| 1 | [Thanh bar](./phase-01-thanh-bar.md) | Pending | 0 |
+| 0 | [Khởi tạo, thử nghiệm kỹ thuật, nền móng](./phase-00-khoi-tao.md) | Completed | - |
+| 1 | [Thanh bar](./phase-01-thanh-bar.md) | In progress | 0 |
 | 2 | [Panel nhỏ: OSD, popup thông báo, bo góc, nền, bar dọc](./phase-02-panel-nho.md) | Pending | 1 |
 | 3 | [Sidebar phải](./phase-03-sidebar-phai.md) | Pending | 1 |
 | 4 | [Overview, tìm kiếm, dock](./phase-04-overview-tim-kiem-dock.md) | Pending | 1 |
