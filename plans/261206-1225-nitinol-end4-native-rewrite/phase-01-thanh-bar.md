@@ -128,7 +128,7 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 
 - [x] `ii::Appearance` và nạp bản dịch (`src/ii/kit/appearance.*`, `translation.*`, `lib/i18n/source_catalog.*`; 14 file dịch, không phải 15).
 - [ ] Kit theo danh sách chốt ở 1.0.
-- [ ] `bar_panel`: bề mặt, vùng dành riêng, nền, bóng, góc theo `bar.cornerStyle`, `bar.bottom`, `bar.borderless`, `bar.showBackground`, tự ẩn.
+- [x] `bar_panel`: bề mặt, vùng dành riêng, nền, bóng, góc theo `bar.cornerStyle`, `bar.bottom`, `bar.borderless`, `bar.showBackground`, tự ẩn.
 - [ ] Widget: clock → workspaces → active_window → battery → resources → media → xkb → notif_count → util_buttons → weather → left_sidebar_button.
 - [ ] Systray và menu ngữ cảnh.
 - [ ] Popup: battery, clock, resources, weather.

@@ -136,6 +136,24 @@ namespace {
     TEST_CHECK((names == std::vector<std::string_view>{"barToggle", "barOpen", "barClose"}));
   }
 
+  void iiBarStateStaysPutWhileDisabled() {
+    ii::IiShellUi ui;
+    TEST_CHECK(!ui.barEnabled());
+    TEST_CHECK(ui.barOpen());
+    // The shortcuts are registered even while the ii bar is off; they must not change what is not running.
+    ui.onBarCloseShortcut(ShortcutEvent{.action = ShortcutAction::Pressed});
+    ui.onBarToggleShortcut(ShortcutEvent{.action = ShortcutAction::Pressed});
+    TEST_CHECK(ui.barOpen());
+    ui.setScreenLocked(true);
+    TEST_CHECK(ui.screenLocked());
+    ui.setScreenLocked(false);
+    TEST_CHECK(!ui.screenLocked());
+    ui.setSuperDown(true);
+    ui.onEndConfigChanged();
+    ui.onAppearanceChanged();
+    TEST_CHECK(!ui.isVisible());
+  }
+
   void iiUiOwnsNothingYet() {
     ii::IiShellUi ui;
     ui.onTopicChanged(ShellTopic::Workspaces);
@@ -156,5 +174,6 @@ int main() {
   layerFloorIsTop();
   iiShortcutNamesMatchTheLegacyBar();
   iiUiOwnsNothingYet();
+  iiBarStateStaysPutWhileDisabled();
   return 0;
 }

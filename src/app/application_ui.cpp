@@ -360,6 +360,7 @@ void Application::initLockScreenAndSession() {
         m_lockscreenWidgetsController.onLockStateChanged();
         syncLockScreenDoNotDisturb();
         m_idleManager.setSessionLocked(true);
+        m_iiUi.setScreenLocked(true);
         m_screenTimeService.setSessionLocked(true);
         m_hookManager.fire(HookKind::SessionLocked);
         if (m_logindService != nullptr) {
@@ -374,6 +375,7 @@ void Application::initLockScreenAndSession() {
         m_lockscreenWidgetsController.onLockStateChanged();
         syncLockScreenDoNotDisturb();
         m_idleManager.setSessionLocked(false);
+        m_iiUi.setScreenLocked(false);
         m_screenTimeService.setSessionLocked(false);
         m_hookManager.fire(HookKind::SessionUnlocked);
         releaseSleepDelayInhibitIfPending();
@@ -955,7 +957,20 @@ void Application::initBarDockAndLayout() {
   m_trayMenu.setClosedCallback([this] { m_noctaliaUi.bar().reevaluateAutoHideAfterPopup(); });
 
   m_noctaliaUi.bar().initialize(barServices());
-  m_iiUi.initialize(m_wayland.extension<GlobalShortcuts>());
+  m_iiUi.initialize(
+      ii::IiServices{
+          .shortcuts = &m_wayland.extension<GlobalShortcuts>(),
+          .wayland = &m_wayland,
+          .renderContext = &m_renderContext,
+          .config = &m_configService,
+          .endConfig = &m_endConfig,
+      }
+  );
+  m_rustPollSource.setWakeCallback([this] {
+    if (m_endConfig.isOpen() && m_endConfig.refresh().changed) {
+      m_iiUi.onEndConfigChanged();
+    }
+  });
   m_idleInhibitor.setAnchorSurfacesProvider([this] { return m_ui.idleInhibitAnchorSurfaces(); });
   m_panelManager.setOpenWidgetSettingsCallback([this](std::string barName, std::string widgetName) {
     m_settingsWindow.openToBarWidget(std::move(barName), std::move(widgetName));
