@@ -4,9 +4,8 @@
 //!   Settings come from the `config` service and are followed live:
 //!   `city`, `useUSCS` and `fetchInterval` (minutes).
 //! - Network policy: the only host ever contacted is `wttr.in` (a constant
-//!   of `http`), and only while the project's own HTTPS allowlist
-//!   (`shell.allowed_https_hosts`, handed in as a `Policy`) lists it and
-//!   `shell.offline_mode` is off. Otherwise the status is `Blocked` and
+//!   of `http`), and only while `shell.offline_mode` is off.
+//!   Otherwise the status is `Blocked` and
 //!   nothing is sent.
 //! - A request runs on the service's own thread and never blocks the caller.
 //!   It has connect, handshake and total time limits, a size limit, and
@@ -255,6 +254,17 @@ impl WeatherService {
         fetch: Fetch,
         timing: Timing,
     ) -> io::Result<Self> {
+        Self::start_with_hook(config, policy, wake, fetch, timing, || {})
+    }
+
+    fn start_with_hook(
+        config: &Arc<ConfigStore>,
+        policy: Policy,
+        wake: Wake,
+        fetch: Fetch,
+        timing: Timing,
+        before_subscribe: impl FnOnce(),
+    ) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             inputs: Mutex::new(Inputs {
                 settings: config.with_effective(Settings::from_config),
@@ -272,15 +282,21 @@ impl WeatherService {
             wake,
         });
 
+        before_subscribe();
         // A weak reference: the store must not be kept alive by its own listener.
         let store: Weak<ConfigStore> = Arc::downgrade(config);
         let following = Arc::clone(&shared);
         let subscription = config.subscribe(Arc::new(move || {
             if let Some(store) = store.upgrade() {
-                let settings = store.with_effective(Settings::from_config);
-                following.update_inputs(|inputs| inputs.settings = settings);
+                store.with_effective(|config| {
+                    following.update_inputs(|inputs| inputs.settings = Settings::from_config(config));
+                });
             }
         }));
+
+        config.with_effective(|config| {
+            shared.update_inputs(|inputs| inputs.settings = Settings::from_config(config));
+        });
 
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         let worker = Arc::clone(&shared);
@@ -385,7 +401,7 @@ async fn run(shared: &Shared, fetch: &Fetch, timing: Timing) {
             shared.changed.notified().await;
             continue;
         }
-        if !policy.permits(ENDPOINT_HOST) {
+        if policy.offline {
             worker.forget();
             shared.publish(Status::Blocked, &Data::default(), 0);
             shared.changed.notified().await;
@@ -398,6 +414,8 @@ async fn run(shared: &Shared, fetch: &Fetch, timing: Timing) {
             worker.scheduled_city = Some(settings.city.clone());
             worker.next_due = Some(now);
             worker.failures = 0;
+            worker.observation = None;
+            worker.fetched_unix = 0;
         } else if worker.failures == 0
             && let Some(last) = worker.last_attempt
         {
@@ -430,11 +448,23 @@ async fn run(shared: &Shared, fetch: &Fetch, timing: Timing) {
             host: ENDPOINT_HOST.to_owned(),
             path: request_path(&settings.city),
         };
-        let attempt = tokio::select! {
-            result = tokio::time::timeout(timing.fetch_timeout, fetch(request)) => result,
-            // Settings, policy or stop changed: decide again from the top.
-            () = shared.changed.notified() => continue,
+        let attempt = {
+            let future = tokio::time::timeout(timing.fetch_timeout, fetch(request));
+            tokio::pin!(future);
+            loop {
+                tokio::select! {
+                    result = &mut future => break Some(result),
+                    () = shared.changed.notified() => {
+                        let current = shared.inputs();
+                        if shared.stopping() || !current.settings.enable || current.policy.offline
+                            || current.settings.city != settings.city {
+                            break None;
+                        }
+                    }
+                }
+            }
         };
+        let Some(attempt) = attempt else { continue };
         worker.last_attempt = Some(Instant::now());
         let outcome = match attempt {
             Ok(Ok(body)) => parse_observation(&body),

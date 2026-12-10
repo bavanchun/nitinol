@@ -9,9 +9,9 @@ namespace noctalia::core_bridge {
   // C++ side of the Rust `weather` service: end-4's Weather.qml (wttr.in), configured by the `bar.weather.*`
   // keys of end-4's config.json, which the Rust core reads through the config service (open ConfigStore first).
   //
-  // Off by default: nothing is requested unless bar.weather.enable is true. The network policy is the
-  // project's own: wttr.in is contacted only when `shell.allowed_https_hosts` lists it and `shell.offline_mode`
-  // is off; otherwise the status is Blocked and nothing is sent. The Rust core wakes the main loop on changes;
+  // Off by default: nothing is requested unless bar.weather.enable is true. When enabled, wttr.in is
+  // contacted unless shell.offline_mode is on; the global HTTPS allowlist does not govern weather.
+  // Offline mode sets status Blocked and sends nothing. The Rust core wakes the main loop on changes;
   // whoever handles the wake calls refresh(). Closing the config service or stopping the core closes this one.
   class WeatherStore {
   public:
@@ -48,7 +48,7 @@ namespace noctalia::core_bridge {
     WeatherStore(const WeatherStore&) = delete;
     WeatherStore& operator=(const WeatherStore&) = delete;
 
-    // Starts the service. `allowedHosts` is shell.allowed_https_hosts and `offline` is shell.offline_mode.
+    // Starts the service. `allowedHosts` is retained for API compatibility; `offline` is shell.offline_mode.
     // Returns false (and logs) when the config service is not open or on failure. No-op returning true while open.
     bool open(const std::vector<std::string>& allowedHosts, bool offline);
     // Applies a changed network policy. Returns false when not open.

@@ -49,6 +49,7 @@ fn text(value: Option<&Value>, fallback: &str) -> String {
     found
         .unwrap_or_else(|| fallback.to_owned())
         .chars()
+        .filter(|c| !c.is_control())
         .take(MAX_FIELD_CHARS)
         .collect()
 }

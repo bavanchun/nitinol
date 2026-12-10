@@ -132,8 +132,8 @@ ordinary defaults. The `shell.integration` connection and ownership settings
 take effect at startup. Plugins and the removed upstream requests stay disabled.
 Weather requires configured coordinates, `weather.enabled`, and an allowlisted
 HTTPS host. The end-4 bar weather of the Rust core is off unless end-4's
-`bar.weather.enable` is true; it then contacts only `wttr.in`, and only while
-`shell.allowed_https_hosts` lists that host and `shell.offline_mode` is off.
+`bar.weather.enable` is true; enabling it consents to contact only `wttr.in` while
+`shell.offline_mode` is off, independently of the global HTTPS allowlist. Native TLS roots follow the system trust store, including its `SSL_CERT_FILE` and `SSL_CERT_DIR` overrides.
 Remote album art requires an allowlisted HTTPS host.
 `shell.allowed_https_hosts` accepts bare hostnames (no scheme, path or port),
 compared case-insensitively and ignoring one trailing dot; other entries are

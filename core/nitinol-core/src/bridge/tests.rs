@@ -330,7 +330,9 @@ fn theme_entry_points_follow_the_documented_contract() {
     let _ = drain(fd);
 
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, r##"{"background": "#fef7ff", "primary": "#6750a4"}"##).unwrap();
+    let temporary = path.with_extension("tmp");
+    std::fs::write(&temporary, r##"{"background": "#fef7ff", "primary": "#6750a4"}"##).unwrap();
+    std::fs::rename(&temporary, &path).unwrap();
     wait_for("the palette", || theme_snapshot().status == ThemeStatus::Loaded);
     assert!(
         poll_readable(fd, Duration::from_secs(2)),
@@ -420,8 +422,10 @@ fn weather_entry_points_follow_the_documented_contract() {
     assert_eq!(weather_take_events(), 1);
     assert_eq!(weather_take_events(), 0);
 
-    // The network policy is applied: no allowed host, or offline, blocks it.
+    // An empty allowlist does not block weather; offline mode does.
     assert_eq!(weather_set_policy(&none, false), 0);
+    assert_eq!(weather_snapshot().status, WeatherStatus::Ready);
+    assert_eq!(weather_set_policy(&none, true), 0);
     wait_for("blocked", || weather_snapshot().status == WeatherStatus::Blocked);
     assert_eq!(weather_snapshot().data.temp, "");
     assert_eq!(weather_set_policy(&hosts, true), 0);
@@ -470,9 +474,8 @@ fn weather_with_the_real_transport_stays_silent_when_blocked() {
     let fd = core_start();
     assert!(fd >= 0);
     assert_eq!(config_open(config_path.to_str().unwrap()), 0);
-    // The project's default allowlist is empty: wttr.in is not allowed, so no
-    // request is made even though weather is enabled.
-    assert_eq!(weather_open(&Vec::new(), false), 0);
+    // Offline mode prevents a request even though weather is enabled.
+    assert_eq!(weather_open(&Vec::new(), true), 0);
     wait_for("blocked", || weather_snapshot().status == WeatherStatus::Blocked);
     thread::sleep(Duration::from_millis(100));
     assert_eq!(weather_snapshot().status, WeatherStatus::Blocked);

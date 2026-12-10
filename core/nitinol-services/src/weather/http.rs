@@ -109,33 +109,44 @@ pub fn request_path(city: &str) -> String {
     format!("/{}?format=j1", encode_city(&joined))
 }
 
+pub(super) fn cached_tls_config(
+    cache: &OnceLock<Arc<ClientConfig>>,
+    load: impl FnOnce() -> Result<ClientConfig, String>,
+) -> Result<Arc<ClientConfig>, FetchError> {
+    if let Some(config) = cache.get() {
+        return Ok(Arc::clone(config));
+    }
+    let config = Arc::new(load().map_err(FetchError::Tls)?);
+    Ok(Arc::clone(cache.get_or_init(|| config)))
+}
+
 fn tls_config() -> Result<Arc<ClientConfig>, FetchError> {
-    static CONFIG: OnceLock<Result<Arc<ClientConfig>, String>> = OnceLock::new();
-    CONFIG
-        .get_or_init(|| {
-            let mut roots = rustls::RootCertStore::empty();
-            let loaded = rustls_native_certs::load_native_certs();
-            let (added, _ignored) = roots.add_parsable_certificates(loaded.certs);
-            if added == 0 {
-                return Err("no trusted root certificates found on this system".to_owned());
-            }
-            // ring is the only provider that builds without a C++ toolchain
-            // for aws-lc; a weather request has no use for post-quantum key
-            // exchange.
-            #[allow(
-                deprecated,
-                reason = "the ring provider has no post-quantum groups; that is acceptable here"
-            )]
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
-            let config = ClientConfig::builder_with_provider(provider)
-                .with_safe_default_protocol_versions()
-                .map_err(|err| err.to_string())?
-                .with_root_certificates(roots)
-                .with_no_client_auth();
-            Ok(Arc::new(config))
-        })
-        .clone()
-        .map_err(FetchError::Tls)
+    static CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
+    cached_tls_config(&CONFIG, || {
+        let mut roots = rustls::RootCertStore::empty();
+        let loaded = rustls_native_certs::load_native_certs();
+        for error in loaded.errors {
+            crate::report(format_args!("weather native certificate load: {error}"));
+        }
+        let (added, _) = roots.add_parsable_certificates(loaded.certs);
+        if added == 0 {
+            return Err("no trusted root certificates found on this system".to_owned());
+        }
+        client_config(roots)
+    })
+}
+
+pub(super) fn client_config(roots: rustls::RootCertStore) -> Result<ClientConfig, String> {
+    #[allow(
+        deprecated,
+        reason = "the ring provider has no post-quantum groups; that is acceptable here"
+    )]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    Ok(ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|err| err.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth())
 }
 
 async fn connect(host: &str) -> Result<TcpStream, FetchError> {
@@ -161,11 +172,19 @@ async fn https_get(request: &Request) -> Result<Vec<u8>, FetchError> {
     let config = tls_config()?;
     let tcp = connect(ENDPOINT_HOST).await?;
     let name = ServerName::try_from(ENDPOINT_HOST).map_err(|err| FetchError::Tls(err.to_string()))?;
-    let tls = timeout(HANDSHAKE_TIMEOUT, TlsConnector::from(config).connect(name, tcp))
+    let tls = connect_tls(config, name, tcp).await?;
+    exchange(tls, request).await
+}
+
+pub(super) async fn connect_tls(
+    config: Arc<ClientConfig>,
+    name: ServerName<'static>,
+    tcp: TcpStream,
+) -> Result<tokio_rustls::client::TlsStream<TcpStream>, FetchError> {
+    timeout(HANDSHAKE_TIMEOUT, TlsConnector::from(config).connect(name, tcp))
         .await
         .map_err(|_| FetchError::Timeout)?
-        .map_err(|err| FetchError::Tls(err.to_string()))?;
-    exchange(tls, request).await
+        .map_err(|err| FetchError::Tls(err.to_string()))
 }
 
 /// Sends `request` over `stream` and returns the body of a 200 response.
@@ -190,27 +209,32 @@ where
     stream.flush().await.map_err(FetchError::Io)?;
 
     let mut raw = Vec::new();
-    match (&mut stream)
+    let truncated = match (&mut stream)
         .take(MAX_RESPONSE_BYTES as u64 + 1)
         .read_to_end(&mut raw)
         .await
     {
-        Ok(_) => {}
-        // A server that closes TLS without close_notify: the body is checked below.
-        Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => {}
+        Ok(_) => false,
+        // Framed bodies can still be verified without a TLS close notification.
+        Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => true,
         Err(err) => return Err(FetchError::Io(err)),
-    }
+    };
     if raw.len() > MAX_RESPONSE_BYTES {
         return Err(FetchError::TooLarge);
     }
-    parse_response(&raw)
+    parse_response_inner(&raw, truncated)
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|window| window == needle)
 }
 
+#[cfg(test)]
 pub(super) fn parse_response(raw: &[u8]) -> Result<Vec<u8>, FetchError> {
+    parse_response_inner(raw, false)
+}
+
+pub(super) fn parse_response_inner(raw: &[u8], truncated: bool) -> Result<Vec<u8>, FetchError> {
     let head_end = find(raw, b"\r\n\r\n").ok_or(FetchError::Protocol("no end of headers"))?;
     if head_end > MAX_HEADER_BYTES {
         return Err(FetchError::TooLarge);
@@ -241,6 +265,9 @@ pub(super) fn parse_response(raw: &[u8]) -> Result<Vec<u8>, FetchError> {
         };
         let value = value.trim();
         if name.eq_ignore_ascii_case("content-length") {
+            if length.is_some() || value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(FetchError::Protocol("bad Content-Length"));
+            }
             length = Some(value.parse().map_err(|_| FetchError::Protocol("bad Content-Length"))?);
         } else if name.eq_ignore_ascii_case("transfer-encoding") && value.to_ascii_lowercase().contains("chunked") {
             chunked = true;
@@ -255,6 +282,9 @@ pub(super) fn parse_response(raw: &[u8]) -> Result<Vec<u8>, FetchError> {
     match length {
         Some(length) if body.len() < length => Err(FetchError::Protocol("body shorter than Content-Length")),
         Some(length) => Ok(body[..length].to_vec()),
+        None if truncated => Err(FetchError::Protocol(
+            "unframed response ended without TLS close notification",
+        )),
         None => Ok(body.to_vec()),
     }
 }
@@ -272,6 +302,9 @@ fn dechunk(mut body: &[u8]) -> Result<Vec<u8>, FetchError> {
         }
         if size > MAX_RESPONSE_BYTES || body.len() < size + 2 {
             return Err(FetchError::Protocol("truncated chunked body"));
+        }
+        if &body[size..size + 2] != b"\r\n" {
+            return Err(FetchError::Protocol("bad chunk terminator"));
         }
         out.extend_from_slice(&body[..size]);
         body = &body[size + 2..];

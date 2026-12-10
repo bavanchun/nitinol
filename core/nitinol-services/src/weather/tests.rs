@@ -475,11 +475,7 @@ fn a_blocked_policy_never_touches_the_network() {
     let fixture = Fixture::new(&enabled("Rome", 1));
     let fake = Fake::default();
     fake.reply(J1);
-    for policy in [
-        Policy::default(),
-        Policy::new([ENDPOINT_HOST.to_owned()], true),
-        Policy::new(["example.com".to_owned()], false),
-    ] {
+    for policy in [Policy::new([ENDPOINT_HOST.to_owned()], true), Policy::new([], true)] {
         let service = start(&fixture, &fake, policy);
         wait_for("blocked status", || service.snapshot().status == Status::Blocked);
         thread::sleep(Duration::from_millis(120));
@@ -661,7 +657,7 @@ fn the_policy_can_change_while_running() {
     let fixture = Fixture::new(&enabled("Rome", 60));
     let fake = Fake::default();
     fake.reply(J1);
-    let service = start(&fixture, &fake, Policy::default());
+    let service = start(&fixture, &fake, Policy::new([], true));
     wait_for("blocked", || service.snapshot().status == Status::Blocked);
     assert_eq!(fake.count(), 0);
 
@@ -733,4 +729,204 @@ fn the_service_does_not_keep_the_config_store_alive() {
     assert_eq!(Arc::strong_count(&fixture.config), 1);
     // The listener is gone with the service: a change must not reach anything.
     fixture.set(&enabled("Oslo", 60));
+}
+
+#[test]
+fn reload_between_initial_read_and_subscription_is_observed() {
+    let fixture = Fixture::new(&json!({"enable": false}));
+    let fake = Fake::default();
+    fake.reply(J1);
+    let service = WeatherService::start_with_hook(
+        &fixture.config,
+        Policy::default(),
+        counting_wake().0,
+        fake.fetch(),
+        FAST,
+        || fixture.set(&enabled("Example", 60)),
+    )
+    .unwrap();
+    wait_for("updated config", || service.snapshot().status == Status::Ready);
+    assert_eq!(fake.paths(), ["/Example?format=j1"]);
+}
+
+#[test]
+fn enabled_weather_needs_no_allowlist_entry() {
+    let fixture = Fixture::new(&enabled("Example", 60));
+    let fake = Fake::default();
+    fake.reply(J1);
+    let service = start(&fixture, &fake, Policy::default());
+    wait_for("data without allowlist", || service.snapshot().status == Status::Ready);
+    assert_eq!(fake.count(), 1);
+}
+
+#[test]
+fn city_change_clears_previous_observation_while_fetching() {
+    let fixture = Fixture::new(&enabled("First", 60));
+    let fake = Fake::default();
+    fake.reply(J1);
+    let service = start(&fixture, &fake, allowed());
+    wait_for("first data", || service.snapshot().status == Status::Ready);
+    fake.hang.store(true, Ordering::SeqCst);
+    fixture.set(&enabled("Second", 60));
+    wait_for("second request", || fake.count() == 2);
+    let snapshot = service.snapshot();
+    assert_eq!(snapshot.status, Status::Waiting);
+    assert_eq!(snapshot.data, Data::default());
+    assert_eq!(snapshot.fetched_unix, 0);
+}
+
+#[test]
+fn notifications_and_units_changes_do_not_cancel_inflight_request() {
+    let fixture = Fixture::new(&enabled("Example", 60));
+    let fake = Fake::default();
+    fake.hang.store(true, Ordering::SeqCst);
+    let service = start(&fixture, &fake, allowed());
+    wait_for("request", || fake.count() == 1);
+    service.shared.changed.notify_one();
+    fixture.set(&json!({"enable": true, "city": "Example", "useUSCS": true, "fetchInterval": 60}));
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(fake.count(), 1);
+}
+
+#[test]
+fn failed_root_load_is_retried_and_success_is_cached() {
+    let cache = std::sync::OnceLock::new();
+    let calls = AtomicUsize::new(0);
+    let load = || {
+        if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err("temporary failure".into());
+        }
+        http::client_config(rustls::RootCertStore::empty())
+    };
+    assert!(http::cached_tls_config(&cache, load).is_err());
+    assert!(http::cached_tls_config(&cache, load).is_ok());
+    assert!(http::cached_tls_config(&cache, load).is_ok());
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn invalid_http_framing_is_rejected() {
+    for headers in ["Content-Length: +2\r\n", "Content-Length: 2\r\nContent-Length: 2\r\n"] {
+        assert!(parse_response(&http("200 OK", headers, "ok")).is_err());
+    }
+    assert!(parse_response(&http("200 OK", "Transfer-Encoding: chunked\r\n", "2\r\nokXX0\r\n\r\n")).is_err());
+}
+
+#[test]
+fn untrusted_certificate_fails_tls_handshake_on_loopback() {
+    use std::process::{Command, Stdio};
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("key.pem");
+    let cert = dir.path().join("cert.der");
+    let pem = dir.path().join("cert.pem");
+    let run = |args: &[&std::ffi::OsStr]| {
+        assert!(
+            Command::new("openssl")
+                .args(args)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    run(&[
+        "req".as_ref(),
+        "-x509".as_ref(),
+        "-newkey".as_ref(),
+        "rsa:2048".as_ref(),
+        "-nodes".as_ref(),
+        "-keyout".as_ref(),
+        key.as_os_str(),
+        "-out".as_ref(),
+        pem.as_os_str(),
+        "-subj".as_ref(),
+        "/CN=localhost".as_ref(),
+        "-days".as_ref(),
+        "1".as_ref(),
+    ]);
+    run(&[
+        "x509".as_ref(),
+        "-in".as_ref(),
+        pem.as_os_str(),
+        "-outform".as_ref(),
+        "DER".as_ref(),
+        "-out".as_ref(),
+        cert.as_os_str(),
+    ]);
+    let key_der = dir.path().join("key.der");
+    run(&[
+        "pkcs8".as_ref(),
+        "-topk8".as_ref(),
+        "-nocrypt".as_ref(),
+        "-in".as_ref(),
+        key.as_os_str(),
+        "-outform".as_ref(),
+        "DER".as_ref(),
+        "-out".as_ref(),
+        key_der.as_os_str(),
+    ]);
+    let certificate = rustls::pki_types::CertificateDer::from(fs::read(cert).unwrap());
+    let private = rustls::pki_types::PrivatePkcs8KeyDer::from(fs::read(key_der).unwrap());
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let server = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate], private.into())
+        .unwrap();
+    rt().block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let _ = tokio_rustls::TlsAcceptor::from(Arc::new(server)).accept(stream).await;
+        });
+        let stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let client = Arc::new(http::client_config(rustls::RootCertStore::empty()).unwrap());
+        let result = http::connect_tls(
+            client,
+            rustls::pki_types::ServerName::try_from("localhost").unwrap(),
+            stream,
+        )
+        .await;
+        assert!(matches!(result, Err(FetchError::Tls(_))));
+        task.await.unwrap();
+    });
+}
+
+#[test]
+fn weather_text_strips_control_characters() {
+    let value = J1.replace("Testville", "Test\\nville\\u0001");
+    let data = model::parse_observation(value.as_bytes()).unwrap().refine(false);
+    assert_eq!(data.city, "Testville");
+}
+
+#[test]
+fn preexisting_notification_does_not_cancel_new_fetch() {
+    let fixture = Fixture::new(&json!({"enable": false}));
+    let fake = Fake::default();
+    fake.hang.store(true, Ordering::SeqCst);
+    let _service = WeatherService::start_with_hook(
+        &fixture.config,
+        Policy::default(),
+        counting_wake().0,
+        fake.fetch(),
+        FAST,
+        || fixture.set(&enabled("Example", 60)),
+    )
+    .unwrap();
+    wait_for("request", || fake.count() >= 1);
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(fake.count(), 1);
+}
+
+#[test]
+fn unframed_tls_truncation_is_rejected() {
+    assert!(http::parse_response_inner(&http("200 OK", "", "ok"), true).is_err());
+    assert_eq!(
+        http::parse_response_inner(&http("200 OK", "Content-Length: 2\r\n", "ok"), true).unwrap(),
+        b"ok"
+    );
 }

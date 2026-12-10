@@ -1,6 +1,5 @@
 // The weather service as C++ sees it, without any network: weather is off by default, follows the
-// bar.weather.enable key of end-4's config live, and is Blocked (nothing sent) while wttr.in is not on the
-// project's HTTPS allowlist or the shell is offline. Fetching and parsing are covered by the Rust tests with an
+// bar.weather.enable key of end-4's config live, and is Blocked (nothing sent) while the shell is offline. Fetching and parsing are covered by the Rust tests with an
 // injected transport.
 
 #include "core_bridge/config_store.h"
@@ -94,8 +93,8 @@ namespace {
     TEST_CHECK(weather.data().temp.empty());
     TEST_CHECK(weather.fetchedUnix() == 0);
 
-    // Enabling it in end-4's config while the project's allowlist is empty: blocked, still no request.
-    TEST_CHECK(weather.setPolicy({}, false));
+    // Enabling it while offline is blocked, even with an empty allowlist.
+    TEST_CHECK(weather.setPolicy({}, true));
     replaceFile(file, R"({"bar":{"weather":{"enable":true,"city":"Rome"}}})");
     TEST_CHECK(waitFor(source, config, weather, [&] { return weather.status() == WeatherStore::Status::Blocked; }));
     TEST_CHECK(weather.data().temp.empty());
