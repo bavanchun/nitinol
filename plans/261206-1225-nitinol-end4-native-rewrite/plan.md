@@ -149,5 +149,5 @@ Chưa xác minh, sẽ trả lời bằng việc trong plan:
 
 ## Câu hỏi còn mở
 
-1. Mục tiêu RAM cuối và ước lượng thời gian: chốt sau 0.5.
+1. Mục tiêu RAM cuối và ước lượng thời gian: chốt sau 0.5. Số đo từ thử nghiệm 0.5 (2026-12-10, VM, build release, một widget Resources): PSS `nitinol` 80,8 MiB (tối đa của 3 mẫu), giới hạn 25% của 471 MiB là 117,75 MiB; `qs -c ii` trong cùng VM 303 MiB, tỉ lệ 0,27. Mục tiêu cuối do bạn chốt.
 2. Cách xử lý tham chiếu `qs` khi gỡ (trình thay thế `qs` hay sửa file gốc): chốt ở 8.0, mặc định là trình thay thế.

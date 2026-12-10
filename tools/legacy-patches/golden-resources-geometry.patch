@@ -1,0 +1,26 @@
+--- a/modules/ii/bar/Resources.qml
++++ b/modules/ii/bar/Resources.qml
+@@ -11,6 +11,23 @@
+     implicitHeight: Appearance.sizes.barHeight
+     hoverEnabled: !Config.options.bar.tooltips.clickToShow
+ 
++    // nitinol: log the widget rect in output coordinates for golden crops
++    // (tools/legacy-patches/golden-resources-geometry.patch). Does not alter rendering.
++    property string nitinolLastGeom: ""
++    function nitinolLogGeom() {
++        const p = root.mapToItem(null, 0, 0)
++        const g = `${Math.round(p.x)} ${Math.round(p.y)} ${Math.round(root.width)} ${Math.round(root.height)}`
++        if (g === nitinolLastGeom) return
++        nitinolLastGeom = g
++        console.log(`NITINOL_GEOM resources ${g}`)
++    }
++    Timer {
++        interval: 250
++        running: true
++        repeat: true
++        onTriggered: root.nitinolLogGeom()
++    }
++
+     RowLayout {
+         id: rowLayout
+ 

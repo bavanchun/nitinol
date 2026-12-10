@@ -59,6 +59,30 @@ golden holds 17-digit floats, while the system `tomlplusplus` 3.5.1 writes the
 shortest representation that round-trips (`0.8500000238418579`). The golden now
 matches the installed library.
 
+## Spike gate (step 0.5)
+
+Run on 2026-12-10 in the disposable VM (Hyprland 0.57.2, `Virtual-1` 1280x800 scale 1 at 74.994 Hz, virgl), release build of branch `p0/spike`, one `[ii.bar]` surface with the end-4 Resources widget. The spike target is the Resources widget (RAM, swap and CPU discs), not the battery indicator the plan first named: Resources has the inverted-mask knockout, the clipped slide-in with overshoot and the Material Symbols icons in one widget, and the hover popup, while the battery widget needs a battery the VM does not have and a bar-wide state machine. The spike code and its env hooks (`NITINOL_FIXTURE_RESOURCES`, `NITINOL_II_SPIKE_ANIM`, `NITINOL_II_FRAME_LOG`, `NITINOL_II_COLORS_JSON`) stay on `p0/spike`; phase 1 rebuilds the code properly.
+
+| Gate | Check | Result | Numbers |
+|---|---|---|---|
+| G1 | Structure, nitinol vs `qs` for `mid` (62/25/37 %) and `warn` (97/90/93 %) | PASS | All 12 cross-shell pairs (2 x 2 repeats x 3 fixtures) pass. `mid`: 3 discs each, size diff 0.05 px, pitch 0.01 px, fill fraction diff 0.008 (limit 0.03), fill IoU 0.952 (limit 0.90), knockout area ratio 1.32 (limit 0.6 to 1.6), knockout centroid 0.39 px (limit 1.5), fill/track/background colour diff 0/1/0 of 255 (limit 8), text vertical centre 0.06 px, text colour 2. `warn`: IoU 0.971, ratio 1.35, centroid 0.35 px. Self-test passes; repeat floors 0.00 for both shells; `mid` vs `wrong` fails (fill fraction score 3.32 nitinol, 3.16 `qs`, 3.04 cross-shell; IoU 1.83) |
+| G2 | Text and glyphs by eye | PENDING human sign-off | Agent view of `montage.png`: same digits (62 25 37, 97 90 93), same family, no clipping, same alignment. Nitinol digits are slightly lighter and the icon glyphs slightly heavier (knockout area 30 % larger) than Qt's |
+| G3 | Live data through `ShellUi` | PASS | Fixture unset. Idle: RAM 11 %, which matches `free` ((total - available) / total = 10.7 %); CPU 4 %. Four busy loops: the CPU disc went from 0.04 to 0.55 at 1.35 s and to 0.995 at 3.3 s (limit: +0.30 within 2 sample periods), digits read 100. Later samples kept updating, so the second-tick re-arm risk did not materialise |
+| G4 | Frames, 20 s animation (swap slide every 700 ms plus the FILL pulse) | PASS | 1444 ticks, mean 13.33 ms, dropped (> 1.5 T) 0.00 % (limit 2 %), p95 13.76 ms (limit 16.68), max 15.74 ms (limit 40.02), work 1.11 ms per rendered frame over 1279 renders (limit 4). Baseline mode not needed. Mid-slide screenshots show the sliding item clipped inside its slot, the neighbour untouched, and the group peaking 1 px wider than its final width (overshoot) |
+| G5 | PSS, release build, after the animation and one popup open and close, 60 s settle, max of 3 samples | PASS | 79.9 / 80.8 / 80.8 MiB, max 80.8 MiB against a limit of 117.75 MiB (17 % of the 471 MiB session baseline). Guest `qs -c ii` PSS 302.9 / 302.9 / 303.2 MiB; ratio nitinol/qs 0.27. Largest mappings: anonymous 33.1, the nitinol binary 13.0, `libgallium` 5.5, `libLLVM` 5.0, `libqalculate` 3.6, the two fonts 3.2 |
+| G6 | Idle renders, 60 s with a static fixture | PASS | 1 render in the first 10 s (initial paint), 0 renders in each of the next 6 windows (limit 2 in 60 s) |
+| G7 | No regression | PASS | `meson test -C build-debug`: 215/215 (213 baseline plus `ii_data` and `ii_clipped_pie_progress`). With `[ii.bar]` off, `hyprctl layers` lists no `nitinol-ii-*`; on, `nitinol-ii-bar` appears and the process exits cleanly on SIGTERM |
+
+Overall: conditional go. No gate failed; G2 needs the human text sign-off. G4 passed on the VM without the baseline fallback, so no "inconclusive in VM" reading was needed. The popup is non-gating.
+
+Known deviations and limits:
+
+- Popup: nitinol's card is 371 x 142 against 355 x 120 and its value columns are spaced wider. Not gating; phase 1 matches it.
+- A pie at exactly 0 draws nothing in nitinol; Qt strokes a 2 px radial line. Gating fixtures avoid 0.
+- Nitinol's icon ink is about 30 % larger than Qt's at the same size (knockout area ratio 1.32 and 1.35, within the 0.6 to 1.6 limit). A weight or optical-size difference is the likely cause; check it in phase 1.
+- The VM's `qs` and nitinol PSS are measured with 1280x800 and one output; the 471 MiB baseline is a 1920x1080 session. A one-widget bar is not a full shell: the limit leaves about 37 MiB of room for the remaining panels.
+- `golden-diff.sh --measure` reads about 0.04 above the true pie fraction (see `docs/VM.md`).
+
 ## Identity rename
 
 `git grep -Ini noctalia -- src lib` found 1,537 text lines after the hardening

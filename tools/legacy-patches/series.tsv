@@ -15,3 +15,5 @@
 # name	state	phase	description
 notifications-no-server	off	notifications	Remove the NotificationServer block from services/Notifications.qml (nitinol owns org.freedesktop.Notifications); keeps the singleton API loadable with an always-empty placeholder.
 globalstates-push	off	1	GlobalStates.qml pushes screenLocked, sidebarLeftOpen, sidebarRightOpen and overviewOpen to `nitinol msg state set <key> <true|false>` on change and once at startup.
+golden-resources-fixture	off	spike	services/ResourceUsage.qml reads NITINOL_FIXTURE_RESOURCES="memTotalKb,memAvailableKb,swapTotalKb,swapFreeKb,cpuFraction" instead of /proc (golden capture only).
+golden-resources-geometry	off	spike	Resources.qml logs `NITINOL_GEOM resources x y w h` (output coordinates) when its rect changes; no rendering change.
