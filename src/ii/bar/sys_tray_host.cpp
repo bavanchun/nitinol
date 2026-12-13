@@ -359,10 +359,12 @@ namespace ii::bar {
 
   void SysTrayHost::syncOverflow() {
     // StyledPopup.active: trayOverflowOpen && unpinnedItems.length > 0. Running out of overflow items hides the popup
-    // but leaves trayOverflowOpen as it was, as SysTray.qml does.
+    // but leaves trayOverflowOpen as it was, as SysTray.qml does. The split is taken from the current options rather
+    // than the owner's cached one, which only catches up on the next relayout (a pin from an overflow menu).
+    const TraySplit split = splitTrayItems(items(), m_options);
     const bool shown = m_overflowOwner != nullptr
         && m_overflowOwner->overflowOpen()
-        && !m_overflowOwner->split().unpinned.empty()
+        && !split.unpinned.empty()
         && m_wayland != nullptr
         && m_renderContext != nullptr
         && m_overflowOutput != nullptr;
@@ -380,7 +382,7 @@ namespace ii::bar {
       // Keep the items (their hover and press state): move the grid into the new card.
       grid = m_overflowGrid->parent()->removeChild(m_overflowGrid);
     }
-    m_overflowGrid->setItems(m_overflowOwner->split().unpinned, m_options.monochromeIcons);
+    m_overflowGrid->setItems(split.unpinned, m_options.monochromeIcons);
 
     const WaylandOutput* output = m_wayland->findOutputByWl(m_overflowOutput);
     kit::PopupBarLayout layout(
