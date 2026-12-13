@@ -83,14 +83,30 @@ namespace {
     widget.dispatchPress(2.0F, 2.0F, BTN_RIGHT, false);
     TEST_CHECK(refreshes == 1);
 
-    // The popup hover hook is silent with clickToShow.
+    // The popup hook follows hover, or with clickToShow a held left press; the right press is handed on and still
+    // refreshes.
     for (const bool hover : {true, false}) {
       WeatherBar item(appearance, WeatherOptions{.enable = true, .hoverPopup = hover}, [] { return WeatherReading{}; });
+      int itemRefreshes = 0;
+      item.setOnRefresh([&] { ++itemRefreshes; });
       int changes = 0;
-      item.setOnHoverChanged([&](bool) { ++changes; });
+      bool shown = false;
+      item.setOnContainsMouseChanged([&](bool containsMouse) {
+        ++changes;
+        shown = containsMouse;
+      });
       item.dispatchEnter(1.0F, 1.0F);
       item.dispatchLeave();
       TEST_CHECK(changes == (hover ? 2 : 0));
+      if (!hover) {
+        item.dispatchPress(1.0F, 1.0F, BTN_RIGHT, true);
+        TEST_CHECK(!shown && itemRefreshes == 1);
+        item.dispatchPress(1.0F, 1.0F, BTN_RIGHT, false);
+        item.dispatchPress(1.0F, 1.0F, BTN_LEFT, true);
+        TEST_CHECK(shown);
+        item.dispatchPress(1.0F, 1.0F, BTN_LEFT, false);
+        TEST_CHECK(!shown && itemRefreshes == 1);
+      }
     }
   }
 

@@ -2,6 +2,7 @@
 
 #include "core/timer_manager.h"
 #include "ii/bar/bar_layout.h"
+#include "ii/bar/popup_trigger.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/circular_progress.h"
 #include "ii/kit/styled_text.h"
@@ -32,7 +33,7 @@ namespace ii::bar {
     int cpuWarningThreshold = 90;
     // resources.updateInterval (milliseconds): how often the numbers are read.
     int updateIntervalMs = 3000;
-    // bar.tooltips.clickToShow switches the hover that opens the popup off.
+    // !bar.tooltips.clickToShow: hovering opens the popup; otherwise holding a press on the widget does.
     bool hoverPopup = true;
 
     [[nodiscard]] static ResourcesOptions fromJson(const nlohmann::json& root);
@@ -164,9 +165,11 @@ namespace ii::bar {
     [[nodiscard]] bool pollingEnabled() const noexcept { return m_pollingEnabled; }
     void setShortenedForm(ShortenedForm form);
 
-    // Hook for the resources popup: true when the pointer enters the widget, false when it leaves, unless
-    // bar.tooltips.clickToShow is set.
-    void setOnHoverChanged(std::function<void(bool)> callback) { m_onHoverChanged = std::move(callback); }
+    // Hook for the resources popup: the MouseArea's containsMouse (PopupTrigger), on hover or, with
+    // bar.tooltips.clickToShow, while a left press is held. The popup shows while it is true.
+    void setOnContainsMouseChanged(std::function<void(bool)> callback) {
+      m_popupTrigger.setOnChanged(std::move(callback));
+    }
 
     [[nodiscard]] const ResourcesData& data() const noexcept { return m_data; }
     [[nodiscard]] std::chrono::milliseconds updateInterval() const noexcept {
@@ -196,7 +199,7 @@ namespace ii::bar {
     bool m_pollingEnabled = true;
     Timer m_timer;
     std::array<ResourceItem*, 3> m_items{};
-    std::function<void(bool)> m_onHoverChanged;
+    PopupTrigger m_popupTrigger{*this};
   };
 
 } // namespace ii::bar

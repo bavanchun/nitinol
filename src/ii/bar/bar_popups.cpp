@@ -82,13 +82,14 @@ namespace ii::bar {
       return;
     }
     const bool intervalChanged = options.updateIntervalMs != m_options.updateIntervalMs;
+    const bool triggerChanged = options.hover != m_options.hover;
     m_options = options;
-    if (!m_options.hover) {
+    if (triggerChanged) {
+      // The widgets drop their containsMouse on the change too; nothing stays open from the other trigger.
       for (const BarPopupKind kind :
            {BarPopupKind::Battery, BarPopupKind::Clock, BarPopupKind::Resources, BarPopupKind::Weather}) {
         close(kind);
       }
-      return;
     }
     m_weather.refresh();
     if (intervalChanged) {
@@ -106,13 +107,10 @@ namespace ii::bar {
     return popupFrameFor(output, options, outputWidth, std::numeric_limits<float>::max(), 1.0F);
   }
 
-  void BarPopups::setHovered(
-      BarPopupKind kind, const void* owner, const BarPopupFrame& frame, const Node& widget, bool hovered
+  void BarPopups::setContainsMouse(
+      BarPopupKind kind, const void* owner, const BarPopupFrame& frame, const Node& widget, bool containsMouse
   ) {
-    if (hovered) {
-      if (!m_options.hover) {
-        return;
-      }
+    if (containsMouse) {
       m_owners[indexOf(kind)] = owner;
       open(kind, frame, popupTargetOf(widget));
     } else if (m_owners[indexOf(kind)] == owner) {

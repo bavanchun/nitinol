@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ii/bar/bar_layout.h"
+#include "ii/bar/popup_trigger.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/clipped_progress.h"
 #include "render/core/color.h"
@@ -20,7 +21,7 @@ namespace ii::bar {
   struct BatteryOptions {
     // battery.low: at or below this percentage, and not charging, the bar turns to the error colour.
     int low = 20;
-    // bar.tooltips.clickToShow switches the hover that opens the popup off.
+    // !bar.tooltips.clickToShow: hovering opens the popup; otherwise holding a press on the widget does.
     bool hoverPopup = true;
 
     [[nodiscard]] static BatteryOptions fromJson(const nlohmann::json& root);
@@ -78,9 +79,11 @@ namespace ii::bar {
     void setOptions(const BatteryOptions& options);
     void setShortenedForm(ShortenedForm form);
 
-    // Hook for the battery popup: fires with true when the pointer enters the widget and false when it leaves,
-    // unless bar.tooltips.clickToShow is set. The popup (a later step) shows and hides on it.
-    void setOnHoverChanged(std::function<void(bool)> callback) { m_onHoverChanged = std::move(callback); }
+    // Hook for the battery popup: the MouseArea's containsMouse (PopupTrigger), on hover or, with
+    // bar.tooltips.clickToShow, while a left press is held. The popup shows while it is true.
+    void setOnContainsMouseChanged(std::function<void(bool)> callback) {
+      m_popupTrigger.setOnChanged(std::move(callback));
+    }
 
     [[nodiscard]] const BatteryReading& state() const noexcept { return m_state; }
     // Whether the widget takes part in the layout and paints.
@@ -103,7 +106,7 @@ namespace ii::bar {
     bool m_loaded = false;
     bool m_shown = false;
     kit::ClippedProgress* m_bar = nullptr;
-    std::function<void(bool)> m_onHoverChanged;
+    PopupTrigger m_popupTrigger{*this};
   };
 
 } // namespace ii::bar

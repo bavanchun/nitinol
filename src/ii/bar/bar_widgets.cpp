@@ -314,19 +314,19 @@ namespace ii::bar {
     dispatch(*hub, BarEvent::Bluetooth);
     dispatch(*hub, BarEvent::Gamma);
 
-    // The hover popups. The scene may outlive the widgets, so it reaches the popups only while they exist.
+    // The popups. The scene may outlive the widgets, so it reaches the popups only while they exist.
     const std::weak_ptr<BarPopups> popups = m_popups;
-    const auto hoverHook = [popups, hub](BarPopupKind kind, const Node& widget) {
-      return [popups, hub, kind, &widget](bool hovered) {
+    const auto popupHook = [popups, hub](BarPopupKind kind, const Node& widget) {
+      return [popups, hub, kind, &widget](bool containsMouse) {
         if (const auto live = popups.lock(); live != nullptr) {
-          live->setHovered(kind, hub, hub->popupFrame, widget, hovered);
+          live->setContainsMouse(kind, hub, hub->popupFrame, widget, containsMouse);
         }
       };
     };
-    hub->battery->setOnHoverChanged(hoverHook(BarPopupKind::Battery, *hub->battery));
-    hub->clock->setOnHoverChanged(hoverHook(BarPopupKind::Clock, *hub->clock));
-    hub->resources->setOnHoverChanged(hoverHook(BarPopupKind::Resources, *hub->resources));
-    hub->weather->setOnHoverChanged(hoverHook(BarPopupKind::Weather, *hub->weather));
+    hub->battery->setOnContainsMouseChanged(popupHook(BarPopupKind::Battery, *hub->battery));
+    hub->clock->setOnContainsMouseChanged(popupHook(BarPopupKind::Clock, *hub->clock));
+    hub->resources->setOnContainsMouseChanged(popupHook(BarPopupKind::Resources, *hub->resources));
+    hub->weather->setOnContainsMouseChanged(popupHook(BarPopupKind::Weather, *hub->weather));
     hub->onDestroyed = [popups, hub] {
       if (const auto live = popups.lock(); live != nullptr) {
         live->closeOwnedBy(hub);

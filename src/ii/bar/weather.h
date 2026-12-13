@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ii/bar/popup_trigger.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/material_symbol.h"
 #include "ii/kit/styled_text.h"
@@ -22,7 +23,7 @@ namespace ii::bar {
   struct WeatherOptions {
     // bar.weather.enable: the item (and its group) is there at all.
     bool enable = false;
-    // bar.tooltips.clickToShow switches the hover that opens the popup off.
+    // !bar.tooltips.clickToShow: hovering opens the popup; otherwise holding a left press on the widget does.
     bool hoverPopup = true;
 
     [[nodiscard]] static WeatherOptions fromJson(const nlohmann::json& root);
@@ -52,7 +53,8 @@ namespace ii::bar {
   //
   // A right press asks for fresh data (Weather.getData() and the "Refreshing" notification, through setOnRefresh).
   // The QML hands that press on (`mouse.accepted = false`) to the right side's area, which only acts on the left
-  // button, so here both buttons simply stop at the widget. The hover hook is for the weather popup, a later step.
+  // button, so here both buttons simply stop at the widget. Handing it on still counts for the popup: with
+  // bar.tooltips.clickToShow a right press does not open it (PopupTrigger).
   //
   // refresh() reads the source (call it when the weather store changed); the widget redraws only when the reading
   // differs from the last.
@@ -75,7 +77,10 @@ namespace ii::bar {
     void setOptions(const WeatherOptions& options);
 
     void setOnRefresh(std::function<void()> action) { m_onRefresh = std::move(action); }
-    void setOnHoverChanged(std::function<void(bool)> callback) { m_onHoverChanged = std::move(callback); }
+    // Hook for the weather popup: the MouseArea's containsMouse (PopupTrigger). The popup shows while it is true.
+    void setOnContainsMouseChanged(std::function<void(bool)> callback) {
+      m_popupTrigger.setOnChanged(std::move(callback));
+    }
 
     [[nodiscard]] const WeatherReading& reading() const noexcept { return m_reading; }
     [[nodiscard]] const std::string& iconName() const noexcept { return m_icon->text(); }
@@ -97,7 +102,7 @@ namespace ii::bar {
     kit::MaterialSymbol* m_icon = nullptr;
     kit::StyledText* m_temp = nullptr;
     std::function<void()> m_onRefresh;
-    std::function<void(bool)> m_onHoverChanged;
+    PopupTrigger m_popupTrigger;
   };
 
 } // namespace ii::bar

@@ -44,17 +44,9 @@ namespace ii::bar {
   BatteryWidget::BatteryWidget(const kit::Appearance& appearance, BatteryOptions options, Source source)
       : m_appearance(appearance), m_options(options), m_source(std::move(source)) {
     setSize(kBarWidth, tokens::sizes::baseBarHeight);
-    // No handler for the press itself: the area keeps it from reaching the group behind, as the MouseArea does.
-    setOnEnter([this](const PointerData&) {
-      if (m_options.hoverPopup && m_onHoverChanged) {
-        m_onHoverChanged(true);
-      }
-    });
-    setOnLeave([this] {
-      if (m_options.hoverPopup && m_onHoverChanged) {
-        m_onHoverChanged(false);
-      }
-    });
+    // The area keeps a left press from reaching the group behind, as the MouseArea does; the press only drives the
+    // popup trigger.
+    m_popupTrigger.setHoverEnabled(m_options.hoverPopup);
     m_bar = static_cast<kit::ClippedProgress*>(addChild(std::make_unique<kit::ClippedProgress>(appearance)));
     refresh();
   }
@@ -74,6 +66,7 @@ namespace ii::bar {
       return;
     }
     m_options = options;
+    m_popupTrigger.setHoverEnabled(m_options.hoverPopup);
     apply();
   }
 

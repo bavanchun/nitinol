@@ -27,7 +27,8 @@ namespace ii::bar {
 
   // The config.json keys the popups read.
   struct BarPopupOptions {
-    // !bar.tooltips.clickToShow: hovering opens the popups.
+    // !bar.tooltips.clickToShow: hovering opens the popups; otherwise holding a press on the widget does. The widgets
+    // apply it (PopupTrigger); a change closes the open popups.
     bool hover = true;
     // resources.updateInterval (ms): how often DateTime.uptime and ResourceUsage are read again while open.
     int updateIntervalMs = 3000;
@@ -52,11 +53,12 @@ namespace ii::bar {
     fromServices(UPowerService* upower, SystemMonitorService* monitor, noctalia::core_bridge::WeatherStore* weather);
   };
 
-  // The bar's four hover popups (BatteryPopup, ClockWidgetPopup, ResourcesPopup, WeatherPopup). Each is open while
-  // the pointer is over its widget, as StyledPopup's LazyLoader is active while its hover target contains the mouse,
-  // and shows the data of the moment: the battery and the weather follow their services' changes (refresh), the
-  // clock's uptime and the resources are read again every resources.updateInterval while open, as DateTime.qml and
-  // ResourceUsage.qml read theirs.
+  // The bar's four popups (BatteryPopup, ClockWidgetPopup, ResourcesPopup, WeatherPopup). Each is open while its
+  // widget's MouseArea contains the mouse, as StyledPopup's LazyLoader is `active: hoverTarget.containsMouse`: while
+  // the pointer is over it, or with bar.tooltips.clickToShow while a press on it is held (PopupTrigger). Each shows the
+  // data of the moment: the battery and the weather follow their services' changes (refresh), the clock's uptime and
+  // the resources are read again every resources.updateInterval while open, as DateTime.qml and ResourceUsage.qml read
+  // theirs.
   //
   // A popup belongs to the scene whose widget opened it; a leave from another scene does not close it, and the
   // scene going away does (closeOwnedBy).
@@ -80,8 +82,10 @@ namespace ii::bar {
     // (falling back to `outputWidth` and no height limit).
     [[nodiscard]] BarPopupFrame frameFor(wl_output* output, const BarOptions& options, float outputWidth) const;
 
-    // The pointer entered or left `widget`, which opens `kind`, in the scene `owner`.
-    void setHovered(BarPopupKind kind, const void* owner, const BarPopupFrame& frame, const Node& widget, bool hovered);
+    // The containsMouse of `widget`, which opens `kind`, in the scene `owner` changed.
+    void setContainsMouse(
+        BarPopupKind kind, const void* owner, const BarPopupFrame& frame, const Node& widget, bool containsMouse
+    );
     // The scene `owner` is going away: its popups close.
     void closeOwnedBy(const void* owner);
     // The data of `kind` may have changed; an open popup shows it.

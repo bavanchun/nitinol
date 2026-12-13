@@ -152,13 +152,24 @@ namespace {
       BatteryWidget widget(appearance, BatteryOptions{.low = 20, .hoverPopup = hover}, [] {
         return BatteryReading{.available = true, .percentage = 0.5, .charging = false};
       });
+      widget.setSize(30.0F, 40.0F);
       int enters = 0;
       int leaves = 0;
-      widget.setOnHoverChanged([&](bool entered) { (entered ? enters : leaves)++; });
+      widget.setOnContainsMouseChanged([&](bool entered) { (entered ? enters : leaves)++; });
       widget.dispatchEnter(1.0F, 1.0F);
       widget.dispatchLeave();
       TEST_CHECK(enters == (hover ? 1 : 0));
       TEST_CHECK(leaves == (hover ? 1 : 0));
+      // With clickToShow a held left press shows the popup and its release hides it.
+      enters = 0;
+      leaves = 0;
+      widget.dispatchEnter(1.0F, 1.0F);
+      widget.dispatchPress(1.0F, 1.0F, BTN_LEFT, true);
+      widget.dispatchPress(1.0F, 1.0F, BTN_LEFT, false);
+      if (!hover) {
+        TEST_CHECK(enters == 1 && leaves == 1);
+      }
+      widget.dispatchLeave();
     }
   }
 

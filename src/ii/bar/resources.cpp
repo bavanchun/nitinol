@@ -241,16 +241,7 @@ namespace ii::bar {
   ResourcesWidget::ResourcesWidget(const kit::Appearance& appearance, ResourcesOptions options, Source source)
       : m_options(options), m_source(std::move(source)) {
     setSize(2.0F * kSideMargin, kBarHeight);
-    setOnEnter([this](const PointerData&) {
-      if (m_options.hoverPopup && m_onHoverChanged) {
-        m_onHoverChanged(true);
-      }
-    });
-    setOnLeave([this] {
-      if (m_options.hoverPopup && m_onHoverChanged) {
-        m_onHoverChanged(false);
-      }
-    });
+    m_popupTrigger.setHoverEnabled(m_options.hoverPopup);
 
     constexpr std::array<const char*, 3> kIcons{"memory", "swap_horiz", "planner_review"};
     const std::array<int, 3> thresholds{
@@ -293,6 +284,7 @@ namespace ii::bar {
       return;
     }
     m_options = options;
+    m_popupTrigger.setHoverEnabled(m_options.hoverPopup);
     apply();
     armTimer();
   }

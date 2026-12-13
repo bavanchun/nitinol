@@ -1,6 +1,7 @@
-// BarPopups: the options, opening on hover and closing on leave (only by the scene that opened it), refreshing an open
-// popup only when its data changed, the update timer, the geometry of a measured popup, and the popups wired into the
-// widgets of a real BarScene, including the scene going away while one is open.
+// BarPopups: the options, opening while the widget contains the mouse and closing when it stops (only by the scene that
+// opened it), refreshing an open popup only when its data changed, the update timer, the geometry of a measured popup,
+// and the popups wired into the widgets of a real BarScene: hover, and press-and-hold with bar.tooltips.clickToShow,
+// including the scene going away while one is open.
 
 #include "core_bridge/weather_store.h"
 #include "ii/bar/bar_popups.h"
@@ -132,7 +133,7 @@ namespace {
     TEST_NEAR(frame.layout.barHeight, 40.0F, 0.0F);
 
     // Hover opens with the data of the moment; nothing else is open.
-    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
+    popups.setContainsMouse(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
     TEST_CHECK(popups.isOpen(BarPopupKind::Battery));
     TEST_CHECK(!popups.isOpen(BarPopupKind::Clock));
     TEST_NEAR(popups.battery().data().health, 90.0, 0.0);
@@ -147,9 +148,9 @@ namespace {
     TEST_NEAR(popups.battery().data().health, 80.0, 0.0);
 
     // A leave heard by another scene leaves it open; its own leave closes it.
-    popups.setHovered(BarPopupKind::Battery, &otherScene, frame, *bar.widget, false);
+    popups.setContainsMouse(BarPopupKind::Battery, &otherScene, frame, *bar.widget, false);
     TEST_CHECK(popups.isOpen(BarPopupKind::Battery));
-    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
+    popups.setContainsMouse(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
     TEST_CHECK(!popups.isOpen(BarPopupKind::Battery));
     // A closed popup does not read its source.
     const int closedReads = fakes.batteryReads;
@@ -157,43 +158,55 @@ namespace {
     TEST_CHECK(fakes.batteryReads == closedReads);
 
     // The clock and resources poll while either is open.
-    popups.setHovered(BarPopupKind::Clock, &scene, frame, *bar.widget, true);
+    popups.setContainsMouse(BarPopupKind::Clock, &scene, frame, *bar.widget, true);
     TEST_CHECK(popups.polling());
     TEST_CHECK(popups.clock().data().uptime == "1h");
-    popups.setHovered(BarPopupKind::Resources, &scene, frame, *bar.widget, true);
-    popups.setHovered(BarPopupKind::Clock, &scene, frame, *bar.widget, false);
+    popups.setContainsMouse(BarPopupKind::Resources, &scene, frame, *bar.widget, true);
+    popups.setContainsMouse(BarPopupKind::Clock, &scene, frame, *bar.widget, false);
     TEST_CHECK(popups.polling());
     fakes.resources.cpu = 0.5;
     popups.refresh(BarPopupKind::Resources);
     TEST_NEAR(popups.resources().data().cpu, 0.5, 0.0);
-    popups.setHovered(BarPopupKind::Resources, &scene, frame, *bar.widget, false);
+    popups.setContainsMouse(BarPopupKind::Resources, &scene, frame, *bar.widget, false);
     TEST_CHECK(!popups.polling());
 
     // The weather reads with the configured stamp formats.
     popups.setOptions(BarPopupOptions::fromJson(nlohmann::json::parse(R"({"time": {"format": "HH:mm"}})")));
     fakes.weather.city = "Hanoi";
-    popups.setHovered(BarPopupKind::Weather, &scene, frame, *bar.widget, true);
+    popups.setContainsMouse(BarPopupKind::Weather, &scene, frame, *bar.widget, true);
     TEST_CHECK(popups.weather().data().city == "Hanoi");
     TEST_CHECK(fakes.stampTime == "HH:mm");
 
     // The scene going away closes what it opened, and only that.
-    popups.setHovered(BarPopupKind::Clock, &otherScene, frame, *bar.widget, true);
+    popups.setContainsMouse(BarPopupKind::Clock, &otherScene, frame, *bar.widget, true);
     popups.closeOwnedBy(&scene);
     TEST_CHECK(!popups.isOpen(BarPopupKind::Weather));
     TEST_CHECK(popups.isOpen(BarPopupKind::Clock));
 
-    // clickToShow: open popups close and hovering opens nothing.
+    // Switching to clickToShow closes what hover opened. The widgets decide when they contain the mouse (a held
+    // press then), so a popup still opens on their word.
     popups.setOptions(
         BarPopupOptions::fromJson(nlohmann::json::parse(R"({"bar": {"tooltips": {"clickToShow": true}}})"))
     );
     TEST_CHECK(!popups.isOpen(BarPopupKind::Clock));
     TEST_CHECK(!popups.polling());
-    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
+    popups.setContainsMouse(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
+    TEST_CHECK(popups.isOpen(BarPopupKind::Battery));
+    // Other options change under an open popup without closing it; switching back to hover closes it.
+    popups.setOptions(
+        BarPopupOptions::fromJson(
+            nlohmann::json::parse(
+                R"({"bar": {"tooltips": {"clickToShow": true}}, "resources": {"updateInterval": 500}})"
+            )
+        )
+    );
+    TEST_CHECK(popups.isOpen(BarPopupKind::Battery));
+    popups.setOptions(BarPopupOptions::fromJson(nlohmann::json::object()));
     TEST_CHECK(!popups.isOpen(BarPopupKind::Battery));
 
     // Without sources the popups show the QML's defaults.
     BarPopups empty(appearance, nullptr, nullptr, BarPopupSources{});
-    empty.setHovered(BarPopupKind::Resources, &scene, frame, *bar.widget, true);
+    empty.setContainsMouse(BarPopupKind::Resources, &scene, frame, *bar.widget, true);
     TEST_CHECK(empty.resources().data() == ii::bar::ResourcesPopupData{});
   }
 
@@ -206,7 +219,7 @@ namespace {
     Bar bar;
     const int scene = 0;
     const ii::bar::BarPopupFrame frame = popups.frameFor(nullptr, ii::bar::BarOptions{}, 1920.0F);
-    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
+    popups.setContainsMouse(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
     const auto& placement = popups.battery().host().placement();
     TEST_CHECK(placement.has_value());
     // StyledPopup.qml: under the bar, the card centred on the widget (at 1100..1140) less one elevation margin.
@@ -220,11 +233,13 @@ namespace {
     // A bottom bar opens the popup above it.
     ii::bar::BarOptions bottom;
     bottom.bottom = true;
-    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
-    popups.setHovered(BarPopupKind::Battery, &scene, popups.frameFor(nullptr, bottom, 1920.0F), *bar.widget, true);
+    popups.setContainsMouse(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
+    popups.setContainsMouse(
+        BarPopupKind::Battery, &scene, popups.frameFor(nullptr, bottom, 1920.0F), *bar.widget, true
+    );
     TEST_CHECK(popups.battery().host().placement()->marginBottom == 40);
     // Hidden: no stale geometry.
-    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
+    popups.setContainsMouse(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
     TEST_CHECK(!popups.battery().host().placement().has_value());
   }
 
@@ -332,15 +347,57 @@ namespace {
     scene.reset();
     TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Weather));
 
-    // clickToShow: the clock's hover stays silent.
+    // clickToShow: hovering opens nothing; the popup shows while a left press on the widget is held, hides while the
+    // held pointer is outside the widget, and closes on the release.
     scene = std::make_unique<ii::bar::BarScene>(appearance);
-    TEST_CHECK(widgets.setConfig(nlohmann::json::parse(R"({"bar": {"tooltips": {"clickToShow": true}}})")));
+    TEST_CHECK(widgets.setConfig(
+        nlohmann::json::parse(R"({"bar": {"tooltips": {"clickToShow": true}, "weather": {"enable": true}}})")
+    ));
     populate();
+    clock = nullptr;
     for (const auto& item : scene->slots().rightCenter->items()) {
-      if (auto* widget = dynamic_cast<ii::bar::ClockWidget*>(item.get()); widget != nullptr) {
-        widget->dispatchEnter(2.0F, 2.0F);
+      clock = clock != nullptr ? clock : dynamic_cast<ii::bar::ClockWidget*>(item.get());
+    }
+    TEST_CHECK(clock != nullptr);
+    clock->dispatchEnter(2.0F, 2.0F);
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Clock));
+    clock->dispatchPress(2.0F, 2.0F, BTN_LEFT, true);
+    TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Clock));
+    clock->dispatchMotion(-5.0F, 2.0F);
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Clock));
+    clock->dispatchMotion(3.0F, 3.0F);
+    TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Clock));
+    clock->dispatchPress(3.0F, 3.0F, BTN_LEFT, false);
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Clock));
+    clock->dispatchLeave();
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Clock));
+
+    // The weather's right press refreshes and is handed on: no popup. A left press opens it.
+    weatherBar = nullptr;
+    stack.assign(1, scene->slots().right);
+    while (!stack.empty() && weatherBar == nullptr) {
+      Node* node = stack.back();
+      stack.pop_back();
+      weatherBar = dynamic_cast<ii::bar::WeatherBar*>(node);
+      for (const auto& child : node->children()) {
+        stack.push_back(child.get());
       }
     }
+    TEST_CHECK(weatherBar != nullptr);
+    weatherBar->dispatchPress(2.0F, 2.0F, BTN_RIGHT, true);
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Weather));
+    weatherBar->dispatchPress(2.0F, 2.0F, BTN_RIGHT, false);
+    weatherBar->dispatchPress(2.0F, 2.0F, BTN_LEFT, true);
+    TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Weather));
+    weatherBar->dispatchPress(2.0F, 2.0F, BTN_LEFT, false);
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Weather));
+
+    // Back to hover: a press no longer matters, hovering opens again.
+    TEST_CHECK(widgets.setConfig(nlohmann::json::parse(R"({"bar": {"weather": {"enable": true}}})")));
+    populate();
+    clock->dispatchEnter(2.0F, 2.0F);
+    TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Clock));
+    clock->dispatchLeave();
     TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Clock));
     unsetenv("XDG_STATE_HOME");
   }

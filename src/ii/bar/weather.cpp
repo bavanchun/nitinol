@@ -78,24 +78,20 @@ namespace ii::bar {
   }
 
   WeatherBar::WeatherBar(const kit::Appearance& appearance, WeatherOptions options, Source source)
-      : m_options(options), m_source(std::move(source)) {
+      : m_options(options), m_source(std::move(source)),
+        // The right press refreshes and is handed on, WeatherBar.qml's `mouse.accepted = false`.
+        m_popupTrigger(
+            *this,
+            [this](const PointerData& data) {
+              if (data.pressed && data.button == BTN_RIGHT && m_onRefresh) {
+                m_onRefresh();
+              }
+            },
+            buttonMask(BTN_RIGHT)
+        ) {
     setSize(2.0F * kSidePadding, tokens::sizes::baseBarHeight);
     setAcceptedButtons(buttonMask({BTN_LEFT, BTN_RIGHT}));
-    setOnPress([this](const PointerData& data) {
-      if (data.pressed && data.button == BTN_RIGHT && m_onRefresh) {
-        m_onRefresh();
-      }
-    });
-    setOnEnter([this](const PointerData&) {
-      if (m_options.hoverPopup && m_onHoverChanged) {
-        m_onHoverChanged(true);
-      }
-    });
-    setOnLeave([this] {
-      if (m_options.hoverPopup && m_onHoverChanged) {
-        m_onHoverChanged(false);
-      }
-    });
+    m_popupTrigger.setHoverEnabled(m_options.hoverPopup);
 
     const Color& color = appearance.colors().colOnLayer1;
     auto icon = std::make_unique<kit::MaterialSymbol>(kFallbackIcon, static_cast<float>(tokens::font_px::large), 0.0F);
@@ -123,7 +119,10 @@ namespace ii::bar {
     apply();
   }
 
-  void WeatherBar::setOptions(const WeatherOptions& options) { m_options = options; }
+  void WeatherBar::setOptions(const WeatherOptions& options) {
+    m_options = options;
+    m_popupTrigger.setHoverEnabled(m_options.hoverPopup);
+  }
 
   void WeatherBar::apply() {
     const bool iconChanged = m_icon->text() != weatherIconFor(m_reading.code);
