@@ -6,9 +6,11 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 
 struct UPowerDeviceInfo;
+struct UPowerState;
 
 namespace ii::bar {
 
@@ -21,15 +23,24 @@ namespace ii::bar {
     // Seconds.
     std::int64_t timeToEmpty = 0;
     std::int64_t timeToFull = 0;
-    // Percent of the design capacity; 0 when the battery does not report it (Battery.health).
+    // Battery.health: percent of the design capacity; 0 when no battery reports it.
     double health = 0.0;
 
     [[nodiscard]] bool charging() const noexcept;
     bool operator==(const BatteryPopupData&) const = default;
   };
 
-  // The laptop battery's numbers; a default value without one.
-  [[nodiscard]] BatteryPopupData batteryPopupDataFrom(const UPowerDeviceInfo* device);
+  // Battery.qml's health for a device's healthPercentage (UPower's Capacity, unscaled): 0 shows as 0.01 and a fraction
+  // below 1 is taken as a ratio (x100); anything else, above 100 too, as reported.
+  [[nodiscard]] double batteryHealthFromCapacity(double capacity);
+  // Battery.health: the first laptop battery with healthSupported (a Capacity other than 0) in `devices`; 0 without.
+  [[nodiscard]] double batteryHealth(std::span<const UPowerDeviceInfo> devices);
+
+  // The popup's numbers as Battery.qml reads them: the charge state, rate and times of UPower's display device
+  // (`composite`, the combined battery of every pack), the health from `devices`. A default value without a laptop
+  // battery among `devices` or without `composite`.
+  [[nodiscard]] BatteryPopupData
+  batteryPopupDataFrom(const UPowerState* composite, std::span<const UPowerDeviceInfo> devices);
 
   // BatteryPopup.qml's formatTime: "2h, 5m", or "5m" under an hour.
   [[nodiscard]] std::string batteryTimeText(std::int64_t seconds);

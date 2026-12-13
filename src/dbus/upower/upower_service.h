@@ -120,6 +120,8 @@ struct UPowerDeviceInfo {
   std::string serial;
   double energyFull = 0.0;       // Wh
   double energyFullDesign = 0.0; // Wh
+  // UPower's Capacity: the full capacity as a percent of the design, as UPower reports it; 0 when not reported.
+  double capacity = 0.0;
   UPowerDeviceType type = UPowerDeviceType::Unknown;
   bool powerSupply = false;
   bool isPresent = false;

@@ -261,6 +261,7 @@ namespace {
     info.isPresent = true;
     info.energyFull = 54.0;
     info.energyFullDesign = 54.0;
+    info.capacity = 100.0;
     info.state.percentage = 67.0;
     info.state.energyRate = 12.5;
     info.state.state = BatteryState::Discharging;
@@ -557,6 +558,7 @@ UPowerDeviceInfo UPowerService::readDeviceInfoBase(std::string path, sdbus::IPro
   info.powerSupply = getPropertyOr<bool>(proxy, kDeviceInterface, "PowerSupply", false);
   info.energyFull = getPropertyOr<double>(proxy, kDeviceInterface, "EnergyFull", 0.0);
   info.energyFullDesign = getPropertyOr<double>(proxy, kDeviceInterface, "EnergyFullDesign", 0.0);
+  info.capacity = getPropertyOr<double>(proxy, kDeviceInterface, "Capacity", 0.0);
   info.state = readDeviceState(proxy);
   info.isPresent = info.state.isPresent;
   return info;

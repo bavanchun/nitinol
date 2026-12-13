@@ -4,6 +4,7 @@
 #include "ii/kit/popup_rows.h"
 #include "ii/kit/translation.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -20,20 +21,40 @@ namespace ii::bar {
 
   bool BatteryPopupData::charging() const noexcept { return chargeState == kCharging; }
 
-  BatteryPopupData batteryPopupDataFrom(const UPowerDeviceInfo* device) {
+  double batteryHealthFromCapacity(double capacity) {
+    if (!std::isfinite(capacity)) {
+      return 0.0;
+    }
+    if (capacity == 0.0) {
+      return 0.01;
+    }
+    return capacity < 1.0 ? capacity * 100.0 : capacity;
+  }
+
+  double batteryHealth(std::span<const UPowerDeviceInfo> devices) {
+    for (const UPowerDeviceInfo& device : devices) {
+      // Quickshell's healthSupported is healthPercentage != 0, so a battery without a Capacity is skipped and the
+      // 0 -> 0.01 case of the mapping never shows.
+      if (device.isLaptopBattery() && device.capacity != 0.0 && std::isfinite(device.capacity)) {
+        return batteryHealthFromCapacity(device.capacity);
+      }
+    }
+    return 0.0;
+  }
+
+  BatteryPopupData batteryPopupDataFrom(const UPowerState* composite, std::span<const UPowerDeviceInfo> devices) {
     BatteryPopupData data;
-    if (device == nullptr || !device->isLaptopBattery()) {
+    const bool laptop = std::ranges::any_of(devices, [](const UPowerDeviceInfo& device) {
+      return device.isLaptopBattery();
+    });
+    if (composite == nullptr || !laptop) {
       return data;
     }
-    data.chargeState = static_cast<std::uint8_t>(device->state.state);
-    data.energyRate = finiteOrZero(device->state.energyRate);
-    data.timeToEmpty = device->state.timeToEmpty;
-    data.timeToFull = device->state.timeToFull;
-    // Quickshell's healthPercentage: the full capacity over the design capacity, not clamped (a re-learned capacity
-    // can exceed the design). Unsupported without both numbers, which Battery.qml shows as 0.
-    if (device->energyFull > 0.0 && device->energyFullDesign > 0.0) {
-      data.health = finiteOrZero(device->energyFull / device->energyFullDesign * 100.0);
-    }
+    data.chargeState = static_cast<std::uint8_t>(composite->state);
+    data.energyRate = finiteOrZero(composite->energyRate);
+    data.timeToEmpty = composite->timeToEmpty;
+    data.timeToFull = composite->timeToFull;
+    data.health = batteryHealth(devices);
     return data;
   }
 

@@ -9,7 +9,9 @@
 #include "tests/test_check.h"
 
 #include <cstdint>
+#include <limits>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -29,35 +31,61 @@ namespace {
     TEST_CHECK(batteryTimeText(30 * 3600) == "30h, 0m");
   }
 
-  void adapterCase() {
-    TEST_CHECK(ii::bar::batteryPopupDataFrom(nullptr) == BatteryPopupData{});
-
+  UPowerDeviceInfo laptopBattery(double capacity) {
     UPowerDeviceInfo device;
     device.type = UPowerDeviceType::Battery;
     device.powerSupply = true;
-    device.energyFull = 45.5;
-    device.energyFullDesign = 50.0;
-    device.state.state = BatteryState::Discharging;
-    device.state.energyRate = 9.876;
-    device.state.timeToEmpty = 7200;
-    device.state.timeToFull = 0;
-    const BatteryPopupData data = ii::bar::batteryPopupDataFrom(&device);
+    device.isPresent = true;
+    device.capacity = capacity;
+    return device;
+  }
+
+  void healthCase() {
+    using ii::bar::batteryHealth;
+    using ii::bar::batteryHealthFromCapacity;
+    // Battery.qml's mapping of Quickshell's healthPercentage, which is UPower's Capacity unscaled.
+    TEST_NEAR(batteryHealthFromCapacity(91.0), 91.0, 0.0);
+    TEST_NEAR(batteryHealthFromCapacity(100.0), 100.0, 0.0);
+    // Not clamped: a value above 100 shows as reported, as the QML shows it.
+    TEST_NEAR(batteryHealthFromCapacity(103.4), 103.4, 0.0);
+    TEST_NEAR(batteryHealthFromCapacity(0.0), 0.01, 0.0);
+    TEST_NEAR(batteryHealthFromCapacity(0.87), 87.0, 1e-9);
+    TEST_NEAR(batteryHealthFromCapacity(std::numeric_limits<double>::quiet_NaN()), 0.0, 0.0);
+
+    // The first laptop battery with healthSupported (Capacity != 0): one without a capacity is skipped, so 0 never
+    // becomes 0.01 here; a peripheral never counts.
+    UPowerDeviceInfo mouse = laptopBattery(55.0);
+    mouse.powerSupply = false;
+    const std::vector<UPowerDeviceInfo> devices{mouse, laptopBattery(0.0), laptopBattery(0.5), laptopBattery(80.0)};
+    TEST_NEAR(batteryHealth(devices), 50.0, 1e-9);
+    TEST_NEAR(batteryHealth(std::vector<UPowerDeviceInfo>{laptopBattery(0.0)}), 0.0, 0.0);
+    TEST_NEAR(batteryHealth(std::vector<UPowerDeviceInfo>{mouse}), 0.0, 0.0);
+    TEST_NEAR(batteryHealth(std::vector<UPowerDeviceInfo>{laptopBattery(104.0)}), 104.0, 0.0);
+  }
+
+  void adapterCase() {
+    // The display device's numbers (the combined battery), the health of the packs.
+    UPowerState composite;
+    composite.state = BatteryState::Discharging;
+    composite.energyRate = 9.876;
+    composite.timeToEmpty = 7200;
+    composite.timeToFull = 0;
+    std::vector<UPowerDeviceInfo> devices{laptopBattery(91.0), laptopBattery(70.0)};
+    devices[0].state.energyRate = 1.0;
+    devices[0].state.timeToEmpty = 60;
+    const BatteryPopupData data = ii::bar::batteryPopupDataFrom(&composite, devices);
     TEST_CHECK(data.chargeState == state(BatteryState::Discharging));
     TEST_CHECK(!data.charging());
     TEST_NEAR(data.energyRate, 9.876, 1e-9);
     TEST_CHECK(data.timeToEmpty == 7200);
-    TEST_NEAR(data.health, 91.0, 1e-9);
+    TEST_NEAR(data.health, 91.0, 0.0);
 
-    // A re-learned capacity above the design shows above 100 %, as Quickshell reports it.
-    device.energyFull = 52.0;
-    TEST_NEAR(ii::bar::batteryPopupDataFrom(&device).health, 104.0, 1e-9);
-    // Without a design capacity health is unsupported: 0.
-    device.energyFullDesign = 0.0;
-    TEST_NEAR(ii::bar::batteryPopupDataFrom(&device).health, 0.0, 0.0);
-
-    // Not a laptop battery (a mouse): nothing.
-    device.powerSupply = false;
-    TEST_CHECK(ii::bar::batteryPopupDataFrom(&device) == BatteryPopupData{});
+    // Without a composite, or without a laptop battery (only a mouse): nothing.
+    TEST_CHECK(ii::bar::batteryPopupDataFrom(nullptr, devices) == BatteryPopupData{});
+    devices = {laptopBattery(91.0)};
+    devices[0].powerSupply = false;
+    TEST_CHECK(ii::bar::batteryPopupDataFrom(&composite, devices) == BatteryPopupData{});
+    TEST_CHECK(ii::bar::batteryPopupDataFrom(&composite, {}) == BatteryPopupData{});
   }
 
   void rowsCase() {
@@ -168,6 +196,7 @@ namespace {
 
 int main() {
   timeCase();
+  healthCase();
   adapterCase();
   rowsCase();
   gl_test::Harness harness;

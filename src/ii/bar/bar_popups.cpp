@@ -32,7 +32,11 @@ namespace ii::bar {
     const CalendarNames names = CalendarNames::fromLocale();
     BarPopupSources sources;
     if (upower != nullptr) {
-      sources.battery = [upower] { return batteryPopupDataFrom(upower->defaultSystemBattery()); };
+      sources.battery = [upower] {
+        // state() follows the display device (or the system battery without one); a peripheral is not Battery.qml's.
+        const UPowerState* composite = upower->statePeripheralPath().empty() ? &upower->state() : nullptr;
+        return batteryPopupDataFrom(composite, upower->batteryDevices());
+      };
     }
     sources.clock = [names] { return readClockPopupData(names); };
     if (monitor != nullptr) {
