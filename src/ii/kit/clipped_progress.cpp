@@ -62,12 +62,41 @@ namespace ii::kit {
     update();
   }
 
+  void
+  ClippedProgress::setLeadingIcon(std::string name, float iconSize, float fill, float marginLeft, float marginRight) {
+    m_iconMarginLeft = marginLeft;
+    m_iconMarginRight = marginRight;
+    if (m_icon == nullptr) {
+      auto icon = std::make_unique<MaterialSymbol>(std::move(name), iconSize, fill);
+      icon->setColor(rgba(0.0F, 0.0F, 0.0F, 1.0F));
+      m_icon = static_cast<MaterialSymbol*>(m_textRoot->addChild(std::move(icon)));
+    } else {
+      m_icon->setText(std::move(name));
+      m_icon->setIconSize(iconSize);
+      m_icon->setFill(fill);
+    }
+    markLayoutDirty();
+  }
+
+  void ClippedProgress::clearLeadingIcon() {
+    if (m_icon == nullptr) {
+      return;
+    }
+    m_textRoot->removeChild(m_icon);
+    m_icon = nullptr;
+    markLayoutDirty();
+  }
+
   void ClippedProgress::update() {
     if (!m_customText) {
       m_text->setText(std::to_string(static_cast<int>(std::lround(m_value * 100.0F))));
     }
     // Font.Medium with a three-character text, Font.DemiBold otherwise.
-    m_text->setFontWeight(std::ranges::count_if(m_text->text(), [](unsigned char c) { return (c & 0xc0U) != 0x80U; }) > 2 ? FontWeight::Medium : FontWeight::SemiBold);
+    m_text->setFontWeight(
+        std::ranges::count_if(m_text->text(), [](unsigned char c) { return (c & 0xc0U) != 0x80U; }) > 2
+            ? FontWeight::Medium
+            : FontWeight::SemiBold
+    );
 
     setSize(m_barWidth, m_barHeight);
     m_textRoot->setSize(m_barWidth, m_barHeight);
@@ -102,7 +131,20 @@ namespace ii::kit {
 
   void ClippedProgress::doLayout(Renderer& renderer) {
     LayerNode::doLayout(renderer);
-    centerTextNode(renderer, *m_text, m_barWidth, m_barHeight);
+    if (m_icon == nullptr) {
+      centerTextNode(renderer, *m_text, m_barWidth, m_barHeight);
+      return;
+    }
+    const TextMetrics iconMetrics = renderer.measureText(m_icon->text(), m_icon->fontSize(), m_icon->font());
+    const TextMetrics textMetrics = renderer.measureText(m_text->text(), m_text->fontSize(), m_text->font());
+    const float iconCell = iconMetrics.width + m_iconMarginLeft + m_iconMarginRight;
+    const float left = (m_barWidth - (iconCell + textMetrics.width)) / 2.0F;
+    m_icon->setPosition(
+        left + m_iconMarginLeft, (m_barHeight - (iconMetrics.bottom - iconMetrics.top)) / 2.0F - iconMetrics.top
+    );
+    m_text->setPosition(
+        left + iconCell, (m_barHeight - (textMetrics.bottom - textMetrics.top)) / 2.0F - textMetrics.top
+    );
   }
 
 } // namespace ii::kit

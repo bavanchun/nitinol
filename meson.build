@@ -463,6 +463,11 @@ _noctalia_sources = files(
   'src/ii/bar/bar_layout.cpp',
   'src/ii/bar/bar_panel.cpp',
   'src/ii/bar/bar_scene.cpp',
+  'src/ii/bar/battery.cpp',
+  'src/ii/bar/media.cpp',
+  'src/ii/bar/notif_count.cpp',
+  'src/ii/bar/resources.cpp',
+  'src/ii/bar/xkb.cpp',
   'src/ii/bar/bar_widgets.cpp',
   'src/ii/bar/clock.cpp',
   'src/ii/bar/clock_format.cpp',
@@ -1373,9 +1378,14 @@ if build_tests
     'icon_resolver_cache',
     'ii_active_window',
     'ii_appearance',
-    'ii_bar_layout',
+    'ii_bar_battery',
     'ii_bar_group',
+    'ii_bar_layout',
+    'ii_bar_media',
+    'ii_bar_notif_count',
+    'ii_bar_resources',
     'ii_bar_scene',
+    'ii_bar_xkb',
     'ii_clock',
     'ii_clock_format',
     'ii_compositor_model',
@@ -1578,6 +1588,12 @@ if build_tests
   )
   dbus_run_session = find_program('dbus-run-session', required: false)
   if dbus_run_session.found()
+    mpris_listeners_test_exe = executable('mpris_listeners_test',
+      sources: files('tests/mpris_listeners_test.cpp'),
+      dependencies: noctalia_core_dep,
+      override_options: ['b_ndebug=false'],
+    )
+    test('mpris_listeners', dbus_run_session, args: ['--', mpris_listeners_test_exe])
     url_open_test_exe = executable('url_open_test',
       sources: files('tests/url_open_test.cpp'),
       dependencies: noctalia_core_dep,

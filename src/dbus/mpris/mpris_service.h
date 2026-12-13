@@ -66,6 +66,7 @@ public:
 
   const std::unordered_map<std::string, MprisPlayerInfo>& players() const noexcept;
   std::vector<MprisPlayerInfo> listPlayers() const;
+  const std::vector<std::string>& playerOrder() const noexcept { return m_playerOrder; }
   std::optional<MprisPlayerInfo> activePlayer() const;
   void refreshPlayers();
   void registerIpc(IpcService& ipc);
@@ -106,6 +107,9 @@ public:
   void setPreferredPlayers(std::vector<std::string> preferredBusNames);
   void setBlacklist(const std::vector<std::string>& blacklist);
   void setChangeCallback(std::function<void()> callback);
+  using ChangeListenerId = std::uint64_t;
+  ChangeListenerId addChangeListener(std::function<void()> callback);
+  void removeChangeListener(ChangeListenerId id);
   // Fires after a position sample re-anchors a player's projected position (sample time, value or
   // authority). Not every sample raises the change callback, and one that does raises it before the
   // sample time is recorded, so consumers that project positions themselves listen here too.
@@ -116,6 +120,7 @@ public:
 
 private:
   void registerControlApi();
+  void notifyChange();
   void emitPlayersChanged();
   void emitActivePlayerChanged();
   void emitTrackChanged(const MprisPlayerInfo& player);
@@ -209,6 +214,7 @@ private:
   std::unique_ptr<sdbus::IProxy> m_dbusProxy;
   std::unordered_map<std::string, std::unique_ptr<sdbus::IProxy>> m_playerProxies;
   std::unordered_map<std::string, MprisPlayerInfo> m_players;
+  std::vector<std::string> m_playerOrder;
   std::unordered_map<std::string, std::string> m_logicalTrackSignatures;
   std::unordered_map<std::string, std::int64_t> m_positionOffsetsUs;
   std::unordered_map<std::string, std::uint64_t> m_positionResyncTimers;
@@ -236,6 +242,8 @@ private:
   std::vector<std::string> m_preferredPlayers;
   std::vector<std::string> m_blacklist;
   std::function<void()> m_changeCallback;
+  std::map<ChangeListenerId, std::function<void()>> m_changeListeners;
+  ChangeListenerId m_nextChangeListenerId = 1;
   std::function<void()> m_positionSampleCallback;
   int m_startupRediscoveryPassesRemaining = 4;
   Timer m_recoveryTimer;

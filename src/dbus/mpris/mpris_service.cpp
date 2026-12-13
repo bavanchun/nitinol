@@ -1,6 +1,6 @@
 #include "dbus/mpris/mpris_service.h"
-#include "app/shell_identity.h"
 
+#include "app/shell_identity.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
 #include "core/timer_manager.h"
@@ -541,8 +541,8 @@ void MprisService::applyPositionSample(const std::string& busName, int64_t rawPo
     offsetIt->second = rawPositionUs;
     if (playerIt->second.positionUs != 0) {
       playerIt->second.positionUs = 0;
-      if (notifyChange && m_changeCallback) {
-        m_changeCallback();
+      if (notifyChange) {
+        this->notifyChange();
       }
     }
     if (playerIt->second.playbackStatus != "Stopped" && shouldRetryPropertiesRefresh(busName)) {
@@ -672,8 +672,8 @@ void MprisService::applyPositionSample(const std::string& busName, int64_t rawPo
 
   if (playerIt->second.positionUs != normalizedUs) {
     playerIt->second.positionUs = normalizedUs;
-    if (notifyChange && m_changeCallback) {
-      m_changeCallback();
+    if (notifyChange) {
+      this->notifyChange();
     }
   }
 
@@ -1119,8 +1119,8 @@ bool MprisService::setVolume(const std::string& busName, double volume) {
       adjust.lastAt = std::chrono::steady_clock::now();
       adjust.gesture = 0;
     }
-    if (previousVolume != volume && m_changeCallback) {
-      m_changeCallback();
+    if (previousVolume != volume) {
+      this->notifyChange();
     }
     return true;
   } catch (const sdbus::Error& e) {
@@ -1278,9 +1278,7 @@ bool MprisService::setPinnedPlayerPreference(const std::string& busName) {
   // Explicitly selecting a player brings it back after a stop-dismissal.
   m_stoppedPlayers.erase(busName);
   syncSignals(previousActive);
-  if (m_changeCallback) {
-    m_changeCallback();
-  }
+  notifyChange();
   return true;
 }
 
@@ -1288,9 +1286,7 @@ void MprisService::clearPinnedPlayerPreference() {
   const auto previousActive = activePlayer();
   m_pinnedPlayerPreference.reset();
   syncSignals(previousActive);
-  if (m_changeCallback) {
-    m_changeCallback();
-  }
+  notifyChange();
 }
 
 void MprisService::setPreferredPlayers(std::vector<std::string> preferredBusNames) {
@@ -1310,9 +1306,7 @@ void MprisService::setPreferredPlayers(std::vector<std::string> preferredBusName
   const auto previousActive = activePlayer();
   m_preferredPlayers = std::move(normalized);
   syncSignals(previousActive);
-  if (m_changeCallback) {
-    m_changeCallback();
-  }
+  notifyChange();
 }
 
 void MprisService::setBlacklist(const std::vector<std::string>& blacklist) {
@@ -1346,9 +1340,7 @@ void MprisService::setBlacklist(const std::vector<std::string>& blacklist) {
 
   emitPlayersChanged();
   syncSignals(previousActive);
-  if (m_changeCallback) {
-    m_changeCallback();
-  }
+  notifyChange();
 }
 
 void MprisService::setChangeCallback(std::function<void()> callback) {
@@ -1357,6 +1349,26 @@ void MprisService::setChangeCallback(std::function<void()> callback) {
     m_changeCallback();
   }
 }
+
+void MprisService::notifyChange() {
+  if (m_changeCallback) {
+    m_changeCallback();
+  }
+  const auto listeners = m_changeListeners;
+  for (const auto& [id, callback] : listeners) {
+    if (m_changeListeners.contains(id) && callback) {
+      callback();
+    }
+  }
+}
+
+MprisService::ChangeListenerId MprisService::addChangeListener(std::function<void()> callback) {
+  const auto id = m_nextChangeListenerId++;
+  m_changeListeners.emplace(id, std::move(callback));
+  return id;
+}
+
+void MprisService::removeChangeListener(ChangeListenerId id) { m_changeListeners.erase(id); }
 
 void MprisService::setPositionSampleCallback(std::function<void()> callback) {
   m_positionSampleCallback = std::move(callback);
@@ -1841,9 +1853,7 @@ void MprisService::addOrRefreshPlayer(const std::string& busName) {
       m_pendingPositionCandidateUs.erase(busName);
       m_pendingPositionCandidateMatches.erase(busName);
       m_pendingPositionCandidateAt.erase(busName);
-      if (m_changeCallback) {
-        m_changeCallback();
-      }
+      notifyChange();
     });
   }
 
@@ -2029,11 +2039,10 @@ void MprisService::applyPlayerSnapshot(
     m_pendingPositionCandidateMatches.erase(busName);
     m_pendingPositionCandidateAt.erase(busName);
     m_players.emplace(busName, std::move(initial));
+    m_playerOrder.push_back(busName);
     emitPlayersChanged();
     syncSignals(previousActive);
-    if (m_changeCallback) {
-      m_changeCallback();
-    }
+    notifyChange();
 
     if (info.playbackStatus != "Stopped" || info.positionUs > 0) {
       const std::weak_ptr<void> aliveGuard = m_aliveGuard;
@@ -2270,8 +2279,8 @@ void MprisService::applyPlayerSnapshot(
     }
 
     syncSignals(previousActive);
-    if ((significantChanged || clearedPinnedPlayerPreference) && m_changeCallback) {
-      m_changeCallback();
+    if ((significantChanged || clearedPinnedPlayerPreference)) {
+      this->notifyChange();
     } else if (m_positionSampleCallback) {
       m_positionSampleCallback();
     }
@@ -2290,13 +2299,12 @@ void MprisService::removePlayerCacheEntry(const std::string& busName) {
 
   emitPlayersChanged();
   syncSignals(previousActive);
-  if (m_changeCallback) {
-    m_changeCallback();
-  }
+  notifyChange();
 }
 
 void MprisService::clearPlayerState(const std::string& busName) {
   m_players.erase(busName);
+  std::erase(m_playerOrder, busName);
   m_logicalTrackSignatures.erase(busName);
   m_positionOffsetsUs.erase(busName);
   if (auto it = m_positionResyncTimers.find(busName); it != m_positionResyncTimers.end()) {
@@ -2340,9 +2348,7 @@ void MprisService::removePlayer(const std::string& busName) {
   m_playerProxies.erase(busName);
   emitPlayersChanged();
   syncSignals(previousActive);
-  if (m_changeCallback) {
-    m_changeCallback();
-  }
+  notifyChange();
 
   // Name-owner churn can race with our own cache updates. Re-run discovery
   // on the next loop tick so transient gaps do not leave media UI empty.
@@ -2512,14 +2518,16 @@ void MprisService::dismissPlayer(const std::string& busName) {
   }
 
   syncSignals(previousActive);
-  if (previousActive.has_value() && previousActive->busName == busName && m_changeCallback) {
-    m_changeCallback();
+  if (previousActive.has_value() && previousActive->busName == busName) {
+    this->notifyChange();
   }
 }
 
 bool MprisService::onPlayPausePlayer(const std::string& busName) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!m_players.contains(busName)) {
@@ -2537,35 +2545,45 @@ bool MprisService::onPlayPausePlayer(const std::string& busName) {
 
 bool MprisService::onPlayPlayer(const std::string& busName) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
   if (!m_players.contains(busName)) {
     throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotFound"}, "player was not found");
   }
   const bool ok = play(busName);
   if (!ok) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Play");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Play"
+    );
   }
   return true;
 }
 
 bool MprisService::onPausePlayer(const std::string& busName) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
   if (!m_players.contains(busName)) {
     throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotFound"}, "player was not found");
   }
   const bool ok = pause(busName);
   if (!ok) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Pause");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Pause"
+    );
   }
   return true;
 }
 
 bool MprisService::onStopPlayer(const std::string& busName) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!m_players.contains(busName)) {
@@ -2574,14 +2592,18 @@ bool MprisService::onStopPlayer(const std::string& busName) {
 
   const bool ok = stop(busName);
   if (!ok) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Stop");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Stop"
+    );
   }
   return true;
 }
 
 bool MprisService::onNextPlayer(const std::string& busName) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!m_players.contains(busName)) {
@@ -2590,14 +2612,18 @@ bool MprisService::onNextPlayer(const std::string& busName) {
 
   const bool ok = next(busName);
   if (!ok) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Next");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Next"
+    );
   }
   return true;
 }
 
 bool MprisService::onPreviousPlayer(const std::string& busName) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!m_players.contains(busName)) {
@@ -2606,7 +2632,9 @@ bool MprisService::onPreviousPlayer(const std::string& busName) {
 
   const bool ok = previous(busName);
   if (!ok) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Previous");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Previous"
+    );
   }
   return true;
 }
@@ -2661,7 +2689,9 @@ bool MprisService::onPreviousActive() {
 
 bool MprisService::onSeekPlayer(const std::string& busName, int64_t offsetUs) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!m_players.contains(busName)) {
@@ -2669,7 +2699,9 @@ bool MprisService::onSeekPlayer(const std::string& busName, int64_t offsetUs) {
   }
 
   if (!seek(busName, offsetUs)) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Seek");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support Seek"
+    );
   }
   return true;
 }
@@ -2684,7 +2716,9 @@ bool MprisService::onSeekActive(int64_t offsetUs) {
 
 bool MprisService::onSetPositionPlayer(const std::string& busName, int64_t positionUs) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!m_players.contains(busName)) {
@@ -2709,7 +2743,9 @@ bool MprisService::onSetPositionActive(int64_t positionUs) {
 
 int64_t MprisService::onGetPositionPlayer(const std::string& busName) const {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   const auto pos = position(busName);
@@ -2729,7 +2765,9 @@ int64_t MprisService::onGetPositionActive() const {
 
 double MprisService::onGetVolumePlayer(const std::string& busName) const {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   const auto currentVolume = volume(busName);
@@ -2749,12 +2787,15 @@ double MprisService::onGetVolumeActive() const {
 
 bool MprisService::onSetVolumePlayer(const std::string& busName, double volume) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!std::isfinite(volume) || volume < 0.0) {
     throw sdbus::Error(
-        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "volume must be a finite non-negative number"
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"},
+        "volume must be a finite non-negative number"
     );
   }
 
@@ -2780,7 +2821,9 @@ bool MprisService::onSetVolumeActive(double volume) {
 
 bool MprisService::onGetShufflePlayer(const std::string& busName) const {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   const auto currentShuffle = shuffle(busName);
@@ -2800,7 +2843,9 @@ bool MprisService::onGetShuffleActive() const {
 
 bool MprisService::onSetShufflePlayer(const std::string& busName, bool shuffle) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!m_players.contains(busName)) {
@@ -2825,7 +2870,9 @@ bool MprisService::onSetShuffleActive(bool shuffle) {
 
 std::string MprisService::onGetLoopStatusPlayer(const std::string& busName) const {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   const auto currentLoopStatus = loopStatus(busName);
@@ -2845,12 +2892,15 @@ std::string MprisService::onGetLoopStatusActive() const {
 
 bool MprisService::onSetLoopStatusPlayer(const std::string& busName, const std::string& loopStatus) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!is_valid_loop_status(loopStatus)) {
     throw sdbus::Error(
-        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "loop_status must be one of: None, Track, Playlist"
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"},
+        "loop_status must be one of: None, Track, Playlist"
     );
   }
 
@@ -2860,7 +2910,8 @@ bool MprisService::onSetLoopStatusPlayer(const std::string& busName, const std::
 
   if (!setLoopStatus(busName, loopStatus)) {
     throw sdbus::Error(
-        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"}, "player does not support LoopStatus updates"
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.NotSupported"},
+        "player does not support LoopStatus updates"
     );
   }
   return true;
@@ -2876,7 +2927,9 @@ bool MprisService::onSetLoopStatusActive(const std::string& loopStatus) {
 
 bool MprisService::onSetActivePlayerPreference(const std::string& busName) {
   if (busName.empty()) {
-    throw sdbus::Error(sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty");
+    throw sdbus::Error(
+        sdbus::Error::Name{NITINOL_DBUS_PREFIX ".Mpris.Error.InvalidArgs"}, "player_bus_name must not be empty"
+    );
   }
 
   if (!setPinnedPlayerPreference(busName)) {

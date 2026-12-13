@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ii/kit/appearance.h"
+#include "ii/kit/material_symbol.h"
 #include "render/core/color.h"
 #include "render/scene/layer_node.h"
 #include "render/scene/rect_node.h"
@@ -40,6 +41,13 @@ namespace ii::kit {
     // Replaces the percentage.
     void setText(std::string text);
 
+    // A glyph in front of the text, knocked out of the bar with it (BatteryIndicator's bolt). The glyph and the text
+    // are centred as one row; the margins are the QML layout margins around the glyph, and a negative one pulls the
+    // text closer.
+    void setLeadingIcon(std::string name, float iconSize, float fill, float marginLeft, float marginRight);
+    void clearLeadingIcon();
+    [[nodiscard]] bool hasLeadingIcon() const noexcept { return m_icon != nullptr; }
+
   protected:
     void doLayout(Renderer& renderer) override;
 
@@ -59,6 +67,9 @@ namespace ii::kit {
     RectNode* m_pillMask = nullptr;
     Node* m_textRoot = nullptr;
     TextNode* m_text = nullptr;
+    MaterialSymbol* m_icon = nullptr;
+    float m_iconMarginLeft = 0.0F;
+    float m_iconMarginRight = 0.0F;
   };
 
 } // namespace ii::kit
