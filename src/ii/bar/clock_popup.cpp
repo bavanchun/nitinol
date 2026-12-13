@@ -4,14 +4,18 @@
 #include "ii/kit/popup_rows.h"
 #include "ii/kit/styled_text.h"
 #include "ii/kit/translation.h"
+#include "util/string_utils.h"
 
+#include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <fcntl.h>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <nlohmann/json.hpp>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace ii::bar {
 
@@ -19,9 +23,9 @@ namespace ii::bar {
 
     constexpr Logger kLog("ii-clock-popup");
     constexpr float kSpacing = 4.0F;
-    // Todo.qml keeps a short list; anything larger than this is not a to-do file.
-    constexpr std::size_t kMaxTodoFileBytes = 1U << 20U;
     constexpr std::size_t kShownTodos = 5;
+    // The largest whole second count uptimeText takes: below 2^63, so the conversion to int64 is defined.
+    constexpr double kMaxUptimeSeconds = 9.0e18;
 
     // JavaScript truthiness of a JSON value.
     bool truthy(const nlohmann::json& value) {
@@ -52,22 +56,30 @@ namespace ii::bar {
       return value->dump();
     }
 
-    std::optional<std::string> readFile(const std::filesystem::path& path, std::size_t limit) {
-      std::ifstream file(path, std::ios::binary);
-      if (!file.is_open()) {
-        return std::nullopt;
+    class FileDescriptor {
+    public:
+      explicit FileDescriptor(int fd) noexcept : m_fd(fd) {}
+      ~FileDescriptor() {
+        if (m_fd >= 0) {
+          ::close(m_fd);
+        }
       }
-      std::string text;
-      text.resize(limit + 1);
-      file.read(text.data(), static_cast<std::streamsize>(text.size()));
-      if (file.bad()) {
-        return std::nullopt;
+      FileDescriptor(const FileDescriptor&) = delete;
+      FileDescriptor& operator=(const FileDescriptor&) = delete;
+      [[nodiscard]] int get() const noexcept { return m_fd; }
+
+    private:
+      int m_fd;
+    };
+
+    // One to-do item as the section shows it: the first line, at most kMaxTodoCodePoints long.
+    std::string shownTodo(std::string_view item) {
+      const std::string_view line = item.substr(0, item.find('\n'));
+      std::string shown = StringUtils::truncateUtf8CodePoints(line, kMaxTodoCodePoints);
+      if (shown.size() < item.size()) {
+        shown += "\u2026";
       }
-      text.resize(static_cast<std::size_t>(file.gcount()));
-      if (text.size() > limit) {
-        return std::nullopt;
-      }
-      return text;
+      return shown;
     }
 
   } // namespace
@@ -77,7 +89,8 @@ namespace ii::bar {
   }
 
   std::string uptimeText(double seconds) {
-    const auto total = std::isfinite(seconds) && seconds > 0.0 ? static_cast<std::int64_t>(seconds) : 0;
+    const auto total =
+        std::isfinite(seconds) && seconds > 0.0 ? static_cast<std::int64_t>(std::min(seconds, kMaxUptimeSeconds)) : 0;
     const std::int64_t days = total / 86400;
     const std::int64_t hours = (total % 86400) / 3600;
     const std::int64_t minutes = (total % 3600) / 60;
@@ -141,7 +154,7 @@ namespace ii::bar {
       if (i > 0) {
         text += '\n';
       }
-      text += std::format("  {}. {}", i + 1, unfinished[i]);
+      text += std::format("  {}. {}", i + 1, shownTodo(unfinished[i]));
     }
     if (unfinished.size() > kShownTodos) {
       text += "\n  " + kit::trArgs("... and %1 more", {std::to_string(unfinished.size() - kShownTodos)});
@@ -161,23 +174,81 @@ namespace ii::bar {
     return base / "quickshell" / "user" / "todo.json";
   }
 
-  ClockPopupData readClockPopupData(const CalendarNames& names) {
+  std::optional<std::string> readRegularFile(const std::filesystem::path& path, std::size_t limit) {
+    // Checked before opening, so a FIFO (whose open waits for a writer) or a device is never opened.
+    std::error_code error;
+    if (std::filesystem::status(path, error).type() != std::filesystem::file_type::regular) {
+      return std::nullopt;
+    }
+    // Non-blocking in case the path was swapped for a FIFO since; fstat then rejects it.
+    const FileDescriptor fd(::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOCTTY));
+    if (fd.get() < 0) {
+      return std::nullopt;
+    }
+    struct stat info{};
+    if (::fstat(fd.get(), &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0
+        || static_cast<std::uint64_t>(info.st_size) > limit) {
+      return std::nullopt;
+    }
+    std::string text;
+    // procfs reports 0 for its files, so the size is a hint; the read stops one byte past the limit.
+    text.reserve(static_cast<std::size_t>(info.st_size));
+    char chunk[4096];
+    while (true) {
+      const ssize_t count = ::read(fd.get(), chunk, sizeof(chunk));
+      if (count < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        return std::nullopt;
+      }
+      if (count == 0) {
+        return text;
+      }
+      text.append(chunk, static_cast<std::size_t>(count));
+      if (text.size() > limit) {
+        return std::nullopt;
+      }
+    }
+  }
+
+  const std::vector<std::string>& TodoFile::unfinished(const std::filesystem::path& path) {
+    std::optional<Stamp> stamp;
+    if (struct stat info{}; !path.empty() && ::stat(path.c_str(), &info) == 0) {
+      stamp = Stamp{
+          .path = path,
+          .device = static_cast<std::uint64_t>(info.st_dev),
+          .inode = static_cast<std::uint64_t>(info.st_ino),
+          .size = static_cast<std::int64_t>(info.st_size),
+          .mtimeSec = static_cast<std::int64_t>(info.st_mtim.tv_sec),
+          .mtimeNsec = static_cast<std::int64_t>(info.st_mtim.tv_nsec),
+      };
+    }
+    if (stamp.has_value() && stamp == m_stamp) {
+      return m_unfinished;
+    }
+    m_stamp = stamp;
+    m_unfinished.clear();
+    if (!stamp.has_value()) {
+      return m_unfinished;
+    }
+    if (const auto text = readRegularFile(path, kMaxBytes); text.has_value()) {
+      m_unfinished = unfinishedTodos(*text);
+    } else {
+      kLog.debug("cannot read the to-do list {}", path.string());
+    }
+    return m_unfinished;
+  }
+
+  ClockPopupData readClockPopupData(const CalendarNames& names, TodoFile& todos) {
     ClockPopupData data;
     data.date = clockPopupDate(localParts(std::chrono::system_clock::now()), names);
 
     // Number("") is 0 in DateTime.qml, so an unreadable file shows no uptime rather than an error.
-    const std::optional<std::string> uptime = readFile("/proc/uptime", 256);
+    const std::optional<std::string> uptime = readRegularFile("/proc/uptime", 256);
     data.uptime = uptimeText(uptime.has_value() ? parseUptime(*uptime).value_or(0.0) : 0.0);
 
-    std::vector<std::string> todos;
-    if (const auto path = todoFilePath(std::getenv("XDG_STATE_HOME"), std::getenv("HOME")); !path.empty()) {
-      if (const auto text = readFile(path, kMaxTodoFileBytes); text.has_value()) {
-        todos = unfinishedTodos(*text);
-      } else if (std::error_code error; std::filesystem::exists(path, error)) {
-        kLog.debug("cannot read the to-do list {}", path.string());
-      }
-    }
-    data.todos = todoSectionText(todos);
+    data.todos = todoSectionText(todos.unfinished(todoFilePath(std::getenv("XDG_STATE_HOME"), std::getenv("HOME"))));
     return data;
   }
 

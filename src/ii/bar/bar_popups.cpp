@@ -5,9 +5,9 @@
 #include "ii/bar/json_read.h"
 #include "wayland/wayland_connection.h"
 
-#include <algorithm>
 #include <chrono>
 #include <limits>
+#include <memory>
 #include <nlohmann/json.hpp>
 
 namespace ii::bar {
@@ -33,9 +33,13 @@ namespace ii::bar {
     const CalendarNames names = CalendarNames::fromLocale();
     BarPopupSources sources;
     if (upower != nullptr) {
-      sources.battery = [upower] { return batteryPopupDataFrom(upower->defaultSystemBattery()); };
+      sources.battery = [upower] {
+        // state() follows the display device (or the system battery without one); a peripheral is not Battery.qml's.
+        const UPowerState* composite = upower->statePeripheralPath().empty() ? &upower->state() : nullptr;
+        return batteryPopupDataFrom(composite, upower->batteryDevices());
+      };
     }
-    sources.clock = [names] { return readClockPopupData(names); };
+    sources.clock = [names, todos = std::make_shared<TodoFile>()] { return readClockPopupData(names, *todos); };
     if (monitor != nullptr) {
       sources.resources = [monitor] { return resourcesPopupDataFrom(monitor); };
     }
@@ -95,25 +99,12 @@ namespace ii::bar {
   }
 
   BarPopupFrame BarPopups::frameFor(wl_output* output, const BarOptions& options, float outputWidth) const {
-    float width = outputWidth;
-    float height = std::numeric_limits<float>::max();
-    float scale = 1.0F;
     if (m_wayland != nullptr) {
-      for (const WaylandOutput& candidate : m_wayland->outputs()) {
-        if (candidate.output != output) {
-          continue;
-        }
-        if (candidate.effectiveLogicalWidth() > 0) {
-          width = static_cast<float>(candidate.effectiveLogicalWidth());
-        }
-        if (candidate.effectiveLogicalHeight() > 0) {
-          height = static_cast<float>(candidate.effectiveLogicalHeight());
-        }
-        scale = static_cast<float>(std::max(candidate.scale, 1));
-        break;
+      if (const WaylandOutput* known = m_wayland->findOutputByWl(output); known != nullptr) {
+        return popupFrameFor(*known, options, outputWidth);
       }
     }
-    return popupFrameFor(output, options, width, height, scale);
+    return popupFrameFor(output, options, outputWidth, std::numeric_limits<float>::max(), 1.0F);
   }
 
   void BarPopups::setHovered(

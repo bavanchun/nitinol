@@ -59,6 +59,7 @@ namespace ii::kit {
   // centre, as the QML does. Vertical bar: it hugs the bar's side; the top margin is the target's top (the QML
   // maps its centring offset into x, so the y it reads back is the target's own). `backgroundMargin` adds room on
   // the sides that do not touch the bar, for popups that grow a menu beside the card.
+  // The card is cut to fit the output less the bar, so the window never outgrows the output.
   // Positions are rounded to the nearest integer, with half pixels away from zero.
   [[nodiscard]] PopupPlacement placePopup(
       const PopupBarLayout& bar, const PopupTarget& target, float contentWidth, float contentHeight,

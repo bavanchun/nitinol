@@ -12,6 +12,7 @@
 #include "ii/kit/appearance.h"
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
+#include "wayland/wayland_connection.h"
 
 #include <algorithm>
 #include <cmath>
@@ -92,6 +93,30 @@ namespace {
         BarPopupOptions::fromJson(nlohmann::json::parse(R"({"resources": {"updateInterval": 0}})")).updateIntervalMs
         == 3000
     );
+  }
+
+  void scaleCase() {
+    // A 1.5 fractional output that Hyprland reports with wl_output.scale 2: the popup measures at the 1.5 its surface
+    // renders at, in the output's logical size.
+    WaylandOutput output;
+    output.scale = 2;
+    output.configuredScaleNumerator = 180;
+    output.logicalWidth = 1707;
+    output.logicalHeight = 1067;
+    ii::bar::BarOptions options;
+    options.bottom = true;
+    const ii::bar::BarPopupFrame frame = ii::bar::popupFrameFor(output, options, 1920.0F);
+    TEST_NEAR(frame.scale, 1.5F, 0.0F);
+    TEST_NEAR(frame.layout.outputWidth, 1707.0F, 0.0F);
+    TEST_NEAR(frame.layout.outputHeight, 1067.0F, 0.0F);
+    TEST_CHECK(frame.layout.bottom);
+    // An output without a size yet: the bar's width and no height bound; a broken scale falls back to 1.
+    WaylandOutput unsized;
+    unsized.configuredScaleNumerator = 0;
+    const ii::bar::BarPopupFrame fallback = ii::bar::popupFrameFor(unsized, options, 1920.0F);
+    TEST_NEAR(fallback.layout.outputWidth, 1920.0F, 0.0F);
+    TEST_CHECK(fallback.layout.outputHeight > 1.0e30F);
+    TEST_NEAR(fallback.scale, 1.0F, 0.0F);
   }
 
   void hoverCase() {
@@ -198,6 +223,9 @@ namespace {
     popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
     popups.setHovered(BarPopupKind::Battery, &scene, popups.frameFor(nullptr, bottom, 1920.0F), *bar.widget, true);
     TEST_CHECK(popups.battery().host().placement()->marginBottom == 40);
+    // Hidden: no stale geometry.
+    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
+    TEST_CHECK(!popups.battery().host().placement().has_value());
   }
 
   void widgetsCase(gl_test::Harness& harness) {
@@ -321,6 +349,7 @@ namespace {
 
 int main() {
   optionsCase();
+  scaleCase();
   hoverCase();
   gl_test::Harness harness;
   if (!harness.init()) {

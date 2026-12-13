@@ -12,6 +12,7 @@
 
 class RenderContext;
 class WaylandConnection;
+struct WaylandOutput;
 struct wl_output;
 
 namespace ii::bar {
@@ -19,7 +20,8 @@ namespace ii::bar {
   // Where the popups of one bar open: the bar's output and how the bar sits on it.
   struct BarPopupFrame {
     wl_output* output = nullptr;
-    // The output's integer scale, which the content is measured at.
+    // The scale the popup's surface renders at (the output's fractional configured scale), which the content is
+    // measured at so text widths match the glyphs drawn.
     float scale = 1.0F;
     kit::PopupBarLayout layout{0.0F, 0.0F};
   };
@@ -27,6 +29,9 @@ namespace ii::bar {
   // The frame for a bar with `options` on an output of this logical size.
   [[nodiscard]] BarPopupFrame
   popupFrameFor(wl_output* output, const BarOptions& options, float outputWidth, float outputHeight, float scale);
+  // The frame on `output`: its logical size (`fallbackWidth` and an unbounded height while it reports none) and its
+  // configured scale, as the tooltip, notification and desktop widget hosts measure.
+  [[nodiscard]] BarPopupFrame popupFrameFor(const WaylandOutput& output, const BarOptions& options, float fallbackWidth);
 
   // The hovered widget's box in its bar surface's coordinates (QsWindow.mapFromItem of the hover target).
   [[nodiscard]] kit::PopupTarget popupTargetOf(const Node& widget);
@@ -52,7 +57,7 @@ namespace ii::bar {
     void hide();
 
     [[nodiscard]] bool shown() const noexcept { return m_shown; }
-    // The geometry of the last show() or replace() that could measure its content.
+    // The geometry of the last show() or replace() that could measure its content; none while hidden.
     [[nodiscard]] const std::optional<kit::PopupPlacement>& placement() const noexcept { return m_placement; }
 
   private:

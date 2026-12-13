@@ -32,6 +32,9 @@ namespace ii::kit {
 
     // The tooltip text, already translated by the caller.
     void setText(std::string_view text);
+    // Wraps the text at `width` (none when not positive) and cuts it after `lines` lines with an ellipsis (none
+    // when 0), so a long text keeps the bubble within the screen.
+    void setMaxText(float width, int lines);
     void setShown(bool shown);
     [[nodiscard]] bool shown() const noexcept { return m_shown; }
 
