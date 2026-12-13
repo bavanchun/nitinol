@@ -1425,6 +1425,7 @@ if build_tests
     'ii_ripple_button',
     'ii_ripple_model',
     'ii_round_corner',
+    'ii_shell_ui',
     'ii_styled_text',
     'ii_tooltip',
     'ii_translation',

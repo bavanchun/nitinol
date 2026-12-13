@@ -6,10 +6,10 @@
 #include "ii/bar/bar_widgets.h"
 #include "ii/bar/compositor_feed.h"
 #include "ii/kit/appearance.h"
+#include "ii/legacy_state.h"
 #include "shell/wayland/hyprland/global_shortcut_registry.h"
 
 #include <array>
-#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -34,7 +34,6 @@ namespace noctalia::core_bridge {
 namespace ii {
 
   class LegacyPanelProxy;
-  class LegacyState;
 
   // What the ii UI needs from the application. Everything but `shortcuts` is optional: a null service leaves the
   // part that needs it inert.
@@ -57,7 +56,8 @@ namespace ii {
     PipeWireService* audio = nullptr;
     PowerProfilesService* powerProfiles = nullptr;
     const INetworkService* network = nullptr;
-    // The state qs pushes and the panels still in qs.
+    // The state qs pushes and the panels still in qs. The UI follows screenLocked, superDown and
+    // superReleaseMightTrigger and serves the `bar` relay; both must outlive it until shutdown().
     LegacyState* legacyState = nullptr;
     LegacyPanelProxy* legacyPanels = nullptr;
   };
@@ -99,19 +99,24 @@ namespace ii {
     [[nodiscard]] LayerShellLayer highestLayerForOutput(wl_output* output) const noexcept override;
     [[nodiscard]] std::vector<wl_surface*> idleInhibitAnchorSurfaces() const override;
 
-    // Bar shortcut hooks (GlobalStates.barOpen). They do nothing while the bar is disabled.
+    // Bar shortcut hooks (GlobalStates.barOpen): a press acts once, a release does nothing. They do nothing while
+    // the bar is disabled.
     void onBarToggleShortcut(const ShortcutEvent& event);
     void onBarOpenShortcut(const ShortcutEvent& event);
     void onBarCloseShortcut(const ShortcutEvent& event);
+    // The `bar` IPC (`nitinol msg bar <fn>`, relayed from `qs ipc call bar <fn>`): same effect as the shortcuts.
+    // LegacyState routes to it only while the bar is enabled, so the IPC reports a disabled bar as not running.
+    void onBarAction(LegacyBarAction action);
 
-    // GlobalStates.screenLocked: every surface is hidden while the screen is locked.
+    // nitinol's own lock screen. Every surface is hidden while it or qs (the pushed screenLocked) holds the lock.
     void setScreenLocked(bool locked);
     // GlobalStates.superDown: reveals an auto-hidden bar and, after the configured delay, shows the workspace numbers.
     void setSuperDown(bool down);
     // GlobalStates.superReleaseMightTrigger: super is about to open the overview, so the numbers stay hidden.
     void setSuperReleaseMightTrigger();
-    // The workspaces' right-click (GlobalStates.overviewOpen toggles); nothing happens until it is set.
-    void setOverviewToggle(std::function<void()> toggle);
+    // The workspaces' right-click (GlobalStates.overviewOpen = !overviewOpen): the overview is still qs's `search`
+    // panel, so this goes through the legacy panel proxy. Nothing happens without one.
+    void toggleOverview();
     // end-4's config.json changed (the application refreshes the ConfigStore and calls this).
     void onEndConfigChanged();
     // The weather store took a new snapshot (the application refreshes it and calls this).
@@ -119,13 +124,16 @@ namespace ii {
 
     [[nodiscard]] bool barEnabled() const noexcept { return m_barEnabled; }
     [[nodiscard]] bool barOpen() const noexcept { return m_barOpen; }
-    [[nodiscard]] bool screenLocked() const noexcept { return m_locked; }
+    [[nodiscard]] bool screenLocked() const noexcept { return m_locked || m_legacyLocked; }
 
   private:
     void setBarOpen(bool open);
     // Creates or destroys the bar panel to match the switch, and shows or hides it.
     void syncBar();
     void onNitinolConfigReloaded();
+    void onLegacyStateChanged(LegacyKey key);
+    // Serves the `bar` relay while the bar is enabled and the UI is not shut down.
+    void syncBarActionHandler();
     // Loads the Appearance once; the config store is retried separately.
     void ensureKitLoaded();
     void applyEndConfig();
@@ -140,7 +148,6 @@ namespace ii {
     // Declared before the panel for the same reason: the scenes' widgets read through them.
     std::unique_ptr<bar::PlatformCompositorView> m_compositorView;
     std::unique_ptr<bar::BarWidgets> m_widgets;
-    std::function<void()> m_overviewToggle;
     std::unique_ptr<bar::BarPanel> m_bar;
     bar::BarOptions m_barOptions;
     std::string m_language;
@@ -151,6 +158,10 @@ namespace ii {
     bool m_barEnabled = false;
     bool m_barOpen = true;
     bool m_locked = false;
+    bool m_legacyLocked = false;
+    bool m_barActionHandlerSet = false;
+    // 0 while not subscribed (LegacyState ids start at 1).
+    LegacyState::SubscriptionId m_legacySubscription = 0;
     GlobalShortcuts* m_shortcuts = nullptr;
   };
 

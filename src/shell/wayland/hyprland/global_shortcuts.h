@@ -35,6 +35,10 @@ public:
   // Destroys the shortcut on the compositor and forgets it; false when it was not registered.
   bool unregisterShortcut(std::string_view appId, std::string_view name);
 
+  // What is registered. Each entry is the user data handed to its proxy's listener, so tests without a compositor
+  // can deliver events through handlePressed/handleReleased.
+  [[nodiscard]] const ShortcutRegistry& registry() const noexcept { return m_registry; }
+
   // Public so the C-callback bridge can dispatch.
   static void handlePressed(
       void* data, hyprland_global_shortcut_v1* shortcut, std::uint32_t secondsHigh, std::uint32_t secondsLow,
