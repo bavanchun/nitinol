@@ -220,7 +220,7 @@ namespace ii::bar {
     void wireAreas(BarSceneHub& hub, const BarSlots& slots);
     void stepBrightness(ScrollStep step);
     void sendBrightness(ScrollStep step) const;
-    void stepVolume(ScrollStep step) const;
+    void stepVolume(ScrollStep step);
 
     const kit::Appearance& m_appearance;
     BarWidgetServices m_services;
@@ -242,9 +242,12 @@ namespace ii::bar {
     int m_superDelayMs = 140;
     bool m_superHeld = false;
     Timer m_superTimer;
-    // The left wheel's brightness steps, paced: each one is a qs process.
+    // The side areas' wheel: brightness steps paced (each one is a qs process), the volume's running target, and
+    // whether a volume step happened since the last `osdVolume hide`.
     ScrollStepPacer m_brightnessPacer;
     Timer m_brightnessTimer;
+    VolumeScrollTarget m_volumeTarget;
+    bool m_volumeStepped = false;
     std::function<void()> m_relayout;
     std::function<void()> m_toggleOverview;
     // Shared so a scene that outlives the widgets cannot reach them when it goes away.

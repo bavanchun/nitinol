@@ -65,6 +65,35 @@ namespace {
     TEST_CHECK(std::string_view(ii::bar::brightnessHintIcon(0)) == "wb_twilight");
   }
 
+  void volumeTargetCase() {
+    // A burst on one sink steps from the last target, whatever the live volume echoes back meanwhile.
+    using Clock = ii::bar::VolumeScrollTarget::Clock;
+    ii::bar::VolumeScrollTarget target;
+    const Clock::time_point t0{};
+    TEST_NEAR(target.step(7, 0.50F, ScrollStep::Up, t0), 0.52F, 1e-6F);
+    TEST_NEAR(target.step(7, 0.50F, ScrollStep::Up, t0 + std::chrono::milliseconds(10)), 0.54F, 1e-6F);
+    // The echo of the first write (0.52) lands before the third notch: it still goes to 0.56.
+    TEST_NEAR(target.step(7, 0.52F, ScrollStep::Up, t0 + std::chrono::milliseconds(20)), 0.56F, 1e-6F);
+    // Audio.qml's step size follows the target: 1 % below 10 %.
+    ii::bar::VolumeScrollTarget low;
+    TEST_NEAR(low.step(7, 0.11F, ScrollStep::Down, t0), 0.09F, 1e-6F);
+    TEST_NEAR(low.step(7, 0.11F, ScrollStep::Down, t0 + std::chrono::milliseconds(5)), 0.08F, 1e-6F);
+    // Each step renews the hold; past it, or on another sink, the live volume counts again.
+    const auto later = t0 + std::chrono::milliseconds(20) + ii::bar::VolumeScrollTarget::kHold;
+    TEST_NEAR(target.step(7, 0.30F, ScrollStep::Up, later), 0.58F, 1e-6F);
+    TEST_NEAR(
+        target.step(
+            7, 0.30F, ScrollStep::Up, later + ii::bar::VolumeScrollTarget::kHold + std::chrono::milliseconds(1)
+        ),
+        0.32F, 1e-6F
+    );
+    TEST_NEAR(target.step(9, 0.70F, ScrollStep::Down, later + std::chrono::seconds(2)), 0.68F, 1e-6F);
+    // The target stays within Audio.qml's bounds.
+    ii::bar::VolumeScrollTarget top;
+    TEST_NEAR(top.step(1, 0.99F, ScrollStep::Up, t0), 1.0F, 0.0F);
+    TEST_NEAR(top.step(1, 0.99F, ScrollStep::Up, t0), 1.0F, 0.0F);
+  }
+
   void pacerCase() {
     using Clock = ii::bar::ScrollStepPacer::Clock;
     using ii::bar::ScrollStepPacer;
@@ -343,6 +372,7 @@ namespace {
 
 int main() {
   stepMathCase();
+  volumeTargetCase();
   pacerCase();
   buttonColorsCase();
   scrollFocusCase();

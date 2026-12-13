@@ -22,6 +22,7 @@
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <utility>
 #include <vector>
 
 namespace ii::bar {
@@ -530,7 +531,8 @@ namespace ii::bar {
     right.hint().setTooltipText(kit::tr("Scroll to change volume"));
     right.setOnScroll([this](ScrollStep step) { stepVolume(step); });
     right.setOnMovedAway([this] {
-      if (m_services.panels != nullptr) {
+      // Only a volume step shows the legacy OSD; without one there is nothing to hide (and no qs process to start).
+      if (std::exchange(m_volumeStepped, false) && m_services.panels != nullptr) {
         (void)m_services.panels->call("osdVolume", "hide");
       }
     });
@@ -584,13 +586,15 @@ namespace ii::bar {
     }
   }
 
-  void BarWidgets::stepVolume(ScrollStep step) const {
+  void BarWidgets::stepVolume(ScrollStep step) {
     PipeWireService* audio = m_services.audio;
     if (audio == nullptr || step == ScrollStep::None) {
       return;
     }
     if (const AudioNode* sink = audio->defaultSink(); sink != nullptr) {
-      audio->setVolume(volumeAfterScroll(sink->volume, step));
+      // setVolume also asks for noctalia's own volume OSD and sound; ii mode turns both off (nitinol-default.toml).
+      audio->setVolume(m_volumeTarget.step(sink->id, sink->volume, step, std::chrono::steady_clock::now()));
+      m_volumeStepped = true;
     }
   }
 

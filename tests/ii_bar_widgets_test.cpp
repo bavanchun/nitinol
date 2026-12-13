@@ -215,13 +215,12 @@ namespace {
     TEST_CHECK(services.calls.size() == 1);
     services.calls.clear();
 
-    // The right wheel needs the audio service (absent here); moving away after it closes the volume OSD.
+    // The right wheel needs the audio service (absent here). With no volume step there is no OSD to hide, so moving
+    // away starts no qs process.
     slots.right->setContainsPointer(true);
     TEST_CHECK(wheel(*slots.right, 1));
-    TEST_CHECK(services.calls.empty());
     slots.right->pointerMoved(40.0F, 10.0F);
-    TEST_CHECK(services.calls.size() == 1 && services.calls[0] == ipc("osdVolume", "hide"));
-    services.calls.clear();
+    TEST_CHECK(services.calls.empty());
 
     // The areas' hover reaches their sidebar buttons.
     TEST_CHECK(rightButton->areaHovered() && !leftButton->areaHovered());

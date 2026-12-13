@@ -35,6 +35,14 @@ namespace ii::bar {
     return volume;
   }
 
+  float VolumeScrollTarget::step(std::uint32_t sinkId, float current, ScrollStep step, Clock::time_point now) noexcept {
+    const bool held = m_sinkId == sinkId && now - m_at <= kHold;
+    m_target = volumeAfterScroll(held ? m_target : current, step);
+    m_sinkId = sinkId;
+    m_at = now;
+    return m_target;
+  }
+
   bool ScrollStepPacer::push(ScrollStep step, Clock::time_point now) {
     if (step == ScrollStep::None) {
       return false;

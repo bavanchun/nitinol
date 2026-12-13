@@ -36,6 +36,24 @@ namespace ii::bar {
   // A volume above 100 % comes back to 100 % on the next step up, as in the QML.
   [[nodiscard]] float volumeAfterScroll(float volume, ScrollStep step) noexcept;
 
+  // The bar's volume wheel: Audio.qml's step, taken from the volume the last step asked for rather than the live one
+  // while the same sink is being scrolled. Quickshell's volume setter updates at once; here the WirePlumber read-back
+  // of an earlier write can land between two notches and would make the next one repeat or drop a step.
+  class VolumeScrollTarget {
+  public:
+    using Clock = std::chrono::steady_clock;
+    // How long after a step the next one on the same sink still starts from its target (PipeWireService's hold).
+    static constexpr std::chrono::milliseconds kHold{800};
+
+    // The volume one `step` on `sinkId` asks for, whose live volume is `current`, at `now`; remembered as the target.
+    [[nodiscard]] float step(std::uint32_t sinkId, float current, ScrollStep step, Clock::time_point now) noexcept;
+
+  private:
+    std::optional<std::uint32_t> m_sinkId;
+    float m_target = 0.0F;
+    Clock::time_point m_at;
+  };
+
   // Paces the left wheel's brightness steps, each one a `qs ipc call` process of the legacy shell (end-4 steps
   // in-process; a detent wheel can spin hundreds of notches a second). A step goes out at once when the last one went
   // at least kInterval ago and none waits; otherwise it waits its turn, in order, one going out every kInterval. At
