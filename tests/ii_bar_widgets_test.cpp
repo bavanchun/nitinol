@@ -2,6 +2,7 @@
 // and the service changes reaching the widgets of a live scene (the legacy state, the panel proxy) and stopping when
 // the scene goes.
 
+#include "core_bridge/weather_store.h"
 #include "ii/bar/active_window.h"
 #include "ii/bar/bar_scene.h"
 #include "ii/bar/bar_widgets.h"
@@ -63,6 +64,7 @@ namespace {
 
   struct Services {
     ii::LegacyState legacy;
+    noctalia::core_bridge::WeatherStore weather;
     std::vector<Argv> calls;
     ii::LegacyPanelProxy panels{legacy, [this](const Argv& argv) {
                                   calls.push_back(argv);
@@ -73,6 +75,11 @@ namespace {
       ii::bar::BarWidgetServices services;
       services.legacyState = &legacy;
       services.panels = &panels;
+      services.weather = &weather;
+      services.launchWeatherNotification = [this](const Argv& argv) {
+        calls.push_back(argv);
+        return true;
+      };
       return services;
     }
   };
@@ -172,6 +179,10 @@ namespace {
     TEST_CHECK(weatherGroup->x() == 4.0F);
     TEST_CHECK(weatherGroup->height() == 40.0F);
     TEST_CHECK(weather->width() > 20.0F);
+    // A closed store rejects the refresh. The click must not promise a fetch.
+    weather->dispatchPress(2.0F, 2.0F, BTN_RIGHT, true);
+    weather->dispatchPress(2.0F, 2.0F, BTN_RIGHT, false);
+    TEST_CHECK(services.calls.empty());
     // Populating again adds nothing.
     TEST_CHECK(slots.leftCenter->items().size() == 2 && slots.rightCenter->items().size() == 3);
     TEST_CHECK(widgets.liveScenes() == 1);

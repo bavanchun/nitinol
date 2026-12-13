@@ -26,6 +26,7 @@
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
+#include <vector>
 
 class CompositorPlatform;
 class INetworkService;
@@ -58,6 +59,7 @@ namespace ii::bar {
     // The panels still in qs: the sidebars, the media controls, the on-screen keyboard and the region selector.
     LegacyPanelProxy* panels = nullptr;
     noctalia::core_bridge::WeatherStore* weather = nullptr;
+    std::function<bool(const std::vector<std::string>&)> launchWeatherNotification{};
     // The legacy shell's directory (Quickshell.shellPath), where end-4's scripts are; empty when unknown.
     std::string legacyShellDir;
     // The distribution's icon for bar.topLeftIcon "distro" (SystemInfo.distroIcon).

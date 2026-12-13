@@ -398,14 +398,21 @@ namespace ii::bar {
   }
 
   void BarWidgets::refreshWeather() {
-    // WeatherBar.qml: Weather.getData() and a notification that says so.
-    if (m_services.weather != nullptr) {
-      (void)m_services.weather->requestRefresh();
+    // The bridge accepts requests even when the worker will ignore them.
+    using Status = noctalia::core_bridge::WeatherStore::Status;
+    auto* weather = m_services.weather;
+    if (weather == nullptr
+        || weather->status() == Status::Off
+        || weather->status() == Status::Blocked
+        || !weather->requestRefresh()) {
+      return;
     }
     const std::vector<std::string> notify{
         "notify-send", kit::tr("Weather"), kit::tr("Refreshing (manually triggered)"), "-a", "Shell",
     };
-    if (!process::runAsync(notify)) {
+    const auto& launch = m_services.launchWeatherNotification;
+    const bool started = launch ? launch(notify) : process::runAsync(notify);
+    if (!started) {
       kLog.warn("could not start notify-send");
     }
   }
