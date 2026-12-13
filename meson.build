@@ -1588,6 +1588,12 @@ if build_tests
   )
   dbus_run_session = find_program('dbus-run-session', required: false)
   if dbus_run_session.found()
+    mpris_listeners_test_exe = executable('mpris_listeners_test',
+      sources: files('tests/mpris_listeners_test.cpp'),
+      dependencies: noctalia_core_dep,
+      override_options: ['b_ndebug=false'],
+    )
+    test('mpris_listeners', dbus_run_session, args: ['--', mpris_listeners_test_exe])
     url_open_test_exe = executable('url_open_test',
       sources: files('tests/url_open_test.cpp'),
       dependencies: noctalia_core_dep,
