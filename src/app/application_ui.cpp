@@ -965,11 +965,23 @@ void Application::initBarDockAndLayout() {
           .renderContext = &m_renderContext,
           .config = &m_configService,
           .endConfig = &m_endConfig,
+          .endWeather = &m_endWeather,
+          .upower = m_upowerService.get(),
+          .systemMonitor = m_systemMonitor.get(),
+          .mpris = m_mprisService.get(),
+          .audio = m_pipewireService.get(),
+          .powerProfiles = m_powerProfilesService.get(),
+          .network = m_networkService.get(),
+          .legacyState = &m_legacyState,
+          .legacyPanels = &m_legacyPanelProxy,
       }
   );
   m_rustPollSource.setWakeCallback([this] {
     if (m_endConfig.isOpen() && m_endConfig.refresh().changed) {
       m_iiUi.onEndConfigChanged();
+    }
+    if (m_endWeather.refresh()) {
+      m_iiUi.onEndWeatherChanged();
     }
   });
   m_idleInhibitor.setAnchorSurfacesProvider([this] { return m_ui.idleInhibitAnchorSurfaces(); });

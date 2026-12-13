@@ -82,6 +82,9 @@ namespace {
   constexpr std::uint32_t kNmDeviceStateReasonDhcpFailed = 17;
   constexpr std::uint32_t kNmDeviceStateReasonSsidNotFound = 53;
 
+  // NMConnectivityState
+  constexpr std::uint32_t kNmConnectivityLimited = 3;
+
   // NMActiveConnectionState
   constexpr std::uint32_t kNmActiveConnectionStateActivating = 1;
   constexpr std::uint32_t kNmActiveConnectionStateActivated = 2;
@@ -2885,6 +2888,12 @@ void NetworkManagerService::readStateAsync(const std::function<void(NetworkState
             return;
           }
           if (!nmErr.has_value()) {
+            if (auto it = nmProperties.find("Connectivity"); it != nmProperties.end()) {
+              try {
+                next->limited = it->second.get<std::uint32_t>() == kNmConnectivityLimited;
+              } catch (const sdbus::Error&) {
+              }
+            }
             if (auto wirelessEnabledIt = nmProperties.find("WirelessEnabled");
                 wirelessEnabledIt != nmProperties.end()) {
               try {

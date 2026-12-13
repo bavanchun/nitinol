@@ -142,6 +142,9 @@ Application::Application()
 Application::~Application() {
   // Join every Rust thread before any state they could reach is torn down.
   m_rustPollSource.stop();
+  // The ii bar's widgets listen to services declared after the UI (the legacy state, MPRIS); drop them while those
+  // are alive. The main loop has normally done this already.
+  m_iiUi.shutdown();
   m_compositorPlatform.setOutputPowerChangeCallback({});
   ++m_outputPowerRequestGeneration;
   m_lockScreen.cancelOutputPowerOff();

@@ -104,6 +104,23 @@ pub(super) fn weather_set_policy(allowed_hosts: &Vec<String>, offline: bool) -> 
     )
 }
 
+pub(super) fn weather_request_refresh() -> i32 {
+    guard(
+        "weather_request_refresh",
+        || PANICKED,
+        || {
+            fault_point("weather_request_refresh");
+            match service().as_ref() {
+                Some(running) => {
+                    running.request_refresh();
+                    0
+                }
+                None => -libc::ENODEV,
+            }
+        },
+    )
+}
+
 pub(super) fn has_events() -> bool {
     service().as_ref().is_some_and(WeatherService::has_events)
 }

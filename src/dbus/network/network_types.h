@@ -49,6 +49,7 @@ struct NetworkState {
   bool connected = false;
   bool resolving = false; // active connection is activating, not yet connected
   bool wirelessEnabled = false;
+  bool limited = false; // NetworkManager reports local connectivity only.
   bool scanning = false;
   bool vpnActive = false;          // a VPN connection is active or activating
   bool vpnConnected = false;       // a VPN tunnel is fully activated (routes applied)

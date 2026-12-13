@@ -4,16 +4,32 @@
 #include "config/config_service.h"
 #include "core/log.h"
 #include "core_bridge/config_store.h"
+#include "core_bridge/weather_store.h"
 #include "ii/kit/translation.h"
+#include "ii/legacy_panel_proxy.h"
 #include "shell/wayland/hyprland/global_shortcuts.h"
 
+#include <cstdlib>
+#include <fstream>
 #include <nlohmann/json.hpp>
+#include <sstream>
 
 namespace ii {
 
   namespace {
 
     constexpr Logger kLog("ii");
+
+    // SystemInfo.qml reads /etc/os-release once at startup.
+    std::string readDistroIcon() {
+      std::ifstream file("/etc/os-release");
+      if (!file) {
+        return bar::distroIconFromOsRelease({});
+      }
+      std::ostringstream text;
+      text << file.rdbuf();
+      return bar::distroIconFromOsRelease(text.str());
+    }
 
   } // namespace
 
@@ -111,6 +127,8 @@ namespace ii {
   }
 
   void IiShellUi::onNitinolConfigReloaded() {
+    // shell.offline_mode may have changed.
+    syncWeather();
     const bool enabled = m_services.config != nullptr && m_services.config->config().ii.bar.enabled;
     if (enabled == m_barEnabled) {
       return;
@@ -134,6 +152,7 @@ namespace ii {
       (void)store->open();
     }
     const bool open = store != nullptr && store->isOpen();
+    syncWeather();
     m_barOptions = open ? bar::BarOptions::fromJson(store->json()) : bar::BarOptions{};
     const bool widgetsChanged =
         m_widgets != nullptr && m_widgets->setConfig(open ? store->json() : nlohmann::json::object());
@@ -164,6 +183,58 @@ namespace ii {
     }
   }
 
+  void IiShellUi::onEndWeatherChanged() {
+    if (m_widgets != nullptr) {
+      m_widgets->onWeatherChanged();
+    }
+  }
+
+  void IiShellUi::syncWeather() {
+    auto* weather = m_services.endWeather;
+    if (weather == nullptr) {
+      return;
+    }
+    const bool offline = m_services.config != nullptr && m_services.config->config().shell.offlineMode;
+    if (m_bar == nullptr) {
+      weather->close();
+      return;
+    }
+    // The weather service follows the config service, so it can only start once end-4's config is open.
+    if (m_services.endConfig == nullptr || !m_services.endConfig->isOpen()) {
+      return;
+    }
+    if (weather->isOpen()) {
+      (void)weather->setPolicy({}, offline);
+    } else if (weather->open({}, offline) && m_widgets != nullptr) {
+      m_widgets->onWeatherChanged();
+    }
+  }
+
+  bar::BarWidgetServices IiShellUi::widgetServices() const {
+    bar::BarWidgetServices services{
+        .upower = m_services.upower,
+        .systemMonitor = m_services.systemMonitor,
+        .mpris = m_services.mpris,
+        .audio = m_services.audio,
+        .powerProfiles = m_services.powerProfiles,
+        .network = m_services.network,
+        .keyboard = m_services.compositor,
+        .legacyState = m_services.legacyState,
+        .panels = m_services.legacyPanels,
+        .weather = m_services.endWeather,
+        .legacyShellDir = {},
+        .distroIcon = readDistroIcon(),
+    };
+    if (m_services.legacyPanels != nullptr) {
+      services.legacyShellDir =
+          bar::quickshellConfigDir(
+              m_services.legacyPanels->config(), std::getenv("XDG_CONFIG_HOME"), std::getenv("HOME")
+          )
+              .string();
+    }
+    return services;
+  }
+
   void IiShellUi::reloadAppearance() {
     if (!m_kitLoaded) {
       return;
@@ -189,6 +260,7 @@ namespace ii {
       m_bar.reset();
       m_widgets.reset();
       m_compositorView.reset();
+      syncWeather();
       return;
     }
     if (m_bar == nullptr) {
@@ -196,7 +268,7 @@ namespace ii {
       if (m_services.compositor != nullptr) {
         m_compositorView = std::make_unique<bar::PlatformCompositorView>(*m_services.compositor);
       }
-      m_widgets = std::make_unique<bar::BarWidgets>(m_appearance, m_compositorView.get());
+      m_widgets = std::make_unique<bar::BarWidgets>(m_appearance, m_compositorView.get(), widgetServices());
       m_widgets->setOnToggleOverview(m_overviewToggle);
       m_widgets->setRelayoutRequest([this] {
         if (m_bar != nullptr) {
@@ -205,6 +277,9 @@ namespace ii {
       });
       m_bar = std::make_unique<bar::BarPanel>(*m_services.wayland, m_services.renderContext, m_appearance);
       m_bar->setScenePopulator([this](const bar::BarPanel::SceneContext& context) { m_widgets->populate(context); });
+      m_bar->setSceneVisibilityObserver([this](const bar::BarSlots& slots, bool hidden) {
+        m_widgets->setSceneHidden(slots, hidden);
+      });
       // Brings in the options, and the translations the widgets will use, before the first surface.
       applyEndConfig();
     }
@@ -219,6 +294,7 @@ namespace ii {
     m_bar.reset();
     m_widgets.reset();
     m_compositorView.reset();
+    syncWeather();
     if (m_shortcuts == nullptr) {
       return;
     }
@@ -234,8 +310,31 @@ namespace ii {
   }
 
   void IiShellUi::onTopicChanged(ShellTopic topic) {
-    if ((topic == ShellTopic::Workspaces || topic == ShellTopic::Toplevels) && m_widgets != nullptr) {
+    if (m_widgets == nullptr) {
+      return;
+    }
+    switch (topic) {
+    case ShellTopic::Workspaces:
+    case ShellTopic::Toplevels:
       m_widgets->onCompositorChanged();
+      return;
+    case ShellTopic::Power:
+      m_widgets->onPowerChanged();
+      return;
+    case ShellTopic::Network:
+      m_widgets->onNetworkChanged();
+      return;
+    case ShellTopic::KeyboardLayout:
+      m_widgets->onKeyboardLayoutChanged();
+      return;
+    case ShellTopic::Audio:
+    case ShellTopic::PowerProfile:
+      m_widgets->onUtilitiesChanged();
+      return;
+    default:
+      // MPRIS reaches the widgets through the service's own listener; the notification count and the sidebars
+      // through the legacy state.
+      return;
     }
   }
 

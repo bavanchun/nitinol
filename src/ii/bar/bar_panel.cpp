@@ -246,6 +246,10 @@ namespace ii::bar {
     if (instance.scene == nullptr) {
       return;
     }
+    if (m_visibilityObserver && instance.reportedHidden != hidden) {
+      instance.reportedHidden = hidden;
+      m_visibilityObserver(instance.scene->slots(), hidden);
+    }
 
     const auto region = inputRegion(m_options, static_cast<int>(instance.builtWidth), hidden);
     if (!instance.regionApplied || region != instance.appliedRegion) {
@@ -294,6 +298,7 @@ namespace ii::bar {
       instance->dispatcher.setSceneRoot(nullptr);
       instance->surface->setSceneRoot(nullptr);
       instance->scene.reset();
+      instance->reportedHidden.reset();
       instance->builtWidth = 0.0F;
     }
   }

@@ -193,6 +193,8 @@ struct Shared {
     /// stores a permit, so a notification before the wait is not lost.
     changed: Notify,
     stop: AtomicBool,
+    /// A request was asked for out of schedule (`request_refresh`).
+    refresh: AtomicBool,
     wake: Wake,
 }
 
@@ -279,6 +281,7 @@ impl WeatherService {
             }),
             changed: Notify::new(),
             stop: AtomicBool::new(false),
+            refresh: AtomicBool::new(false),
             wake,
         });
 
@@ -316,6 +319,14 @@ impl WeatherService {
     /// `shell.offline_mode` changed).
     pub fn set_policy(&self, policy: Policy) {
         self.shared.update_inputs(|inputs| inputs.policy = policy);
+    }
+
+    /// Asks for a request now, out of schedule, like `Weather.getData()`
+    /// (the bar's right click). Ignored while the weather is off or offline;
+    /// a request already in flight answers it.
+    pub fn request_refresh(&self) {
+        self.shared.refresh.store(true, Ordering::Release);
+        self.shared.changed.notify_one();
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -397,12 +408,14 @@ async fn run(shared: &Shared, fetch: &Fetch, timing: Timing) {
 
         if !settings.enable {
             worker.forget();
+            shared.refresh.store(false, Ordering::Release);
             shared.publish(Status::Off, &Data::default(), 0);
             shared.changed.notified().await;
             continue;
         }
         if policy.offline {
             worker.forget();
+            shared.refresh.store(false, Ordering::Release);
             shared.publish(Status::Blocked, &Data::default(), 0);
             shared.changed.notified().await;
             continue;
@@ -421,6 +434,9 @@ async fn run(shared: &Shared, fetch: &Fetch, timing: Timing) {
         {
             // The interval may have changed since the last request.
             worker.next_due = Some(last + Worker::interval(&settings, &timing));
+        }
+        if shared.refresh.swap(false, Ordering::AcqRel) {
+            worker.next_due = Some(now);
         }
 
         // The units are applied to what is already known, without a request.
@@ -465,6 +481,8 @@ async fn run(shared: &Shared, fetch: &Fetch, timing: Timing) {
             }
         };
         let Some(attempt) = attempt else { continue };
+        // A refresh asked for while the request ran is answered by it.
+        shared.refresh.store(false, Ordering::Release);
         worker.last_attempt = Some(Instant::now());
         let outcome = match attempt {
             Ok(Ok(body)) => parse_observation(&body),

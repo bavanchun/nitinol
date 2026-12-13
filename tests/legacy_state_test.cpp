@@ -140,6 +140,16 @@ namespace {
     TEST_CHECK(calls == 2);
   }
 
+  void unsubscribeDuringDispatchCase() {
+    LegacyState state;
+    int calls = 0;
+    LegacyState::SubscriptionId later = 0;
+    state.subscribe([&](LegacyKey) { state.unsubscribe(later); });
+    later = state.subscribe([&](LegacyKey) { ++calls; });
+    TEST_CHECK(state.set("superDown", "true").changed);
+    TEST_CHECK(calls == 0);
+  }
+
   void barActionCase() {
     using ii::LegacyBarAction;
     TEST_CHECK(ii::parseLegacyBarAction("toggle") == LegacyBarAction::Toggle);
@@ -167,6 +177,7 @@ int main() {
   strictRejectionCase();
   callbackCase();
   reentrantCallbackCase();
+  unsubscribeDuringDispatchCase();
   barActionCase();
   return 0;
 }

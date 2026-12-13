@@ -21,7 +21,10 @@ use crate::runtime;
 use config::{config_close, config_default_path, config_is_open, config_open, config_set, config_snapshot, config_take_events};
 use guard::guard;
 use theme::{theme_close, theme_default_path, theme_open, theme_snapshot, theme_take_events};
-use weather::{weather_close, weather_open, weather_set_policy, weather_snapshot, weather_take_events};
+use weather::{
+    weather_close, weather_open, weather_request_refresh, weather_set_policy, weather_snapshot,
+    weather_take_events,
+};
 
 #[cxx::bridge(namespace = "noctalia::core_bridge")]
 mod ffi {
@@ -202,10 +205,10 @@ mod ffi {
 
         /// Starts the weather service, which follows the config service's
         /// `bar.weather.*` keys (so `config_open` must come first) and wakes
-        /// the main loop on changes. `allowed_hosts` is
-        /// `shell.allowed_https_hosts` and `offline` is `shell.offline_mode`:
-        /// wttr.in is contacted only if listed and not offline. Nothing is
-        /// requested while `bar.weather.enable` is false. Returns 0, or a
+        /// the main loop on changes. Weather uses the fixed wttr.in endpoint
+        /// when `bar.weather.enable` is true and `offline` (shell.offline_mode)
+        /// is false. The global allowlist does not apply to weather.
+        /// `allowed_hosts` is retained for compatibility. Returns 0, or a
         /// negative errno: -ENODEV the config service is not open, -EALREADY
         /// if open, -ENOTRECOVERABLE if Rust panicked.
         #[allow(clippy::ptr_arg, reason = "cxx passes rust::Vec by reference")]
@@ -215,6 +218,12 @@ mod ffi {
         /// or -ENODEV when not open.
         #[allow(clippy::ptr_arg, reason = "cxx passes rust::Vec by reference")]
         fn weather_set_policy(allowed_hosts: &Vec<String>, offline: bool) -> i32;
+
+        /// Asks an open weather service for a request now, out of schedule
+        /// (end-4's `Weather.getData()`); ignored while the weather is off or
+        /// offline. Returns 0, or -ENODEV when not open, -ENOTRECOVERABLE if
+        /// Rust panicked.
+        fn weather_request_refresh() -> i32;
 
         /// Stops the service and joins its thread. Idempotent. Closing the
         /// config service closes this one too.

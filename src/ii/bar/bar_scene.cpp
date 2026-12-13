@@ -133,6 +133,9 @@ namespace ii::bar {
     m_slots.left->setSize(std::max(0.0F, rowX), metrics.barHeight);
     m_slots.right->setPosition(rowX + m_centerRowWidth, 0.0F);
     m_slots.right->setSize(std::max(0.0F, surfaceWidth - rowX - m_centerRowWidth), metrics.barHeight);
+    // Their widgets place themselves in the room they were given.
+    m_slots.left->layout(renderer);
+    m_slots.right->layout(renderer);
   }
 
 } // namespace ii::bar

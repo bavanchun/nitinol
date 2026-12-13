@@ -161,6 +161,7 @@ namespace ii::bar {
     void setOptions(const ResourcesOptions& options);
     // The bar owner disables polling when its surface is hidden.
     void setPollingEnabled(bool enabled);
+    [[nodiscard]] bool pollingEnabled() const noexcept { return m_pollingEnabled; }
     void setShortenedForm(ShortenedForm form);
 
     // Hook for the resources popup: true when the pointer enters the widget, false when it leaves, unless

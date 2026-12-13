@@ -133,6 +133,11 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
   - Tiến độ: đã có battery, resources, media, xkb, notif_count dưới dạng node tự chứa (`src/ii/bar/{battery,resources,media,xkb,notif_count}.*`, nhận `Appearance&`, tùy chọn và nguồn dữ liệu; test `ii_bar_*`). Chưa nối vào các ô của `BarScene` (đợi nhánh clock/workspaces/active_window gộp), chưa so ảnh chuẩn, popup battery/resources là bước riêng (mỗi widget có sẵn `setOnHoverChanged`).
   - Progress: clock, workspaces and active_window are implemented and unit/GL tested (`p1/bar-widgets-a`); the other implemented widgets are listed above; util_buttons, weather and left_sidebar_button remain open. The super-held key and the overview toggle are exposed but not yet wired to the legacy bridge.
   - Khi nối media và resources, chủ sở hữu gọi `setPollingEnabled(false)` khi bar ẩn và bật lại khi hiện; mỗi widget có timer riêng. Bộ theo dõi MPRIS vẫn cần `MprisMedia::state()` khi dịch vụ báo đổi, kể cả lúc widget ẩn.
+  - Tiến độ (`p1/bar-widgets-c`): đủ 11 widget đã nằm trong bar qua `BarWidgets`, đúng chỗ `BarContent.qml` đặt (trái: nút sidebar trái + active_window; giữa trái: resources, media; giữa: workspaces; giữa phải: clock, util_buttons, battery; phải: nhóm weather + nút sidebar phải chứa xkb và notif_count), theo các dạng rút gọn và tùy chọn trong `config.json`. Nguồn thật: UPower, SystemMonitorService, MprisService (`addChangeListener`), bố cục bàn phím của compositor, `LegacyState` (thông báo, sidebar mở), dịch vụ thời tiết Rust (thêm `WeatherStore::requestRefresh` cho chuột phải). Bar ẩn thì resources/media tắt polling (`BarPanel::setSceneVisibilityObserver`), bộ theo dõi MPRIS vẫn cập nhật mỗi lần dịch vụ báo đổi. Mới: `util_buttons`, `weather` (chỉ ô trên bar), `left_sidebar_button`, `right_sidebar_button`; test `ii_bar_{util_buttons,weather,left_sidebar_button,right_sidebar_button,widgets}`. Sửa lỗi cũ: con của ô trái/phải trong `BarScene` chưa từng được layout.
+  - Còn mở: nút sidebar phải chưa có chỉ báo tắt tiếng, mạng, Bluetooth và hiệu ứng Revealer/màu; vùng chuột trái/phải (cuộn đổi độ sáng/âm lượng, bấm mở sidebar) và nhấn vào nhóm giữa phải chưa chuyển; nhiệt độ hiện `--°` khi chưa có dữ liệu (QML hiện 0); chưa so ảnh chuẩn, chưa kiểm trong phiên thật.
+  - Cập nhật (`p1/bar-widgets-c`): nút sidebar phải nay luôn hiện biểu tượng mạng theo `Network.materialSymbol`, kể cả khi ẩn bố cục bàn phím và số thông báo. Khi bấm chuột phải vào ô thời tiết, thông báo làm mới chỉ hiện nếu thời tiết đang bật, ứng dụng không ở chế độ ngoại tuyến và dịch vụ nhận yêu cầu.
+  - Giới hạn trước 1.5: khi các bản vá đẩy trạng thái còn tắt, hai nút sidebar và nút bàn phím ảo chỉ gửi `open`. Bấm lần nữa không đóng được, nút không đổi màu và số thông báo chưa đọc không hiện.
+- [ ] Bắt buộc trước 1.5: chuyển các chỉ báo còn lại bên phải (tắt tiếng loa, tắt mic, Bluetooth) và thao tác chuột ở hai vùng bên. Cuộn bên trái để chỉnh độ sáng, bên phải để chỉnh âm lượng. Bấm để mở sidebar tương ứng.
 - [ ] Systray và menu ngữ cảnh.
 - [ ] Popup: battery, clock, resources, weather.
 - [ ] Sau mỗi widget: so với ảnh chuẩn trong compositor lồng.
@@ -140,14 +145,17 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 ### 1.4 Phím tắt, IPC, cầu nối trạng thái
 
 - [ ] Extension `global_shortcuts`; `quickshell:barToggle`, `barOpen`, `barClose` do `nitinol` đăng ký; trạng thái giữ SUPER từ `workspaceNumber` qua cầu nối `GlobalStates`. Kiểm tra nhấn/nhả và mỗi phím gây đúng một hành động khi `qs` chạy cùng.
-- [ ] `legacy_panel_proxy` cho các nút mở panel chưa chuyển. Đã xong phía C++ (`src/ii/legacy_panel_proxy.*`, chỉ gọi `open`/`close`, `toggle` quy ra từ trạng thái; `tests/legacy_panel_proxy_test.cpp`); còn nối vào nút của bar sau khi hai nhánh gộp, và kiểm trong VM.
+- [ ] `legacy_panel_proxy` cho các nút mở panel chưa chuyển. Đã xong phía C++ (`src/ii/legacy_panel_proxy.*`, chỉ gọi `open`/`close`, `toggle` quy ra từ trạng thái; `tests/legacy_panel_proxy_test.cpp`); đã nối vào nút sidebar trái/phải, nút bàn phím ảo và nút chụp vùng của bar (`p1/bar-widgets-c`, thêm `call()` cho `region screenshot`); còn kiểm trong VM.
 - [ ] Bản vá `GlobalStates.qml` đẩy trạng thái sang `nitinol`; `nitinol` ẩn bề mặt khi khóa. Đã xong: `nitinol msg state set` + `ii::LegacyState` (`app.legacyState()`, `subscribe` cho `screenLocked`) và các bản vá `globalstates-push`, `notifications-push`, `hyprsunset-gamma-push`, `mediacontrols-ipc-state` (đều `off` trong `series.tsv`, bật ở 1.5); còn bar đăng ký `screenLocked` và kiểm trong VM.
 - [ ] Mẩu chuyển tiếp IPC `bar` trong `ii-legacy`. Mẩu sinh sẵn đã chuyển `bar toggle|open|close` sang `nitinol msg bar <fn>`; phía `nitinol` có lệnh `bar` gọi `LegacyState::setBarActionHandler`, còn bar nối hàm này và kiểm trong VM.
 
 ### 1.5 Chuyển giao trên phiên thật
 
+- [ ] Trong `tools/legacy-patches/series.tsv`, đặt `globalstates-push`, `notifications-push`, `hyprsunset-gamma-push` và `mediacontrols-ipc-state` thành `on` trước khi chạy `legacy-sync`.
 - [ ] `just deploy`; `legacy-sync` với `Bar`; `custom/variables.lua` đặt `qsConfig = "ii-legacy"`; `custom/execs.lua` khởi động `nitinol.service`.
 - [ ] Kiểm tra sau đăng nhập: `busctl --user status org.freedesktop.Notifications` thuộc `qs`; `hyprctl layers` có `quickshell:bar` của `nitinol`; mỗi phím của bar gây đúng một hành động.
+- [ ] Kiểm tra lần lượt nút sidebar trái, sidebar phải và bàn phím ảo. Bấm lần đầu phải mở và đổi sang màu đang bật, bấm lần hai phải đóng và trở về màu ban đầu.
+- [ ] Chạy `notify-send "Kiểm tra thanh bar"` và kiểm tra số thông báo chưa đọc xuất hiện trên nút sidebar phải.
 - [ ] Dùng thật ít nhất 3 ngày; ghi lỗi.
 - [ ] Thử đường lùi: bỏ hai dòng trong `custom/`, đăng nhập lại.
 

@@ -17,14 +17,24 @@
 class CompositorPlatform;
 class ConfigService;
 class GlobalShortcuts;
+class INetworkService;
+class MprisService;
+class PipeWireService;
+class PowerProfilesService;
 class RenderContext;
+class SystemMonitorService;
+class UPowerService;
 class WaylandConnection;
 
 namespace noctalia::core_bridge {
   class ConfigStore;
-}
+  class WeatherStore;
+} // namespace noctalia::core_bridge
 
 namespace ii {
+
+  class LegacyPanelProxy;
+  class LegacyState;
 
   // What the ii UI needs from the application. Everything but `shortcuts` is optional: a null service leaves the
   // part that needs it inert.
@@ -38,6 +48,18 @@ namespace ii {
     ConfigService* config = nullptr;
     // end-4's config.json, which holds the `bar.*` options.
     noctalia::core_bridge::ConfigStore* endConfig = nullptr;
+    // The bar's weather (bar.weather.*), opened with the bar once end-4's config is open.
+    noctalia::core_bridge::WeatherStore* endWeather = nullptr;
+    // What the bar widgets read; a null one leaves its widgets at their defaults.
+    UPowerService* upower = nullptr;
+    SystemMonitorService* systemMonitor = nullptr;
+    MprisService* mpris = nullptr;
+    PipeWireService* audio = nullptr;
+    PowerProfilesService* powerProfiles = nullptr;
+    const INetworkService* network = nullptr;
+    // The state qs pushes and the panels still in qs.
+    LegacyState* legacyState = nullptr;
+    LegacyPanelProxy* legacyPanels = nullptr;
   };
 
   // The end-4 "ii" shell UI. It owns the panels that have been ported so far (the bar), each off until its
@@ -92,6 +114,8 @@ namespace ii {
     void setOverviewToggle(std::function<void()> toggle);
     // end-4's config.json changed (the application refreshes the ConfigStore and calls this).
     void onEndConfigChanged();
+    // The weather store took a new snapshot (the application refreshes it and calls this).
+    void onEndWeatherChanged();
 
     [[nodiscard]] bool barEnabled() const noexcept { return m_barEnabled; }
     [[nodiscard]] bool barOpen() const noexcept { return m_barOpen; }
@@ -105,7 +129,10 @@ namespace ii {
     // Loads the Appearance once; the config store is retried separately.
     void ensureKitLoaded();
     void applyEndConfig();
+    // Opens the weather store once end-4's config is open, and follows shell.offline_mode.
+    void syncWeather();
     void reloadAppearance();
+    [[nodiscard]] bar::BarWidgetServices widgetServices() const;
 
     IiServices m_services;
     // Declared before the panel: the widgets hold it by reference.

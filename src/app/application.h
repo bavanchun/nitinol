@@ -19,6 +19,7 @@
 #include "core/timer_manager.h"
 #include "core_bridge/config_store.h"
 #include "core_bridge/rust_poll_source.h"
+#include "core_bridge/weather_store.h"
 #include "dbus/notification/notification_poll_source.h"
 #include "dbus/secret/secret_collection_probe.h"
 #include "hooks/battery_hook_state.h"
@@ -445,6 +446,8 @@ private:
   noctalia::core_bridge::RustPollSource m_rustPollSource;
   // end-4's config.json; opened by the ii UI when one of its panels is enabled.
   noctalia::core_bridge::ConfigStore m_endConfig;
+  // The ii bar's weather (wttr.in through the Rust core); opened by the ii UI with the bar.
+  noctalia::core_bridge::WeatherStore m_endWeather;
   Timer m_polkitInitTimer;
   Timer m_polkitIdleCloseTimer;
   Timer m_greeterSyncTimeoutTimer;

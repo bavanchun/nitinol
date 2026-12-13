@@ -518,6 +518,30 @@ fn the_data_is_refreshed_at_the_configured_interval() {
 }
 
 #[test]
+fn a_refresh_request_fetches_now_and_only_when_enabled() {
+    // 600 minutes of 40 ms: no scheduled request during the test.
+    let fixture = Fixture::new(&enabled("Rome", 600));
+    let fake = Fake::default();
+    fake.reply(J1);
+    let service = start(&fixture, &fake, allowed());
+    wait_for("first data", || service.snapshot().status == Status::Ready);
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(fake.count(), 1);
+
+    service.request_refresh();
+    wait_for("the asked-for request", || fake.count() == 2);
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(fake.count(), 2, "one request per refresh");
+
+    // A manual refresh does not start a fetch while weather is off.
+    fixture.set(&json!({"enable": false, "city": "Rome"}));
+    wait_for("off", || service.snapshot().status == Status::Off);
+    service.request_refresh();
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(fake.count(), 2);
+}
+
+#[test]
 fn a_failure_keeps_the_last_data_and_backs_off() {
     let fixture = Fixture::new(&enabled("Rome", 1));
     let fake = Fake::default();

@@ -99,7 +99,9 @@ namespace ii {
     // Iterate a copy: a callback may subscribe or unsubscribe.
     const auto subscribers = m_subscriptions;
     for (const auto& subscription : subscribers) {
-      subscription.callback(*parsedKey);
+      if (std::ranges::contains(m_subscriptions, subscription.id, &Subscription::id)) {
+        subscription.callback(*parsedKey);
+      }
     }
     return {.ok = true, .changed = true};
   }
