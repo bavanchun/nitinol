@@ -464,10 +464,13 @@ _noctalia_sources = files(
   'src/ii/bar/bar_panel.cpp',
   'src/ii/bar/bar_scene.cpp',
   'src/ii/bar/battery.cpp',
+  'src/ii/bar/left_sidebar_button.cpp',
   'src/ii/bar/media.cpp',
   'src/ii/bar/notif_count.cpp',
   'src/ii/bar/resources.cpp',
   'src/ii/bar/util_buttons.cpp',
+  'src/ii/bar/util_buttons.cpp',
+  'src/ii/bar/weather.cpp',
   'src/ii/bar/weather.cpp',
   'src/ii/bar/weather.cpp',
   'src/ii/bar/xkb.cpp',
@@ -1213,6 +1216,12 @@ install_subdir('reference/end4/translations',
   exclude_directories: ['tools'],
 )
 
+# end-4's symbolic icons, which the bar's left sidebar button shows (src/ii/bar/left_sidebar_button.cpp).
+install_subdir('reference/end4/assets/icons',
+  install_dir: get_option('datadir') / 'nitinol' / 'assets' / 'ii',
+  exclude_directories: ['fluent'],
+)
+
 install_data(
   'assets/dev.nitinol.Nitinol.desktop',
   'assets/dev.nitinol.Nitinol.Annotator.desktop',
@@ -1384,11 +1393,14 @@ if build_tests
     'ii_bar_battery',
     'ii_bar_group',
     'ii_bar_layout',
+    'ii_bar_left_sidebar_button',
     'ii_bar_media',
     'ii_bar_notif_count',
     'ii_bar_resources',
     'ii_bar_scene',
     'ii_bar_util_buttons',
+    'ii_bar_util_buttons',
+    'ii_bar_weather',
     'ii_bar_weather',
     'ii_bar_weather',
     'ii_bar_xkb',
@@ -1530,6 +1542,8 @@ if build_tests
         test_args = [meson.project_source_root() / 'assets' / 'translations']
       elif test_name in ['i18n_source_catalog', 'ii_translation']
         test_args = [meson.project_source_root() / 'reference' / 'end4' / 'translations']
+      elif test_name == 'ii_bar_left_sidebar_button'
+        test_args = [meson.project_source_root() / 'reference' / 'end4' / 'assets' / 'icons']
       elif test_name == 'ii_bar_layout'
         test_args = [meson.project_source_root() / 'reference' / 'end4' / 'defaults' / 'config.json']
       elif test_name == 'settings_search'
