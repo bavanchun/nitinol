@@ -2,6 +2,7 @@
 
 #include "core/files/resource_paths.h"
 #include "ii/bar/option_reader.h"
+#include "ii/bar/side_area.h"
 #include "ii/kit/tokens.h"
 #include "render/core/renderer.h"
 
@@ -144,17 +145,7 @@ namespace ii::bar {
   )
       : kit::RippleButton(appearance), m_appearance(appearance), m_options(std::move(options)),
         m_iconPath(std::move(iconPath)) {
-    const auto& c = appearance.colors();
-    setColors(
-        kit::RippleButton::Colors{
-            .background = kit::color_utils::transparentize(c.colLayer1Hover, 1.0F),
-            .backgroundHover = c.colLayer1Hover,
-            .backgroundToggled = c.colSecondaryContainer,
-            .backgroundToggledHover = c.colSecondaryContainerHover,
-            .ripple = c.colLayer1Active,
-            .rippleToggled = c.colSecondaryContainerActive,
-        }
-    );
+    setColors(sideButtonColors(appearance, false));
     setButtonRadius(static_cast<float>(tokens::rounding::full));
     setSize(kSize, kSize);
     setOnDown([this] {
@@ -168,6 +159,14 @@ namespace ii::bar {
     icon->setSize(kIconSize, kIconSize);
     m_icon = static_cast<Image*>(setContent(std::move(icon)));
     setVisible(m_options.shown());
+  }
+
+  void LeftSidebarButton::setAreaHovered(bool hovered) {
+    if (hovered == m_areaHovered) {
+      return;
+    }
+    m_areaHovered = hovered;
+    setColors(sideButtonColors(m_appearance, hovered));
   }
 
   void LeftSidebarButton::setOptions(const LeftSidebarButtonOptions& options, std::string iconPath) {

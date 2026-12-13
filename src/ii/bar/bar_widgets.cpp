@@ -3,6 +3,7 @@
 #include "compositors/compositor_platform.h"
 #include "core/log.h"
 #include "core_bridge/weather_store.h"
+#include "dbus/bluetooth/bluetooth_service.h"
 #include "dbus/mpris/mpris_service.h"
 #include "dbus/network/inetwork_service.h"
 #include "ii/bar/active_window.h"
@@ -13,12 +14,15 @@
 #include "ii/kit/bar_group.h"
 #include "ii/kit/tokens.h"
 #include "ii/kit/translation.h"
+#include "pipewire/pipewire_service.h"
 #include "system/process.h"
 
 #include <algorithm>
 #include <chrono>
+#include <linux/input-event-codes.h>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <utility>
 #include <vector>
 
 namespace ii::bar {
@@ -147,6 +151,8 @@ namespace ii::bar {
     kit::BarGroup* weatherGroup = nullptr;
     WeatherBar* weather = nullptr;
     RightSidebarButton* rightButton = nullptr;
+    SideArea* leftArea = nullptr;
+    SideArea* rightArea = nullptr;
     SysTray* sysTray = nullptr;
     Feed<BarEvent>::Subscription subscription;
     // Where this scene's popups open, from its last populate.
@@ -303,6 +309,10 @@ namespace ii::bar {
     hub->rightButton = &section->button();
     hub->sysTray = &section->tray();
     dispatch(*hub, BarEvent::Network);
+    wireAreas(*hub, slots);
+    dispatch(*hub, BarEvent::Audio);
+    dispatch(*hub, BarEvent::Bluetooth);
+    dispatch(*hub, BarEvent::Gamma);
 
     // The hover popups. The scene may outlive the widgets, so it reaches the popups only while they exist.
     const std::weak_ptr<BarPopups> popups = m_popups;
@@ -415,6 +425,21 @@ namespace ii::bar {
     case BarEvent::Weather:
       hub.weather->refresh();
       return;
+    case BarEvent::Audio:
+      if (m_services.audio != nullptr) {
+        hub.rightButton->setMuted(audioMuteFrom(m_services.audio->state()));
+      }
+      return;
+    case BarEvent::Bluetooth:
+      if (const BluetoothService* bluetooth = m_services.bluetooth; bluetooth != nullptr) {
+        hub.rightButton->setBluetooth(bluetoothIndicatorFrom(bluetooth->state(), bluetooth->devices()));
+      }
+      return;
+    case BarEvent::Gamma:
+      hub.leftArea->hint().setIcon(
+          brightnessHintIcon(m_services.legacyState != nullptr ? m_services.legacyState->hyprsunsetGamma() : 100)
+      );
+      return;
     case BarEvent::Tray:
       hub.sysTray->refresh();
       return;
@@ -448,6 +473,10 @@ namespace ii::bar {
 
   bool BarWidgets::onPointerEvent(const PointerEvent& event) { return m_tray->onPointerEvent(event); }
 
+  void BarWidgets::onAudioChanged() { publish(BarEvent::Audio); }
+
+  void BarWidgets::onBluetoothChanged() { publish(BarEvent::Bluetooth); }
+
   void BarWidgets::onMediaChanged() {
     // MprisController follows every playback change; the widgets may be hidden or polling may be off.
     if (m_media != nullptr) {
@@ -466,6 +495,9 @@ namespace ii::bar {
     case LegacyKey::SidebarRightOpen:
       publish(BarEvent::Sidebars);
       return;
+    case LegacyKey::HyprsunsetGamma:
+      publish(BarEvent::Gamma);
+      return;
     default:
       return;
     }
@@ -478,6 +510,91 @@ namespace ii::bar {
   void BarWidgets::toggleSidebar(LegacyPanel panel) const {
     if (m_services.panels != nullptr) {
       (void)m_services.panels->request(panel, PanelIntent::Toggle);
+    }
+  }
+
+  void BarWidgets::wireAreas(BarSceneHub& hub, const BarSlots& slots) {
+    hub.leftArea = slots.left;
+    hub.rightArea = slots.right;
+
+    // BarContent.qml's barLeftSideMouseArea. Its onMovedAway clears GlobalStates.osdBrightnessOpen, which nothing in
+    // end-4 reads (the OSD follows osdVolumeOpen), so it has no counterpart here.
+    SideArea& left = *slots.left;
+    left.hint().setTooltipText(kit::tr("Scroll to change brightness"));
+    left.setOnScroll([this](ScrollStep step) { stepBrightness(step); });
+    left.setOnPressed([this] { toggleSidebar(LegacyPanel::SidebarLeft); });
+    left.setOnContainsPointerChanged([button = hub.leftButton](bool hovered) { button->setAreaHovered(hovered); });
+
+    // barRightSideMouseArea: moving away after a scroll closes the volume OSD (GlobalStates.osdVolumeOpen = false).
+    SideArea& right = *slots.right;
+    right.hint().setIcon("volume_up");
+    right.hint().setTooltipText(kit::tr("Scroll to change volume"));
+    right.setOnScroll([this](ScrollStep step) { stepVolume(step); });
+    right.setOnMovedAway([this] {
+      // Only a volume step shows the legacy OSD; without one there is nothing to hide (and no qs process to start).
+      if (std::exchange(m_volumeStepped, false) && m_services.panels != nullptr) {
+        (void)m_services.panels->call("osdVolume", "hide");
+      }
+    });
+    right.setOnPressed([this] { toggleSidebar(LegacyPanel::SidebarRight); });
+    right.setOnContainsPointerChanged([button = hub.rightButton](bool hovered) { button->setAreaHovered(hovered); });
+
+    // ScrollHint.qml's PopupToolTip, through the bar's tooltip host (the tray's). anchorEdges is the default Top; the
+    // popup is constrained to the output, so under a top bar it flips below the hint.
+    for (SideArea* area : {slots.left, slots.right}) {
+      ScrollHint& hint = area->hint();
+      hint.setOnTooltipChanged([this, &hint](bool shown) {
+        if (shown) {
+          m_tray->showTooltip(hint, hint.tooltipText(), kit::PopupEdge::Top);
+        } else {
+          m_tray->hideTooltip(hint);
+        }
+      });
+    }
+
+    // The right centre group's MouseArea: a left press its widgets do not take toggles the right sidebar.
+    slots.rightCenterArea->setOnPress([this](const InputArea::PointerData& data) {
+      if (data.pressed && data.button == BTN_LEFT) {
+        toggleSidebar(LegacyPanel::SidebarRight);
+      }
+    });
+  }
+
+  void BarWidgets::stepBrightness(ScrollStep step) {
+    if (m_services.panels == nullptr) {
+      return;
+    }
+    if (m_brightnessPacer.push(step, std::chrono::steady_clock::now())) {
+      sendBrightness(step);
+      return;
+    }
+    if (m_brightnessPacer.pending() && !m_brightnessTimer.active()) {
+      m_brightnessTimer.startRepeating(ScrollStepPacer::kInterval, [this] {
+        sendBrightness(m_brightnessPacer.pop(std::chrono::steady_clock::now()));
+        if (!m_brightnessPacer.pending()) {
+          m_brightnessTimer.stop();
+        }
+      });
+    }
+  }
+
+  void BarWidgets::sendBrightness(ScrollStep step) const {
+    // Brightness.increaseBrightness / decreaseBrightness stay in the legacy shell, which owns the monitors' state,
+    // the gamma steps below the lowest brightness and the OSD.
+    if (m_services.panels != nullptr && step != ScrollStep::None) {
+      (void)m_services.panels->call("brightness", step == ScrollStep::Up ? "increment" : "decrement");
+    }
+  }
+
+  void BarWidgets::stepVolume(ScrollStep step) {
+    PipeWireService* audio = m_services.audio;
+    if (audio == nullptr || step == ScrollStep::None) {
+      return;
+    }
+    if (const AudioNode* sink = audio->defaultSink(); sink != nullptr) {
+      // setVolume also asks for noctalia's own volume OSD and sound; ii mode turns both off (nitinol-default.toml).
+      audio->setVolume(m_volumeTarget.step(sink->id, sink->volume, step, std::chrono::steady_clock::now()));
+      m_volumeStepped = true;
     }
   }
 

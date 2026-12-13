@@ -27,12 +27,14 @@ namespace ii::bar {
     m_rightCorner = static_cast<kit::RoundCorner*>(m_slide->addChild(std::make_unique<kit::RoundCorner>()));
     m_content = m_slide->addChild(std::make_unique<Node>());
 
-    m_slots.left = m_content->addChild(std::make_unique<Node>());
+    m_slots.left = static_cast<SideArea*>(m_content->addChild(std::make_unique<SideArea>(appearance, BarSide::Left)));
     m_slots.leftCenter = static_cast<kit::BarGroup*>(m_content->addChild(std::make_unique<kit::BarGroup>(appearance)));
     m_slots.middleCenter =
         static_cast<kit::BarGroup*>(m_content->addChild(std::make_unique<kit::BarGroup>(appearance)));
-    m_slots.rightCenter = static_cast<kit::BarGroup*>(m_content->addChild(std::make_unique<kit::BarGroup>(appearance)));
-    m_slots.right = m_content->addChild(std::make_unique<Node>());
+    m_slots.rightCenterArea = static_cast<InputArea*>(m_content->addChild(std::make_unique<InputArea>()));
+    m_slots.rightCenter =
+        static_cast<kit::BarGroup*>(m_slots.rightCenterArea->addChild(std::make_unique<kit::BarGroup>(appearance)));
+    m_slots.right = static_cast<SideArea*>(m_content->addChild(std::make_unique<SideArea>(appearance, BarSide::Right)));
   }
 
   void BarScene::setSlide(float offset) { m_slide->setPosition(0.0F, offset); }
@@ -124,8 +126,10 @@ namespace ii::bar {
         renderer, LayoutRect{.x = x, .y = groupY, .width = middleWidth, .height = tokens::sizes::baseBarHeight}
     );
     x += middleWidth + kCenterSpacing + step;
+    m_slots.rightCenterArea->setPosition(x, groupY);
+    m_slots.rightCenterArea->setSize(sideWidth, tokens::sizes::baseBarHeight);
     m_slots.rightCenter->arrange(
-        renderer, LayoutRect{.x = x, .y = groupY, .width = sideWidth, .height = tokens::sizes::baseBarHeight}
+        renderer, LayoutRect{.x = 0.0F, .y = 0.0F, .width = sideWidth, .height = tokens::sizes::baseBarHeight}
     );
 
     // What lies beside the row: BarContent.qml's left section runs to the row, the right one from it.

@@ -566,9 +566,19 @@ namespace ii::bar {
   }
 
   void SysTrayHost::showTooltip(SysTrayItem& item) {
+    showTooltip(item, trayTooltip(item.item(), m_options), trayTooltipEdge(m_bar));
+  }
+
+  void SysTrayHost::hideTooltip(const Node& anchor) {
+    if (m_tooltipItem == &anchor) {
+      hideTooltip();
+    }
+  }
+
+  void SysTrayHost::showTooltip(const Node& item, std::string text, kit::PopupEdge edge) {
     hideTooltip();
     m_tooltipItem = &item;
-    m_tooltipText = trayTooltip(item.item(), m_options);
+    m_tooltipText = std::move(text);
     if (m_wayland == nullptr || m_renderContext == nullptr) {
       return;
     }
@@ -590,9 +600,8 @@ namespace ii::bar {
     float x = 0.0F;
     float y = 0.0F;
     Node::absolutePosition(&item, x, y);
-    const kit::TooltipPlacement placement = kit::placeTooltip(
-        x, y, item.width(), item.height(), bubble->implicitWidth(), bubble->implicitHeight(), trayTooltipEdge(m_bar)
-    );
+    const kit::TooltipPlacement placement =
+        kit::placeTooltip(x, y, item.width(), item.height(), bubble->implicitWidth(), bubble->implicitHeight(), edge);
     bubble->setPosition(placement.bubbleX, placement.bubbleY);
     auto root = std::make_unique<Node>();
     root->setSize(placement.width, placement.height);
@@ -626,7 +635,7 @@ namespace ii::bar {
       return;
     }
     if (!initialized) {
-      kLog.debug("failed to initialize the tray tooltip");
+      kLog.debug("failed to initialize the bar tooltip");
       hideTooltip();
       return;
     }
