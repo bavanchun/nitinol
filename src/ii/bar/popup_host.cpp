@@ -2,8 +2,10 @@
 
 #include "core/log.h"
 #include "render/render_target.h"
+#include "wayland/wayland_connection.h"
 
 #include <cmath>
+#include <limits>
 
 namespace ii::bar {
 
@@ -24,6 +26,15 @@ namespace ii::bar {
     return frame;
   }
 
+  BarPopupFrame popupFrameFor(const WaylandOutput& output, const BarOptions& options, float fallbackWidth) {
+    const std::int32_t width = output.effectiveLogicalWidth();
+    const std::int32_t height = output.effectiveLogicalHeight();
+    return popupFrameFor(
+        output.output, options, width > 0 ? static_cast<float>(width) : fallbackWidth,
+        height > 0 ? static_cast<float>(height) : std::numeric_limits<float>::max(), output.configuredScale()
+    );
+  }
+
   kit::PopupTarget popupTargetOf(const Node& widget) {
     float x = 0.0F;
     float y = 0.0F;
@@ -41,6 +52,10 @@ namespace ii::bar {
   PopupHost::~PopupHost() = default;
 
   void PopupHost::show(const BarPopupFrame& frame, const kit::PopupTarget& target, std::unique_ptr<Node> content) {
+    if (m_shown && frame.output != m_frame.output && m_popup != nullptr) {
+      // An open surface keeps its output: a show on another output starts a new one.
+      m_popup->hide();
+    }
     m_frame = frame;
     m_target = target;
     m_shown = true;
@@ -70,6 +85,7 @@ namespace ii::bar {
 
   void PopupHost::hide() {
     m_shown = false;
+    m_placement.reset();
     if (m_popup != nullptr) {
       m_popup->hide();
     }
