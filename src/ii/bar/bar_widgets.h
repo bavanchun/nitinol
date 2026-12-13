@@ -4,6 +4,7 @@
 #include "ii/bar/app_icon_locator.h"
 #include "ii/bar/bar_layout.h"
 #include "ii/bar/bar_panel.h"
+#include "ii/bar/bar_popups.h"
 #include "ii/bar/battery.h"
 #include "ii/bar/clock.h"
 #include "ii/bar/compositor_feed.h"
@@ -72,7 +73,7 @@ namespace ii::bar {
     // The system tray, and what writes tray.pinnedItems to end-4's config.json.
     TrayService* tray = nullptr;
     std::function<bool(const std::vector<std::string>&)> setTrayPinnedItems{};
-    // Where the tray's popups (overflow, menus, tooltips) are shown; without them there are none.
+    // Where the hover popups and the tray's popups (overflow, menus, tooltips) open; without both they are not shown.
     WaylandConnection* wayland = nullptr;
     RenderContext* renderContext = nullptr;
   };
@@ -172,6 +173,8 @@ namespace ii::bar {
     // The scenes listening for service changes.
     [[nodiscard]] std::size_t liveScenes() const noexcept { return m_events.listeners(); }
     [[nodiscard]] SysTrayHost& tray() noexcept { return *m_tray; }
+    // The battery, clock, resources and weather hover popups.
+    [[nodiscard]] const BarPopups& popups() const noexcept { return *m_popups; }
 
   private:
     // The options BarContent.qml and its widgets read, as one value so a change is one comparison.
@@ -221,6 +224,8 @@ namespace ii::bar {
     Timer m_superTimer;
     std::function<void()> m_relayout;
     std::function<void()> m_toggleOverview;
+    // Shared so a scene that outlives the widgets cannot reach them when it goes away.
+    std::shared_ptr<BarPopups> m_popups;
   };
 
 } // namespace ii::bar

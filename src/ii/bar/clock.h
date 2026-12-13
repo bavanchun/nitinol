@@ -5,6 +5,7 @@
 #include "ii/bar/feed.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/styled_text.h"
+#include "render/scene/input_area.h"
 #include "render/scene/node.h"
 
 #include <chrono>
@@ -74,8 +75,9 @@ namespace ii::bar {
   };
 
   // end-4 ClockWidget.qml: the time at 17 px and, in a verbose bar, a bullet and the date at 15 px, centred in the
-  // room the bar group gives it. It takes the group's spare width (flex grow 1).
-  class ClockWidget : public Node {
+  // room the bar group gives it. It takes the group's spare width (flex grow 1). Like the QML's MouseArea it takes
+  // the pointer, so hovering it can open the clock popup.
+  class ClockWidget : public InputArea {
   public:
     static constexpr float kSpacing = 4.0F;
 
@@ -86,6 +88,11 @@ namespace ii::bar {
     // `showDate` of ClockWidget.qml; BarContent.qml passes verbose and not the hella-shortened form.
     void setShowDate(bool show);
     [[nodiscard]] bool showDate() const noexcept { return m_showDate; }
+
+    // The MouseArea's hoverEnabled: !bar.tooltips.clickToShow. While it is off the hover hook stays silent.
+    void setHoverPopup(bool enabled) { m_hoverPopup = enabled; }
+    // Hook for the clock popup: true when the pointer enters the widget, false when it leaves.
+    void setOnHoverChanged(std::function<void(bool)> callback) { m_onHoverChanged = std::move(callback); }
 
     [[nodiscard]] const std::string& timeText() const noexcept { return m_time->text(); }
     [[nodiscard]] const std::string& dateText() const noexcept { return m_date->text(); }
@@ -102,6 +109,8 @@ namespace ii::bar {
     kit::StyledText* m_dot = nullptr;
     kit::StyledText* m_date = nullptr;
     bool m_showDate = true;
+    bool m_hoverPopup = true;
+    std::function<void(bool)> m_onHoverChanged;
     Feed<ClockTexts>::Subscription m_subscription;
   };
 

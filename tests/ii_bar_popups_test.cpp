@@ -1,0 +1,296 @@
+// BarPopups: the options, opening on hover and closing on leave (only by the scene that opened it), refreshing an open
+// popup only when its data changed, the update timer, the geometry of a measured popup, and the popups wired into the
+// widgets of a real BarScene, including the scene going away while one is open.
+
+#include "core_bridge/weather_store.h"
+#include "ii/bar/bar_popups.h"
+#include "ii/bar/bar_scene.h"
+#include "ii/bar/bar_widgets.h"
+#include "ii/bar/clock.h"
+#include "ii/bar/resources.h"
+#include "ii/bar/weather.h"
+#include "ii/kit/appearance.h"
+#include "tests/ii_kit_test_support.h"
+#include "tests/test_check.h"
+
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <memory>
+#include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
+
+namespace {
+
+  using ii::bar::BarPopupKind;
+  using ii::bar::BarPopupOptions;
+  using ii::bar::BarPopups;
+  using ii::bar::BarPopupSources;
+  using ii::kit::Appearance;
+
+  struct Fakes {
+    ii::bar::BatteryPopupData battery;
+    ii::bar::ClockPopupData clock{.date = "Saturday, December 13, 2026", .uptime = "1h", .todos = "No pending tasks"};
+    ii::bar::ResourcesPopupData resources;
+    ii::bar::WeatherPopupData weather;
+    int batteryReads = 0;
+    std::string stampTime;
+
+    BarPopupSources sources() {
+      return BarPopupSources{
+          .battery =
+              [this] {
+                ++batteryReads;
+                return battery;
+              },
+          .clock = [this] { return clock; },
+          .resources = [this] { return resources; },
+          .weather =
+              [this](const ii::bar::WeatherStampFormats& formats) {
+                stampTime = formats.time;
+                return weather;
+              },
+      };
+    }
+  };
+
+  // A widget placed in a bar the way the scene places them.
+  struct Bar {
+    Node root;
+    Node* widget = nullptr;
+
+    Bar() {
+      root.setSize(1920.0F, 63.0F);
+      auto group = std::make_unique<Node>();
+      group->setPosition(1000.0F, 0.0F);
+      auto item = std::make_unique<Node>();
+      item->setPosition(100.0F, 0.0F);
+      item->setSize(40.0F, 40.0F);
+      widget = group->addChild(std::move(item));
+      root.addChild(std::move(group));
+    }
+  };
+
+  void optionsCase() {
+    const BarPopupOptions defaults = BarPopupOptions::fromJson(nlohmann::json::object());
+    TEST_CHECK(defaults.hover);
+    TEST_CHECK(defaults.updateIntervalMs == 3000);
+    TEST_CHECK(defaults.weatherStamp.time == "hh:mm" && defaults.weatherStamp.date == "dd/MM/yyyy");
+    const BarPopupOptions set = BarPopupOptions::fromJson(
+        nlohmann::json::parse(
+            R"({"bar": {"tooltips": {"clickToShow": true}}, "resources": {"updateInterval": 1000},
+            "time": {"format": "h:mm AP", "dateWithYearFormat": "yyyy-MM-dd"}})"
+        )
+    );
+    TEST_CHECK(!set.hover);
+    TEST_CHECK(set.updateIntervalMs == 1000);
+    TEST_CHECK(set.weatherStamp.time == "h:mm AP" && set.weatherStamp.date == "yyyy-MM-dd");
+    // A broken interval keeps the default rather than spinning.
+    TEST_CHECK(
+        BarPopupOptions::fromJson(nlohmann::json::parse(R"({"resources": {"updateInterval": 0}})")).updateIntervalMs
+        == 3000
+    );
+  }
+
+  void hoverCase() {
+    const Appearance appearance;
+    Fakes fakes;
+    fakes.battery.health = 90.0;
+    BarPopups popups(appearance, nullptr, nullptr, fakes.sources());
+    Bar bar;
+    const int scene = 0;
+    const int otherScene = 0;
+    const ii::bar::BarPopupFrame frame = popups.frameFor(nullptr, ii::bar::BarOptions{}, 1920.0F);
+    TEST_NEAR(frame.layout.outputWidth, 1920.0F, 0.0F);
+    TEST_NEAR(frame.layout.barHeight, 40.0F, 0.0F);
+
+    // Hover opens with the data of the moment; nothing else is open.
+    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
+    TEST_CHECK(popups.isOpen(BarPopupKind::Battery));
+    TEST_CHECK(!popups.isOpen(BarPopupKind::Clock));
+    TEST_NEAR(popups.battery().data().health, 90.0, 0.0);
+    TEST_CHECK(!popups.polling());
+
+    // A refresh with the same data reads but does not rebuild; a change shows.
+    const int reads = fakes.batteryReads;
+    popups.refresh(BarPopupKind::Battery);
+    TEST_CHECK(fakes.batteryReads == reads + 1);
+    fakes.battery.health = 80.0;
+    popups.refresh(BarPopupKind::Battery);
+    TEST_NEAR(popups.battery().data().health, 80.0, 0.0);
+
+    // A leave heard by another scene leaves it open; its own leave closes it.
+    popups.setHovered(BarPopupKind::Battery, &otherScene, frame, *bar.widget, false);
+    TEST_CHECK(popups.isOpen(BarPopupKind::Battery));
+    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
+    TEST_CHECK(!popups.isOpen(BarPopupKind::Battery));
+    // A closed popup does not read its source.
+    const int closedReads = fakes.batteryReads;
+    popups.refresh(BarPopupKind::Battery);
+    TEST_CHECK(fakes.batteryReads == closedReads);
+
+    // The clock and resources poll while either is open.
+    popups.setHovered(BarPopupKind::Clock, &scene, frame, *bar.widget, true);
+    TEST_CHECK(popups.polling());
+    TEST_CHECK(popups.clock().data().uptime == "1h");
+    popups.setHovered(BarPopupKind::Resources, &scene, frame, *bar.widget, true);
+    popups.setHovered(BarPopupKind::Clock, &scene, frame, *bar.widget, false);
+    TEST_CHECK(popups.polling());
+    fakes.resources.cpu = 0.5;
+    popups.refresh(BarPopupKind::Resources);
+    TEST_NEAR(popups.resources().data().cpu, 0.5, 0.0);
+    popups.setHovered(BarPopupKind::Resources, &scene, frame, *bar.widget, false);
+    TEST_CHECK(!popups.polling());
+
+    // The weather reads with the configured stamp formats.
+    popups.setOptions(BarPopupOptions::fromJson(nlohmann::json::parse(R"({"time": {"format": "HH:mm"}})")));
+    fakes.weather.city = "Hanoi";
+    popups.setHovered(BarPopupKind::Weather, &scene, frame, *bar.widget, true);
+    TEST_CHECK(popups.weather().data().city == "Hanoi");
+    TEST_CHECK(fakes.stampTime == "HH:mm");
+
+    // The scene going away closes what it opened, and only that.
+    popups.setHovered(BarPopupKind::Clock, &otherScene, frame, *bar.widget, true);
+    popups.closeOwnedBy(&scene);
+    TEST_CHECK(!popups.isOpen(BarPopupKind::Weather));
+    TEST_CHECK(popups.isOpen(BarPopupKind::Clock));
+
+    // clickToShow: open popups close and hovering opens nothing.
+    popups.setOptions(
+        BarPopupOptions::fromJson(nlohmann::json::parse(R"({"bar": {"tooltips": {"clickToShow": true}}})"))
+    );
+    TEST_CHECK(!popups.isOpen(BarPopupKind::Clock));
+    TEST_CHECK(!popups.polling());
+    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
+    TEST_CHECK(!popups.isOpen(BarPopupKind::Battery));
+
+    // Without sources the popups show the QML's defaults.
+    BarPopups empty(appearance, nullptr, nullptr, BarPopupSources{});
+    empty.setHovered(BarPopupKind::Resources, &scene, frame, *bar.widget, true);
+    TEST_CHECK(empty.resources().data() == ii::bar::ResourcesPopupData{});
+  }
+
+  void geometryCase(gl_test::Harness& harness) {
+    const Appearance appearance;
+    Fakes fakes;
+    fakes.battery = {.chargeState = 2, .energyRate = 10.0, .timeToEmpty = 3600, .timeToFull = 0, .health = 95.0};
+    // A render context but no Wayland connection: measured and placed, not shown.
+    BarPopups popups(appearance, nullptr, &harness.context, fakes.sources());
+    Bar bar;
+    const int scene = 0;
+    const ii::bar::BarPopupFrame frame = popups.frameFor(nullptr, ii::bar::BarOptions{}, 1920.0F);
+    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, true);
+    const auto& placement = popups.battery().host().placement();
+    TEST_CHECK(placement.has_value());
+    // StyledPopup.qml: under the bar, the card centred on the widget (at 1100..1140) less one elevation margin.
+    TEST_CHECK(placement->marginTop == 40);
+    TEST_CHECK(placement->cardWidth > 100.0F);
+    TEST_NEAR(
+        static_cast<float>(placement->marginLeft), std::round(1100.0F + (40.0F - placement->cardWidth) / 2.0F), 0.5F
+    );
+    TEST_CHECK(placement->width == static_cast<std::uint32_t>(std::ceil(placement->cardWidth + 20.0F)));
+
+    // A bottom bar opens the popup above it.
+    ii::bar::BarOptions bottom;
+    bottom.bottom = true;
+    popups.setHovered(BarPopupKind::Battery, &scene, frame, *bar.widget, false);
+    popups.setHovered(BarPopupKind::Battery, &scene, popups.frameFor(nullptr, bottom, 1920.0F), *bar.widget, true);
+    TEST_CHECK(popups.battery().host().placement()->marginBottom == 40);
+  }
+
+  void widgetsCase(gl_test::Harness& harness) {
+    // The clock popup reads the to-do list off the environment: point it somewhere empty.
+    TEST_CHECK(setenv("XDG_STATE_HOME", "/nonexistent-ii-popups-test", 1) == 0);
+    auto renderer = ii_test::makeRenderer(harness);
+    const Appearance appearance;
+    noctalia::core_bridge::WeatherStore weather;
+    ii::bar::BarWidgetServices services;
+    services.weather = &weather;
+    ii::bar::BarWidgets widgets(appearance, nullptr, services);
+    TEST_CHECK(widgets.setConfig(nlohmann::json::parse(R"({"bar": {"weather": {"enable": true}}})")));
+
+    auto scene = std::make_unique<ii::bar::BarScene>(appearance);
+    const ii::bar::BarOptions options;
+    const auto populate = [&] {
+      widgets.populate(
+          ii::bar::BarPanel::SceneContext{
+              .output = nullptr, .slots = scene->slots(), .options = options, .outputWidth = 1920.0F, .created = false
+          }
+      );
+      scene->configure(renderer, options, 1920.0F, 1920.0F);
+    };
+    populate();
+    const ii::bar::BarSlots slots = scene->slots();
+
+    ii::bar::ClockWidget* clock = nullptr;
+    for (const auto& item : slots.rightCenter->items()) {
+      clock = clock != nullptr ? clock : dynamic_cast<ii::bar::ClockWidget*>(item.get());
+    }
+    ii::bar::ResourcesWidget* resources = nullptr;
+    for (const auto& item : slots.leftCenter->items()) {
+      resources = resources != nullptr ? resources : dynamic_cast<ii::bar::ResourcesWidget*>(item.get());
+    }
+    TEST_CHECK(clock != nullptr && resources != nullptr);
+
+    // Hovering a widget opens its popup; leaving closes it.
+    clock->dispatchEnter(2.0F, 2.0F);
+    TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Clock));
+    TEST_CHECK(widgets.popups().clock().data().todos == "No pending tasks");
+    TEST_CHECK(!widgets.popups().clock().data().uptime.empty());
+    clock->dispatchLeave();
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Clock));
+    resources->dispatchEnter(2.0F, 2.0F);
+    TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Resources));
+    // No monitor: ResourceUsage's defaults.
+    TEST_CHECK(widgets.popups().resources().data() == ii::bar::ResourcesPopupData{});
+    resources->dispatchLeave();
+
+    // The weather popup reads the store: closed, so the seeds.
+    ii::bar::WeatherBar* weatherBar = nullptr;
+    std::vector<Node*> stack{slots.right};
+    while (!stack.empty() && weatherBar == nullptr) {
+      Node* node = stack.back();
+      stack.pop_back();
+      weatherBar = dynamic_cast<ii::bar::WeatherBar*>(node);
+      for (const auto& child : node->children()) {
+        stack.push_back(child.get());
+      }
+    }
+    TEST_CHECK(weatherBar != nullptr);
+    weatherBar->dispatchEnter(2.0F, 2.0F);
+    TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Weather));
+    TEST_CHECK(widgets.popups().weather().data().temp == "--°");
+    widgets.onWeatherChanged();
+    TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Weather));
+
+    // The scene going away with a popup open closes it.
+    scene.reset();
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Weather));
+
+    // clickToShow: the clock's hover stays silent.
+    scene = std::make_unique<ii::bar::BarScene>(appearance);
+    TEST_CHECK(widgets.setConfig(nlohmann::json::parse(R"({"bar": {"tooltips": {"clickToShow": true}}})")));
+    populate();
+    for (const auto& item : scene->slots().rightCenter->items()) {
+      if (auto* widget = dynamic_cast<ii::bar::ClockWidget*>(item.get()); widget != nullptr) {
+        widget->dispatchEnter(2.0F, 2.0F);
+      }
+    }
+    TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Clock));
+    unsetenv("XDG_STATE_HOME");
+  }
+
+} // namespace
+
+int main() {
+  optionsCase();
+  hoverCase();
+  gl_test::Harness harness;
+  if (!harness.init()) {
+    return gl_test::unavailable();
+  }
+  geometryCase(harness);
+  widgetsCase(harness);
+  return 0;
+}

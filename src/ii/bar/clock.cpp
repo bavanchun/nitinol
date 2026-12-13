@@ -92,6 +92,16 @@ namespace ii::bar {
     m_date = static_cast<kit::StyledText*>(addChild(make(static_cast<float>(tokens::font_px::small))));
     m_dot->setText("\xE2\x80\xA2"); // U+2022 bullet
     setFlexGrow(1.0F);
+    setOnEnter([this](const PointerData&) {
+      if (m_hoverPopup && m_onHoverChanged) {
+        m_onHoverChanged(true);
+      }
+    });
+    setOnLeave([this] {
+      if (m_hoverPopup && m_onHoverChanged) {
+        m_onHoverChanged(false);
+      }
+    });
     m_subscription = source.subscribe([this](const ClockTexts& texts) { apply(texts); });
     // The first subscriber primes the source, which may have published before this widget could hear it.
     apply(source.texts());

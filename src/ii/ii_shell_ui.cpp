@@ -15,6 +15,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <utility>
 
 namespace ii {
 
@@ -35,7 +36,9 @@ namespace ii {
 
   } // namespace
 
-  // The legacy bar relinquishes these names; workspaceNumber remains owned by GlobalStates in qs.
+  // The legacy bar relinquishes these names; workspaceNumber remains owned by GlobalStates in qs, which pushes the
+  // resulting superDown. Hyprland delivers a shortcut to every client that registered its name, so a name held by
+  // both processes would act twice per key press.
   const std::array<IiShellUi::ShortcutBinding, 3> IiShellUi::kBindings{{
       {"barToggle", "Toggles bar on press", &IiShellUi::onBarToggleShortcut},
       {"barOpen", "Opens bar on press", &IiShellUi::onBarOpenShortcut},
@@ -52,6 +55,11 @@ namespace ii {
       m_barEnabled = m_services.config->config().ii.bar.enabled;
       m_services.config->addReloadCallback([this] { onNitinolConfigReloaded(); }, "ii-bar");
     }
+    if (auto* state = m_services.legacyState; state != nullptr) {
+      m_legacyLocked = state->screenLocked();
+      m_legacySubscription = state->subscribe([this](LegacyKey key) { onLegacyStateChanged(key); });
+    }
+    syncBarActionHandler();
     syncBar();
 
     m_shortcuts = services.shortcuts;
@@ -73,19 +81,66 @@ namespace ii {
 
   void IiShellUi::onBarToggleShortcut(const ShortcutEvent& event) {
     if (event.action == ShortcutAction::Pressed) {
-      setBarOpen(!m_barOpen);
+      onBarAction(LegacyBarAction::Toggle);
     }
   }
 
   void IiShellUi::onBarOpenShortcut(const ShortcutEvent& event) {
     if (event.action == ShortcutAction::Pressed) {
-      setBarOpen(true);
+      onBarAction(LegacyBarAction::Open);
     }
   }
 
   void IiShellUi::onBarCloseShortcut(const ShortcutEvent& event) {
     if (event.action == ShortcutAction::Pressed) {
+      onBarAction(LegacyBarAction::Close);
+    }
+  }
+
+  void IiShellUi::onBarAction(LegacyBarAction action) {
+    switch (action) {
+    case LegacyBarAction::Toggle:
+      setBarOpen(!m_barOpen);
+      return;
+    case LegacyBarAction::Open:
+      setBarOpen(true);
+      return;
+    case LegacyBarAction::Close:
       setBarOpen(false);
+      return;
+    }
+  }
+
+  void IiShellUi::syncBarActionHandler() {
+    auto* state = m_services.legacyState;
+    const bool serve = state != nullptr && m_barEnabled && !m_shutDown;
+    if (state == nullptr || serve == m_barActionHandlerSet) {
+      return;
+    }
+    m_barActionHandlerSet = serve;
+    state->setBarActionHandler(
+        serve ? LegacyState::BarActionHandler([this](LegacyBarAction action) { onBarAction(action); }) : nullptr
+    );
+  }
+
+  void IiShellUi::onLegacyStateChanged(LegacyKey key) {
+    const auto& state = *m_services.legacyState;
+    switch (key) {
+    case LegacyKey::ScreenLocked:
+      if (state.screenLocked() != m_legacyLocked) {
+        m_legacyLocked = state.screenLocked();
+        syncBar();
+      }
+      return;
+    case LegacyKey::SuperDown:
+      setSuperDown(state.superDown());
+      return;
+    case LegacyKey::SuperReleaseMightTrigger:
+      // Workspaces.qml stops its timer on any change of the flag, not only when it turns true.
+      setSuperReleaseMightTrigger();
+      return;
+    default:
+      return;
     }
   }
 
@@ -121,10 +176,10 @@ namespace ii {
     }
   }
 
-  void IiShellUi::setOverviewToggle(std::function<void()> toggle) {
-    m_overviewToggle = std::move(toggle);
-    if (m_widgets != nullptr) {
-      m_widgets->setOnToggleOverview(m_overviewToggle);
+  void IiShellUi::toggleOverview() {
+    if (m_services.legacyPanels != nullptr) {
+      // A launch failure is logged by the proxy.
+      (void)m_services.legacyPanels->request(LegacyPanel::Search, PanelIntent::Toggle);
     }
   }
 
@@ -137,6 +192,7 @@ namespace ii {
     }
     m_barEnabled = enabled;
     kLog.info("ii bar {}", enabled ? "enabled" : "disabled");
+    syncBarActionHandler();
     syncBar();
   }
 
@@ -226,10 +282,10 @@ namespace ii {
         .weather = m_services.endWeather,
         .legacyShellDir = {},
         .distroIcon = readDistroIcon(),
+        .wayland = m_services.wayland,
+        .renderContext = m_services.renderContext,
     };
     services.tray = m_services.tray;
-    services.wayland = m_services.wayland;
-    services.renderContext = m_services.renderContext;
     services.setTrayPinnedItems = [this](const std::vector<std::string>& pinned) {
       auto* store = m_services.endConfig;
       if (store == nullptr || !store->isOpen()) {
@@ -288,7 +344,7 @@ namespace ii {
         m_compositorView = std::make_unique<bar::PlatformCompositorView>(*m_services.compositor);
       }
       m_widgets = std::make_unique<bar::BarWidgets>(m_appearance, m_compositorView.get(), widgetServices());
-      m_widgets->setOnToggleOverview(m_overviewToggle);
+      m_widgets->setOnToggleOverview([this] { toggleOverview(); });
       m_widgets->setRelayoutRequest([this] {
         if (m_bar != nullptr) {
           m_bar->rebuild();
@@ -302,7 +358,7 @@ namespace ii {
       // Brings in the options, and the translations the widgets will use, before the first surface.
       applyEndConfig();
     }
-    m_bar->setActive(m_barOpen && !m_locked);
+    m_bar->setActive(m_barOpen && !screenLocked());
     m_bar->syncOutputs();
   }
 
@@ -314,6 +370,10 @@ namespace ii {
     m_widgets.reset();
     m_compositorView.reset();
     syncWeather();
+    syncBarActionHandler();
+    if (m_legacySubscription != 0) {
+      m_services.legacyState->unsubscribe(std::exchange(m_legacySubscription, 0));
+    }
     if (m_shortcuts == nullptr) {
       return;
     }
