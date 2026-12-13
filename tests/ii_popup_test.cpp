@@ -77,6 +77,26 @@ namespace {
     TEST_CHECK(right.marginRight == 46);
   }
 
+  void outputBoundCase() {
+    // Content far larger than the output: the window stays within the output less the bar, the card fills it.
+    PopupBarLayout bar{300.0F, 200.0F};
+    const PopupTarget target{.x = 100.0F, .y = 0.0F, .width = 20.0F, .height = 20.0F};
+    const PopupPlacement huge = ii::kit::placePopup(bar, target, 1.0e6F, 1.0e6F, 8.0F);
+    TEST_CHECK(huge.width <= 300U && huge.width >= 299U);
+    TEST_CHECK(huge.height <= 160U && huge.height >= 159U);
+    TEST_CHECK(huge.marginLeft == 0 && huge.marginTop == 40);
+    TEST_NEAR(huge.cardWidth, 300.0F - 20.0F - 8.0F, 0.0F);
+    TEST_NEAR(huge.cardHeight, 160.0F - 20.0F - 8.0F, 0.0F);
+    // A vertical bar takes its width off the side instead.
+    bar.vertical = true;
+    const PopupPlacement beside = ii::kit::placePopup(bar, target, 1.0e6F, 1.0e6F);
+    TEST_NEAR(beside.cardWidth, 300.0F - 46.0F - 20.0F, 0.0F);
+    TEST_NEAR(beside.cardHeight, 200.0F - 20.0F, 0.0F);
+    // An output of unknown size bounds nothing; content that fits is unchanged.
+    TEST_NEAR(ii::kit::placePopup(PopupBarLayout{0.0F, 0.0F}, target, 500.0F, 400.0F).cardWidth, 520.0F, 0.0F);
+    TEST_NEAR(ii::kit::placePopup(PopupBarLayout{1920.0F, 1080.0F}, target, 500.0F, 400.0F).cardHeight, 420.0F, 0.0F);
+  }
+
   void backgroundMarginCase() {
     // Extra room on the sides that do not touch the bar: the card moves clear of it and the window grows.
     const PopupTarget target{.x = 100.0F, .y = 0.0F, .width = 40.0F, .height = 40.0F};
@@ -129,6 +149,7 @@ int main() {
   horizontalCase();
   boundsCase();
   verticalCase();
+  outputBoundCase();
   backgroundMarginCase();
   gl_test::Harness harness;
   if (!harness.init()) {

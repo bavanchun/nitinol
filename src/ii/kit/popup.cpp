@@ -23,6 +23,14 @@ namespace ii::kit {
       return static_cast<std::int32_t>(std::lround(bounded));
     }
     float finiteNonnegative(float value) { return std::isfinite(value) ? std::max(value, 0.0F) : 0.0F; }
+    // The longest a card may be along an output dimension of `output` once `reserved` is taken; unbounded when the
+    // output size is not known.
+    float cardLimit(float output, float reserved) {
+      if (!std::isfinite(output) || output <= 0.0F) {
+        return std::numeric_limits<float>::max();
+      }
+      return std::max(2.0F * PopupCard::kPadding, std::floor(output) - reserved);
+    }
     float constrain(float margin, float extent, float output) {
       margin = finiteNonnegative(margin);
       if (!std::isfinite(output)) return 0.0F;
@@ -35,9 +43,18 @@ namespace ii::kit {
       float backgroundMargin
   ) {
     const float elevation = tokens::sizes::elevationMargin;
-    const float cardWidth = finiteNonnegative(contentWidth) + 2.0F * PopupCard::kPadding;
-    const float cardHeight = finiteNonnegative(contentHeight) + 2.0F * PopupCard::kPadding;
     backgroundMargin = finiteNonnegative(backgroundMargin);
+    // Unlike end-4, the window never outgrows the output (the bar's side less): the card clips what does not fit.
+    const float barWidth = bar.vertical ? finiteNonnegative(bar.verticalBarWidth) : 0.0F;
+    const float barHeight = bar.vertical ? 0.0F : finiteNonnegative(bar.barHeight);
+    const float cardWidth = std::min(
+        finiteNonnegative(contentWidth) + 2.0F * PopupCard::kPadding,
+        cardLimit(bar.outputWidth, barWidth + 2.0F * elevation + backgroundMargin)
+    );
+    const float cardHeight = std::min(
+        finiteNonnegative(contentHeight) + 2.0F * PopupCard::kPadding,
+        cardLimit(bar.outputHeight, barHeight + 2.0F * elevation + backgroundMargin)
+    );
 
     // `anchors.left`, `.right`, `.top`, `.bottom` of the QML window.
     const bool left = !bar.vertical || !bar.bottom;
@@ -83,6 +100,8 @@ namespace ii::kit {
   PopupCard::PopupCard(const Appearance& appearance) : m_appearance(appearance) {
     m_shadow = static_cast<BoxShadowNode*>(addChild(std::make_unique<BoxShadowNode>()));
     m_card = static_cast<RectNode*>(addChild(std::make_unique<RectNode>()));
+    // Content larger than the output-bounded card is cut at its edge.
+    m_card->setClipChildren(true);
   }
 
   void PopupCard::setContent(std::unique_ptr<Node> content, const PopupPlacement& placement) {
