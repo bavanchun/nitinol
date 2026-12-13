@@ -199,6 +199,18 @@ namespace ii::bar {
       UiPhaseScope layoutPhase(UiPhase::Layout);
       configureScene(instance, width, created);
     }
+    if (m_geometryObserver) {
+      const SurfaceSpec& spec = instance.appliedSpec;
+      float originY = 0.0F;
+      const bool bottomOnly =
+          (spec.anchor & LayerShellAnchor::Bottom) != 0 && (spec.anchor & LayerShellAnchor::Top) == 0;
+      if (const WaylandOutput* info = findOutput(m_wayland, instance.output); bottomOnly && info != nullptr) {
+        originY = static_cast<float>(info->effectiveLogicalHeight())
+            - static_cast<float>(instance.surface->height())
+            - static_cast<float>(spec.marginBottom);
+      }
+      m_geometryObserver(instance.scene->slots(), 0.0F, originY);
+    }
   }
 
   void BarPanel::configureScene(Instance& instance, float width, bool created) {

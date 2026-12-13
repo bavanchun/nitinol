@@ -51,6 +51,11 @@ namespace ii::bar {
     // it was populated, and on every change after that. Widgets that poll stop while their bar is hidden.
     using SceneVisibilityObserver = std::function<void(const BarSlots& slots, bool hidden)>;
 
+    // Told after every frame preparation of a scene, with where the scene's top-left corner sits on the output
+    // (computed from the anchors and margins, so it assumes no other exclusive zone pushes the bar). Debug hook for
+    // the golden captures; unset, it costs nothing.
+    using SceneGeometryObserver = std::function<void(const BarSlots& slots, float originX, float originY)>;
+
     BarPanel(WaylandConnection& wayland, RenderContext* renderContext, const kit::Appearance& appearance);
     BarPanel(WaylandConnection&, RenderContext*, kit::Appearance&&) = delete;
     BarPanel(WaylandConnection&, RenderContext*, const kit::Appearance&&) = delete;
@@ -79,6 +84,7 @@ namespace ii::bar {
 
     void setScenePopulator(ScenePopulator populator) { m_populator = std::move(populator); }
     void setSceneVisibilityObserver(SceneVisibilityObserver observer) { m_visibilityObserver = std::move(observer); }
+    void setSceneGeometryObserver(SceneGeometryObserver observer) { m_geometryObserver = std::move(observer); }
 
     void requestRedraw();
     void requestLayout();
@@ -126,6 +132,7 @@ namespace ii::bar {
     BarOptions m_options;
     ScenePopulator m_populator;
     SceneVisibilityObserver m_visibilityObserver;
+    SceneGeometryObserver m_geometryObserver;
     bool m_active = false;
     bool m_superShow = false;
     Timer m_superTimer;

@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "core_bridge/config_store.h"
 #include "core_bridge/weather_store.h"
+#include "ii/bar/golden_geometry.h"
 #include "ii/kit/translation.h"
 #include "ii/legacy_panel_proxy.h"
 #include "shell/wayland/hyprland/global_shortcuts.h"
@@ -356,6 +357,11 @@ namespace ii {
       m_bar->setSceneVisibilityObserver([this](const bar::BarSlots& slots, bool hidden) {
         m_widgets->setSceneHidden(slots, hidden);
       });
+      if (bar::goldenGeometryEnabled()) {
+        m_bar->setSceneGeometryObserver([this](const bar::BarSlots& slots, float originX, float originY) {
+          m_widgets->reportGeometry(slots, originX, originY);
+        });
+      }
       // Brings in the options, and the translations the widgets will use, before the first surface.
       applyEndConfig();
     }

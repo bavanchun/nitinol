@@ -146,6 +146,11 @@ namespace ii::bar {
     void populate(const BarPanel::SceneContext& context);
     // The scene's bar slid out of view (auto-hide) or back: its polling widgets stop or resume.
     void setSceneHidden(const BarSlots& slots, bool hidden);
+    // Writes the rect of every shown widget of the scene that moved or resized since the last call, as
+    // `NITINOL_GEOM <widget> x y w h` on stderr (golden_geometry.h); (originX, originY) is the scene's place on the
+    // output. Names: left_sidebar_button, active_window, resources, media, workspaces, clock, util_buttons, battery,
+    // weather, sys_tray, right_sidebar_button, xkb, notif_count. For NITINOL_GOLDEN_GEOM=1 runs only.
+    void reportGeometry(const BarSlots& slots, float originX, float originY) const;
 
     // The compositor's workspaces, windows or focus changed.
     void onCompositorChanged();
