@@ -1,15 +1,33 @@
 #include "ii/bar/bar_widgets.h"
 
+#include "compositors/compositor_platform.h"
+#include "core/log.h"
+#include "core_bridge/weather_store.h"
+#include "dbus/mpris/mpris_service.h"
 #include "ii/bar/active_window.h"
+#include "ii/bar/right_sidebar_button.h"
 #include "ii/bar/workspaces.h"
+#include "ii/kit/bar_group.h"
+#include "ii/kit/tokens.h"
+#include "ii/kit/translation.h"
+#include "system/process.h"
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 namespace ii::bar {
 
   namespace {
+
+    constexpr Logger kLog("ii-bar");
+
+    // Appearance.rounding.screenRounding: the side sections' margins at the screen's edges.
+    constexpr float kScreenRounding = static_cast<float>(tokens::rounding::screenRounding);
+    // BarContent.qml's weather Loader: Layout.leftMargin.
+    constexpr float kWeatherMargin = 4.0F;
 
     template <typename Widget> Widget* findIn(const std::vector<std::unique_ptr<Node>>& nodes) {
       for (const auto& node : nodes) {
@@ -20,16 +38,135 @@ namespace ii::bar {
       return nullptr;
     }
 
+    template <typename Widget> Widget* addTo(Node& parent, std::unique_ptr<Widget> widget) {
+      return static_cast<Widget*>(parent.addChild(std::move(widget)));
+    }
+
+    template <typename Widget> Widget* addTo(kit::BarGroup& group, std::unique_ptr<Widget> widget) {
+      return static_cast<Widget*>(group.addItem(std::move(widget)));
+    }
+
+    // BarContent.qml's right section, a right-to-left RowLayout: the right sidebar button at the right end,
+    // screenRounding in, and the weather group at the left end, 4 px in, both centred on the bar. It fills the slot it
+    // is in. (SysTray, between them, is a later step.)
+    class RightSection final : public Node {
+    public:
+      RightSection(std::unique_ptr<kit::BarGroup> weather, std::unique_ptr<RightSidebarButton> button) {
+        m_weather = addTo(*this, std::move(weather));
+        m_button = addTo(*this, std::move(button));
+      }
+
+      [[nodiscard]] kit::BarGroup& weather() const noexcept { return *m_weather; }
+      [[nodiscard]] RightSidebarButton& button() const noexcept { return *m_button; }
+
+    protected:
+      void doLayout(Renderer& renderer) override {
+        const Node* slot = parent();
+        const float width = slot != nullptr ? slot->width() : 0.0F;
+        const float height = slot != nullptr ? slot->height() : tokens::sizes::baseBarHeight;
+        setPosition(0.0F, 0.0F);
+        setSize(width, height);
+        const auto unconstrained = LayoutConstraints::unconstrained();
+        if (m_button->visible()) {
+          const LayoutSize size = m_button->measure(renderer, unconstrained);
+          m_button->arrange(
+              renderer,
+              LayoutRect{
+                  .x = width - kScreenRounding - size.width,
+                  .y = (height - size.height) / 2.0F,
+                  .width = size.width,
+                  .height = size.height,
+              }
+          );
+        }
+        if (m_weather->visible()) {
+          const LayoutSize size = m_weather->measure(renderer, unconstrained);
+          m_weather->arrange(
+              renderer,
+              LayoutRect{
+                  .x = kWeatherMargin,
+                  .y = (height - size.height) / 2.0F,
+                  .width = size.width,
+                  .height = size.height,
+              }
+          );
+        }
+      }
+
+    private:
+      kit::BarGroup* m_weather = nullptr;
+      RightSidebarButton* m_button = nullptr;
+    };
+
   } // namespace
 
-  BarWidgets::BarWidgets(const kit::Appearance& appearance, CompositorView* view)
-      : m_appearance(appearance), m_compositor(view) {}
+  // The widgets of one scene, and its subscription to the service changes. It lives in the scene (an invisible child
+  // of the left section), so the subscription ends with the scene.
+  class BarSceneHub final : public Node {
+  public:
+    BarSceneHub() {
+      setVisible(false);
+      setParticipatesInLayout(false);
+      setHitTestVisible(false);
+    }
 
-  BarWidgets::~BarWidgets() = default;
+    LeftSidebarButton* leftButton = nullptr;
+    ActiveWindow* activeWindow = nullptr;
+    ResourcesWidget* resources = nullptr;
+    MediaWidget* media = nullptr;
+    Workspaces* workspaces = nullptr;
+    ClockWidget* clock = nullptr;
+    UtilButtons* utilButtons = nullptr;
+    BatteryWidget* battery = nullptr;
+    kit::BarGroup* weatherGroup = nullptr;
+    WeatherBar* weather = nullptr;
+    RightSidebarButton* rightButton = nullptr;
+    Feed<BarEvent>::Subscription subscription;
+  };
+
+  BarWidgets::BarWidgets(const kit::Appearance& appearance, CompositorView* view, BarWidgetServices services)
+      : m_appearance(appearance), m_services(std::move(services)), m_compositor(view) {
+    if (m_services.mpris != nullptr && m_services.panels != nullptr) {
+      m_media = std::make_unique<MprisMedia>(*m_services.mpris, *m_services.panels);
+      m_mprisListener = m_services.mpris->addChangeListener([this] { onMediaChanged(); });
+    }
+    if (m_services.keyboard != nullptr) {
+      m_xkb = std::make_unique<CompositorXkbSource>(*m_services.keyboard);
+    }
+    m_utilities = std::make_unique<SystemUtilBackend>(
+        SystemUtilBackend::serviceFor(
+            m_services.panels, m_services.audio, m_services.powerProfiles,
+            [this] { return m_appearance.m3colors().darkmode; }
+        ),
+        m_services.legacyShellDir
+    );
+    if (m_services.legacyState != nullptr) {
+      m_legacySubscription = m_services.legacyState->subscribe([this](LegacyKey key) { onLegacyStateChanged(key); });
+    }
+    m_leftSidebarIcon = resolveLeftSidebarIcon();
+  }
+
+  BarWidgets::~BarWidgets() {
+    if (m_mprisListener.has_value() && m_services.mpris != nullptr) {
+      m_services.mpris->removeChangeListener(*m_mprisListener);
+    }
+    if (m_legacySubscription.has_value() && m_services.legacyState != nullptr) {
+      m_services.legacyState->unsubscribe(*m_legacySubscription);
+    }
+  }
 
   bool BarWidgets::setConfig(const nlohmann::json& root) {
     const BarOptions bar = BarOptions::fromJson(root);
-    const WorkspaceOptions workspaces = WorkspaceOptions::fromJson(root);
+    const Options next{
+        .workspaces = WorkspaceOptions::fromJson(root),
+        .battery = BatteryOptions::fromJson(root),
+        .resources = ResourcesOptions::fromJson(root),
+        .media = MediaOptions::fromJson(root),
+        .notifications = NotifCountOptions::fromJson(root),
+        .utilButtons = UtilButtonsOptions::fromJson(root),
+        .weather = WeatherOptions::fromJson(root),
+        .leftSidebar = LeftSidebarButtonOptions::fromJson(root),
+    };
 
     m_clock.setOptions(ClockOptions::fromJson(root));
     m_superEnabled = bar.autoHide.showWhenPressingSuper;
@@ -39,42 +176,230 @@ namespace ii::bar {
       setSuperHeld(false);
     }
 
-    const bool changed = !(workspaces == m_workspaces);
-    m_workspaces = workspaces;
+    const bool changed = !(next == m_options);
+    const bool iconChanged = !(next.leftSidebar == m_options.leftSidebar);
+    m_options = next;
+    if (iconChanged) {
+      m_leftSidebarIcon = resolveLeftSidebarIcon();
+    }
     return changed;
+  }
+
+  std::string BarWidgets::resolveLeftSidebarIcon() const {
+    const std::string name = leftSidebarIconName(m_options.leftSidebar, m_services.distroIcon);
+    const std::filesystem::path path = findBarIcon(name, defaultBarIconDirectories());
+    if (path.empty()) {
+      kLog.warn("bar icon {} not found", name);
+    }
+    return path.string();
+  }
+
+  BarSceneHub& BarWidgets::build(const BarSlots& slots, wl_output* output) {
+    const kit::Appearance& appearance = m_appearance;
+    auto* hub = addTo(*slots.left, std::make_unique<BarSceneHub>());
+
+    // The left section.
+    hub->leftButton =
+        addTo(*slots.left, std::make_unique<LeftSidebarButton>(appearance, m_options.leftSidebar, m_leftSidebarIcon));
+    hub->leftButton->setOnToggle([this] { toggleSidebar(LegacyPanel::SidebarLeft); });
+    hub->leftButton->setOpen(sidebarOpen(LegacyKey::SidebarLeftOpen));
+    hub->activeWindow = addTo(*slots.left, std::make_unique<ActiveWindow>(appearance, m_compositor, output));
+
+    // The left centre group.
+    hub->resources =
+        addTo(*slots.leftCenter, std::make_unique<ResourcesWidget>(appearance, m_options.resources, [this] {
+          return ResourcesData{
+              .reading = resourceReadingFrom(m_services.systemMonitor).value_or(ResourceReading{}),
+              .mediaTitle = m_media != nullptr ? m_media->trackTitle() : std::nullopt,
+          };
+        }));
+    hub->media = addTo(
+        *slots.leftCenter,
+        std::make_unique<MediaWidget>(
+            appearance, m_options.media, m_media != nullptr ? m_media->backend() : MediaBackend{}
+        )
+    );
+
+    // The middle group.
+    hub->workspaces = addTo(
+        *slots.middleCenter,
+        std::make_unique<Workspaces>(
+            appearance, m_compositor, output, m_options.workspaces,
+            [this](const std::string& appId, int size) { return m_icons.pathFor(appId, size); }
+        )
+    );
+
+    // The right centre group.
+    hub->clock = addTo(*slots.rightCenter, std::make_unique<ClockWidget>(appearance, m_clock));
+    hub->utilButtons = addTo(
+        *slots.rightCenter, std::make_unique<UtilButtons>(appearance, m_options.utilButtons, m_utilities->backend())
+    );
+    hub->battery = addTo(*slots.rightCenter, std::make_unique<BatteryWidget>(appearance, m_options.battery, [this] {
+      return m_services.upower != nullptr ? batteryReadingFrom(*m_services.upower) : BatteryReading{};
+    }));
+
+    // The right section.
+    auto weatherGroup = std::make_unique<kit::BarGroup>(appearance);
+    hub->weather = addTo(*weatherGroup, std::make_unique<WeatherBar>(appearance, m_options.weather, [this] {
+      return m_services.weather != nullptr ? weatherReadingFrom(*m_services.weather) : WeatherReading{};
+    }));
+    hub->weather->setOnRefresh([this] { refreshWeather(); });
+    auto rightButton = std::make_unique<RightSidebarButton>(
+        appearance,
+        std::make_unique<XkbIndicator>(appearance, [this] { return m_xkb != nullptr ? m_xkb->read() : XkbState{}; }),
+        std::make_unique<NotifCount>(appearance, m_options.notifications, [this] {
+          return m_services.legacyState != nullptr ? notifStateFrom(*m_services.legacyState) : NotifState{};
+        })
+    );
+    rightButton->setOnToggle([this] { toggleSidebar(LegacyPanel::SidebarRight); });
+    rightButton->setOpen(sidebarOpen(LegacyKey::SidebarRightOpen));
+    auto* section =
+        addTo(*slots.right, std::make_unique<RightSection>(std::move(weatherGroup), std::move(rightButton)));
+    hub->weatherGroup = &section->weather();
+    hub->rightButton = &section->button();
+
+    hub->subscription = m_events.subscribe([this, hub](const BarEvent& event) { dispatch(*hub, event); });
+    return *hub;
   }
 
   void BarWidgets::populate(const BarPanel::SceneContext& context) {
     const BarSlots& slots = context.slots;
+    BarSceneHub* hub = findIn<BarSceneHub>(slots.left->children());
+    if (hub == nullptr) {
+      hub = &build(slots, context.output);
+    }
+
     const ShortenedForm form = shortenedFormFor(context.outputWidth);
+    const bool verbose = context.options.verbose;
+    const float barHeight = metricsFor(context.options).barHeight;
 
-    if (context.created) {
-      auto activeWindow = std::make_unique<ActiveWindow>(m_appearance, m_compositor, context.output);
-      slots.left->addChild(std::move(activeWindow));
+    // Left: the sidebar button screenRounding in; the active window 10 px after it, or after the rounding without it.
+    hub->leftButton->setOptions(m_options.leftSidebar, m_leftSidebarIcon);
+    hub->leftButton->setPosition(kScreenRounding, (barHeight - LeftSidebarButton::kSize) / 2.0F);
+    hub->activeWindow->setLeftMargin(
+        ActiveWindow::kLeftMargin + kScreenRounding + (hub->leftButton->shown() ? LeftSidebarButton::kSize : 0.0F)
+    );
+    hub->activeWindow->setShown(form == ShortenedForm::None);
 
-      auto workspaces = std::make_unique<Workspaces>(
-          m_appearance, m_compositor, context.output, m_workspaces,
-          [this](const std::string& appId, int size) { return m_icons.pathFor(appId, size); }
-      );
-      slots.middleCenter->addItem(std::move(workspaces));
+    hub->resources->setOptions(m_options.resources);
+    hub->resources->setShortenedForm(form);
+    hub->media->setOptions(m_options.media);
+    hub->media->setShortenedForm(form);
 
-      slots.rightCenter->addItem(std::make_unique<ClockWidget>(m_appearance, m_clock));
+    hub->workspaces->setOptions(m_options.workspaces);
+    hub->workspaces->setSuperHeld(m_superHeld);
+    hub->workspaces->setOnToggleOverview(m_toggleOverview);
+
+    hub->clock->setShowDate(verbose && form != ShortenedForm::HellaShortened);
+    hub->utilButtons->setOptions(m_options.utilButtons);
+    hub->utilButtons->setVisible(verbose && form == ShortenedForm::None);
+    hub->battery->setOptions(m_options.battery);
+    hub->battery->setShortenedForm(form);
+
+    hub->weatherGroup->setVisible(m_options.weather.enable);
+    hub->weatherGroup->setBorderless(context.options.borderless);
+    hub->weather->setOptions(m_options.weather);
+    hub->rightButton->notifications().setOptions(m_options.notifications);
+    hub->rightButton->indicatorsChanged();
+  }
+
+  void BarWidgets::setSceneHidden(const BarSlots& slots, bool hidden) {
+    if (slots.left == nullptr) {
+      return;
     }
-
-    if (auto* activeWindow = findIn<ActiveWindow>(slots.left->children()); activeWindow != nullptr) {
-      activeWindow->setShown(form == ShortenedForm::None);
-    }
-    if (auto* workspaces = findIn<Workspaces>(slots.middleCenter->items()); workspaces != nullptr) {
-      workspaces->setOptions(m_workspaces);
-      workspaces->setSuperHeld(m_superHeld);
-      workspaces->setOnToggleOverview(m_toggleOverview);
-    }
-    if (auto* clock = findIn<ClockWidget>(slots.rightCenter->items()); clock != nullptr) {
-      clock->setShowDate(context.options.verbose && form != ShortenedForm::HellaShortened);
+    if (BarSceneHub* hub = findIn<BarSceneHub>(slots.left->children()); hub != nullptr) {
+      hub->resources->setPollingEnabled(!hidden);
+      hub->media->setPollingEnabled(!hidden);
     }
   }
 
+  void BarWidgets::dispatch(BarSceneHub& hub, BarEvent event) const {
+    switch (event) {
+    case BarEvent::Power:
+      hub.battery->refresh();
+      return;
+    case BarEvent::Media:
+      hub.media->refresh();
+      hub.resources->refresh();
+      return;
+    case BarEvent::KeyboardLayout:
+      hub.rightButton->xkb().refresh();
+      hub.rightButton->indicatorsChanged();
+      return;
+    case BarEvent::Notifications:
+      hub.rightButton->notifications().refresh();
+      hub.rightButton->indicatorsChanged();
+      return;
+    case BarEvent::Sidebars:
+      hub.leftButton->setOpen(sidebarOpen(LegacyKey::SidebarLeftOpen));
+      hub.rightButton->setOpen(sidebarOpen(LegacyKey::SidebarRightOpen));
+      return;
+    case BarEvent::Utilities:
+      hub.utilButtons->refresh();
+      return;
+    case BarEvent::Weather:
+      hub.weather->refresh();
+      return;
+    }
+  }
+
+  void BarWidgets::publish(BarEvent event) { m_events.publish(event); }
+
   void BarWidgets::onCompositorChanged() { m_compositor.refresh(); }
+
+  void BarWidgets::onPowerChanged() { publish(BarEvent::Power); }
+
+  void BarWidgets::onKeyboardLayoutChanged() { publish(BarEvent::KeyboardLayout); }
+
+  void BarWidgets::onUtilitiesChanged() { publish(BarEvent::Utilities); }
+
+  void BarWidgets::onWeatherChanged() { publish(BarEvent::Weather); }
+
+  void BarWidgets::onMediaChanged() {
+    // MprisController follows every playback change; the widgets may be hidden or polling may be off.
+    if (m_media != nullptr) {
+      (void)m_media->state();
+    }
+    publish(BarEvent::Media);
+  }
+
+  void BarWidgets::onLegacyStateChanged(LegacyKey key) {
+    switch (key) {
+    case LegacyKey::NotifSilent:
+    case LegacyKey::NotifUnread:
+      publish(BarEvent::Notifications);
+      return;
+    case LegacyKey::SidebarLeftOpen:
+    case LegacyKey::SidebarRightOpen:
+      publish(BarEvent::Sidebars);
+      return;
+    default:
+      return;
+    }
+  }
+
+  bool BarWidgets::sidebarOpen(LegacyKey key) const {
+    return m_services.legacyState != nullptr && m_services.legacyState->flag(key);
+  }
+
+  void BarWidgets::toggleSidebar(LegacyPanel panel) const {
+    if (m_services.panels != nullptr) {
+      (void)m_services.panels->request(panel, PanelIntent::Toggle);
+    }
+  }
+
+  void BarWidgets::refreshWeather() {
+    // WeatherBar.qml: Weather.getData() and a notification that says so.
+    if (m_services.weather != nullptr) {
+      (void)m_services.weather->requestRefresh();
+    }
+    const std::vector<std::string> notify{
+        "notify-send", kit::tr("Weather"), kit::tr("Refreshing (manually triggered)"), "-a", "Shell",
+    };
+    if (!process::runAsync(notify)) {
+      kLog.warn("could not start notify-send");
+    }
+  }
 
   void BarWidgets::setSuperDown(bool down) {
     if (!m_superEnabled) {

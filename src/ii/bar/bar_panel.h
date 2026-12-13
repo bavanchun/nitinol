@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class RenderContext;
@@ -46,6 +47,10 @@ namespace ii::bar {
     // slots being measured, so widgets can be added on creation and kept in line with the options after.
     using ScenePopulator = std::function<void(const SceneContext& context)>;
 
+    // Told whether a scene's bar is out of view (slid away by auto-hide) or in view: once for each new scene, after
+    // it was populated, and on every change after that. Widgets that poll stop while their bar is hidden.
+    using SceneVisibilityObserver = std::function<void(const BarSlots& slots, bool hidden)>;
+
     BarPanel(WaylandConnection& wayland, RenderContext* renderContext, const kit::Appearance& appearance);
     BarPanel(WaylandConnection&, RenderContext*, kit::Appearance&&) = delete;
     BarPanel(WaylandConnection&, RenderContext*, const kit::Appearance&&) = delete;
@@ -73,6 +78,7 @@ namespace ii::bar {
     void rebuild();
 
     void setScenePopulator(ScenePopulator populator) { m_populator = std::move(populator); }
+    void setSceneVisibilityObserver(SceneVisibilityObserver observer) { m_visibilityObserver = std::move(observer); }
 
     void requestRedraw();
     void requestLayout();
@@ -93,6 +99,8 @@ namespace ii::bar {
       float builtWidth = 0.0F;
       bool hovered = false;
       bool hidden = false;
+      // What the visibility observer was last told about this scene; empty until it was told.
+      std::optional<bool> reportedHidden;
       bool relayout = false;
       SurfaceSpec appliedSpec;
       std::vector<BarRect> appliedRegion;
@@ -115,6 +123,7 @@ namespace ii::bar {
     const kit::Appearance& m_appearance;
     BarOptions m_options;
     ScenePopulator m_populator;
+    SceneVisibilityObserver m_visibilityObserver;
     bool m_active = false;
     bool m_superShow = false;
     Timer m_superTimer;

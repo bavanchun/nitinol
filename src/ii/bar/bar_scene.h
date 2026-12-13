@@ -13,7 +13,8 @@ class Renderer;
 namespace ii::bar {
 
   // Where the bar's widgets go: BarContent.qml's left section, its three centre groups and its right section.
-  // Every slot is empty until a widget is added to it; the nodes live as long as the scene.
+  // Every slot is empty until a widget is added to it; the nodes live as long as the scene. configure() arranges the
+  // groups and sizes the two sections, then lays the sections' children out, which place themselves in that room.
   struct BarSlots {
     Node* left = nullptr;
     kit::BarGroup* leftCenter = nullptr;

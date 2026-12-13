@@ -4,43 +4,130 @@
 #include "ii/bar/app_icon_locator.h"
 #include "ii/bar/bar_layout.h"
 #include "ii/bar/bar_panel.h"
+#include "ii/bar/battery.h"
 #include "ii/bar/clock.h"
 #include "ii/bar/compositor_feed.h"
 #include "ii/bar/compositor_model.h"
+#include "ii/bar/feed.h"
+#include "ii/bar/left_sidebar_button.h"
+#include "ii/bar/media.h"
+#include "ii/bar/notif_count.h"
+#include "ii/bar/resources.h"
+#include "ii/bar/util_buttons.h"
+#include "ii/bar/weather.h"
+#include "ii/bar/xkb.h"
 #include "ii/kit/appearance.h"
+#include "ii/legacy_panel_proxy.h"
+#include "ii/legacy_state.h"
 
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
+#include <string>
+
+class CompositorPlatform;
+class MprisService;
+class PipeWireService;
+class PowerProfilesService;
+class SystemMonitorService;
+class UPowerService;
+
+namespace noctalia::core_bridge {
+  class WeatherStore;
+}
 
 namespace ii::bar {
 
+  // The application's services the widgets read and act through. Any may be null: the widgets that need it then show
+  // their default state and their actions do nothing. They must outlive the BarWidgets.
+  struct BarWidgetServices {
+    UPowerService* upower = nullptr;
+    SystemMonitorService* systemMonitor = nullptr;
+    // The media widget needs both the player service and the panel proxy (its left click opens the media controls).
+    MprisService* mpris = nullptr;
+    PipeWireService* audio = nullptr;
+    PowerProfilesService* powerProfiles = nullptr;
+    // The keyboard layouts; the workspaces and windows come through the CompositorView.
+    const CompositorPlatform* keyboard = nullptr;
+    // What qs pushes: the notification count and the sidebars' open state.
+    LegacyState* legacyState = nullptr;
+    // The panels still in qs: the sidebars, the media controls, the on-screen keyboard and the region selector.
+    LegacyPanelProxy* panels = nullptr;
+    noctalia::core_bridge::WeatherStore* weather = nullptr;
+    // The legacy shell's directory (Quickshell.shellPath), where end-4's scripts are; empty when unknown.
+    std::string legacyShellDir;
+    // The distribution's icon for bar.topLeftIcon "distro" (SystemInfo.distroIcon).
+    std::string distroIcon = "linux-symbolic";
+  };
+
+  // The widgets of one scene (bar_widgets.cpp).
+  class BarSceneHub;
+
+  // What changed in the world the widgets show; each scene refreshes the widgets that read it.
+  enum class BarEvent : std::uint8_t {
+    Power,
+    Media,
+    KeyboardLayout,
+    Notifications,
+    Sidebars,
+    Utilities,
+    Weather,
+  };
+
   // The bar's widgets, placed as BarContent.qml places them, and what feeds them. Hook it to a panel with
-  // `panel.setScenePopulator([&](const auto& context) { widgets.populate(context); })`.
+  // `panel.setScenePopulator([&](const auto& context) { widgets.populate(context); })` and
+  // `panel.setSceneVisibilityObserver([&](const auto& slots, bool hidden) { widgets.setSceneHidden(slots, hidden); })`.
   //
-  // Placed so far: the active window (left section), the workspaces (middle group) and the clock (right group).
+  // Placement (BarContent.qml):
+  // - left section: the left sidebar button, screenRounding in, then the active window;
+  // - left centre group: resources, then media (which fills the rest);
+  // - middle centre group: the workspaces;
+  // - right centre group: the clock, the utility buttons, the battery;
+  // - right section: the weather in its own group 4 px in from the left, the right sidebar button (keyboard layout and
+  //   notification count) screenRounding in from the right.
+  // The shortened forms hide what BarContent.qml hides: the active window and the utility buttons below full width,
+  // media, battery and the date in the hella-shortened form, where resources show all three items and fill the group.
+  //
   // Each scene gets its own widgets. Data is pushed to them: the compositor snapshot when the application reports a
-  // workspace or window change (onCompositorChanged), the clock's text on its own timer. Both are read only while a
-  // scene exists. Auto-hidden bars retain their scenes and continue updating; dropped scenes stop listening.
+  // workspace or window change (onCompositorChanged), the clock's text on its own timer, and the other services'
+  // changes through the on*Changed calls, which every live scene hears. Resources and media also poll on their own
+  // timers, stopped while the scene's bar is hidden (setSceneHidden). The MPRIS player tracker is updated on every
+  // player change, even while no widget shows it, so it never misses a player that started playing.
   class BarWidgets {
   public:
     // `view` may be null (no compositor): the workspaces then show an empty group and do nothing when clicked.
-    BarWidgets(const kit::Appearance& appearance, CompositorView* view);
-    BarWidgets(kit::Appearance&&, CompositorView*) = delete;
-    BarWidgets(const kit::Appearance&&, CompositorView*) = delete;
+    BarWidgets(const kit::Appearance& appearance, CompositorView* view, BarWidgetServices services = {});
+    BarWidgets(kit::Appearance&&, CompositorView*, BarWidgetServices = {}) = delete;
+    BarWidgets(const kit::Appearance&&, CompositorView*, BarWidgetServices = {}) = delete;
     ~BarWidgets();
 
     BarWidgets(const BarWidgets&) = delete;
     BarWidgets& operator=(const BarWidgets&) = delete;
 
-    // Reads the widget options out of end-4's config.json (`bar.workspaces.*`, `time.*` and the super-key reveal).
-    // True when a layout option changed, so the scenes have to be laid out again (see setRelayoutRequest).
+    // Reads the widget options out of end-4's config.json (`bar.*`, `time.*`, `battery.low`, `resources.*`,
+    // `policies.*`, `sidebar.translator.enable`). True when an option changed, so the scenes have to be laid out
+    // again (see setRelayoutRequest).
     bool setConfig(const nlohmann::json& root);
 
     // Fills a scene on creation and keeps its widgets in line with the options afterwards.
     void populate(const BarPanel::SceneContext& context);
+    // The scene's bar slid out of view (auto-hide) or back: its polling widgets stop or resume.
+    void setSceneHidden(const BarSlots& slots, bool hidden);
 
     // The compositor's workspaces, windows or focus changed.
     void onCompositorChanged();
+    // UPower reported a change of the batteries.
+    void onPowerChanged();
+    // The keyboard layout changed.
+    void onKeyboardLayoutChanged();
+    // The default audio source's mute or the power profile changed (the utility buttons' symbols).
+    void onUtilitiesChanged();
+    // The weather store took a new snapshot.
+    void onWeatherChanged();
+    // The MPRIS players changed. Called by the service's listener; public for a caller without a service.
+    void onMediaChanged();
 
     // GlobalStates.superDown: after the configured delay the workspaces show their numbers; release hides them.
     void setSuperDown(bool down);
@@ -55,18 +142,50 @@ namespace ii::bar {
 
     [[nodiscard]] CompositorFeed& compositor() noexcept { return m_compositor; }
     [[nodiscard]] ClockSource& clock() noexcept { return m_clock; }
-    [[nodiscard]] const WorkspaceOptions& workspaceOptions() const noexcept { return m_workspaces; }
+    [[nodiscard]] const WorkspaceOptions& workspaceOptions() const noexcept { return m_options.workspaces; }
     [[nodiscard]] bool superHeld() const noexcept { return m_superHeld; }
+    // The scenes listening for service changes.
+    [[nodiscard]] std::size_t liveScenes() const noexcept { return m_events.listeners(); }
 
   private:
+    // The options BarContent.qml and its widgets read, as one value so a change is one comparison.
+    struct Options {
+      WorkspaceOptions workspaces;
+      BatteryOptions battery;
+      ResourcesOptions resources;
+      MediaOptions media;
+      NotifCountOptions notifications;
+      UtilButtonsOptions utilButtons;
+      WeatherOptions weather;
+      LeftSidebarButtonOptions leftSidebar;
+      bool operator==(const Options&) const = default;
+    };
+
+    BarSceneHub& build(const BarSlots& slots, wl_output* output);
+    void dispatch(BarSceneHub& hub, BarEvent event) const;
     void setSuperHeld(bool held);
     void requestRelayout();
+    void publish(BarEvent event);
+    void onLegacyStateChanged(LegacyKey key);
+    void refreshWeather();
+    [[nodiscard]] std::string resolveLeftSidebarIcon() const;
+    [[nodiscard]] bool sidebarOpen(LegacyKey key) const;
+    void toggleSidebar(LegacyPanel panel) const;
 
     const kit::Appearance& m_appearance;
+    BarWidgetServices m_services;
     CompositorFeed m_compositor;
     ClockSource m_clock;
     AppIconLocator m_icons;
-    WorkspaceOptions m_workspaces;
+    Options m_options;
+    // The file of the left sidebar button's icon; empty when it was not found.
+    std::string m_leftSidebarIcon;
+    std::unique_ptr<MprisMedia> m_media;
+    std::unique_ptr<CompositorXkbSource> m_xkb;
+    std::unique_ptr<SystemUtilBackend> m_utilities;
+    Feed<BarEvent> m_events;
+    std::optional<std::uint64_t> m_mprisListener;
+    std::optional<LegacyState::SubscriptionId> m_legacySubscription;
     // bar.autoHide.showWhenPressingSuper.{enable, delay}
     bool m_superEnabled = true;
     int m_superDelayMs = 140;

@@ -148,6 +148,7 @@ namespace ii::bar {
     void setOptions(const MediaOptions& options);
     // The bar owner disables polling when its surface is hidden.
     void setPollingEnabled(bool enabled);
+    [[nodiscard]] bool pollingEnabled() const noexcept { return m_pollingEnabled; }
     void setShortenedForm(ShortenedForm form);
 
     [[nodiscard]] const MediaState& state() const noexcept { return m_state; }
