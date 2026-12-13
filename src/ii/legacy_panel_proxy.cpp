@@ -59,23 +59,24 @@ namespace ii {
   }
 
   std::vector<std::string> LegacyPanelProxy::command(LegacyPanel panel, PanelIntent intent) const {
-    return {"qs",
-            "-c",
-            m_config,
-            "ipc",
-            "call",
-            std::string(legacyPanelTarget(panel)),
-            std::string(resolve(panel, intent))};
+    return ipcCommand(legacyPanelTarget(panel), resolve(panel, intent));
   }
 
   bool LegacyPanelProxy::request(LegacyPanel panel, PanelIntent intent) const {
+    return call(legacyPanelTarget(panel), resolve(panel, intent));
+  }
+
+  std::vector<std::string> LegacyPanelProxy::ipcCommand(std::string_view target, std::string_view function) const {
+    return {"qs", "-c", m_config, "ipc", "call", std::string(target), std::string(function)};
+  }
+
+  bool LegacyPanelProxy::call(std::string_view target, std::string_view function) const {
     if (!m_launcher) {
       return false;
     }
-    const auto argv = command(panel, intent);
-    const bool started = m_launcher(argv);
+    const bool started = m_launcher(ipcCommand(target, function));
     if (!started) {
-      kLog.warn("could not start `qs ipc call {} {}`", argv[5], argv[6]);
+      kLog.warn("could not start `qs ipc call {} {}`", target, function);
     }
     return started;
   }

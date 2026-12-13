@@ -44,6 +44,13 @@ namespace {
         custom.command(LegacyPanel::Osk, PanelIntent::Close)
         == (Argv{"qs", "-c", "other", "ipc", "call", "osk", "close"})
     );
+    TEST_CHECK(custom.config() == "other");
+
+    // Targets that are not panels go through the same argv.
+    rec.calls.clear();
+    TEST_CHECK(proxy.call("region", "screenshot"));
+    TEST_CHECK(rec.calls.size() == 1);
+    TEST_CHECK(rec.calls[0] == (Argv{"qs", "-c", "ii-legacy", "ipc", "call", "region", "screenshot"}));
   }
 
   void targetNamesCase() {
