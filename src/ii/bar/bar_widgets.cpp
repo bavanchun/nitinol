@@ -8,6 +8,8 @@
 #include "dbus/network/inetwork_service.h"
 #include "ii/bar/active_window.h"
 #include "ii/bar/right_sidebar_button.h"
+#include "ii/bar/sys_tray.h"
+#include "ii/bar/sys_tray_host.h"
 #include "ii/bar/workspaces.h"
 #include "ii/kit/bar_group.h"
 #include "ii/kit/tokens.h"
@@ -32,6 +34,8 @@ namespace ii::bar {
     constexpr float kScreenRounding = static_cast<float>(tokens::rounding::screenRounding);
     // BarContent.qml's weather Loader: Layout.leftMargin.
     constexpr float kWeatherMargin = 4.0F;
+    // BarContent.qml's right section RowLayout: spacing (between the right sidebar button and the tray).
+    constexpr float kRightSectionSpacing = 5.0F;
 
     template <typename Widget> Widget* findIn(const std::vector<std::unique_ptr<Node>>& nodes) {
       for (const auto& node : nodes) {
@@ -52,16 +56,21 @@ namespace ii::bar {
 
     // BarContent.qml's right section, a right-to-left RowLayout: the right sidebar button at the right end,
     // screenRounding in, and the weather group at the left end, 4 px in, both centred on the bar. It fills the slot it
-    // is in. (SysTray, between them, is a later step.)
+    // is in. The tray sits 5 px left of the button and fills the bar's height.
     class RightSection final : public Node {
     public:
-      RightSection(std::unique_ptr<kit::BarGroup> weather, std::unique_ptr<RightSidebarButton> button) {
+      RightSection(
+          std::unique_ptr<kit::BarGroup> weather, std::unique_ptr<RightSidebarButton> button,
+          std::unique_ptr<SysTray> tray
+      ) {
         m_weather = addTo(*this, std::move(weather));
         m_button = addTo(*this, std::move(button));
+        m_tray = addTo(*this, std::move(tray));
       }
 
       [[nodiscard]] kit::BarGroup& weather() const noexcept { return *m_weather; }
       [[nodiscard]] RightSidebarButton& button() const noexcept { return *m_button; }
+      [[nodiscard]] SysTray& tray() const noexcept { return *m_tray; }
 
     protected:
       void doLayout(Renderer& renderer) override {
@@ -71,6 +80,7 @@ namespace ii::bar {
         setPosition(0.0F, 0.0F);
         setSize(width, height);
         const auto unconstrained = LayoutConstraints::unconstrained();
+        float trayRight = width;
         if (m_button->visible()) {
           const LayoutSize size = m_button->measure(renderer, unconstrained);
           m_button->arrange(
@@ -81,6 +91,13 @@ namespace ii::bar {
                   .width = size.width,
                   .height = size.height,
               }
+          );
+          trayRight = m_button->x() - kRightSectionSpacing;
+        }
+        if (m_tray->visible()) {
+          const LayoutSize size = m_tray->measure(renderer, unconstrained);
+          m_tray->arrange(
+              renderer, LayoutRect{.x = trayRight - size.width, .y = 0.0F, .width = size.width, .height = height}
           );
         }
         if (m_weather->visible()) {
@@ -100,6 +117,7 @@ namespace ii::bar {
     private:
       kit::BarGroup* m_weather = nullptr;
       RightSidebarButton* m_button = nullptr;
+      SysTray* m_tray = nullptr;
     };
 
   } // namespace
@@ -113,6 +131,13 @@ namespace ii::bar {
       setParticipatesInLayout(false);
       setHitTestVisible(false);
     }
+    ~BarSceneHub() override {
+      if (onDestroyed) {
+        onDestroyed();
+      }
+    }
+    BarSceneHub(const BarSceneHub&) = delete;
+    BarSceneHub& operator=(const BarSceneHub&) = delete;
 
     LeftSidebarButton* leftButton = nullptr;
     ActiveWindow* activeWindow = nullptr;
@@ -127,7 +152,11 @@ namespace ii::bar {
     RightSidebarButton* rightButton = nullptr;
     SideArea* leftArea = nullptr;
     SideArea* rightArea = nullptr;
+    SysTray* sysTray = nullptr;
     Feed<BarEvent>::Subscription subscription;
+    // Where this scene's popups open, from its last populate.
+    BarPopupFrame popupFrame;
+    std::function<void()> onDestroyed;
   };
 
   BarWidgets::BarWidgets(const kit::Appearance& appearance, CompositorView* view, BarWidgetServices services)
@@ -150,6 +179,15 @@ namespace ii::bar {
       m_legacySubscription = m_services.legacyState->subscribe([this](LegacyKey key) { onLegacyStateChanged(key); });
     }
     m_leftSidebarIcon = resolveLeftSidebarIcon();
+    m_tray = std::make_unique<SysTrayHost>(
+        m_appearance, SysTrayHost::serviceFor(m_services.tray, m_services.setTrayPinnedItems), m_services.wayland,
+        m_services.renderContext
+    );
+    m_tray->setOnIconsChanged([this] { publish(BarEvent::Tray); });
+    m_popups = std::make_shared<BarPopups>(
+        m_appearance, m_services.wayland, m_services.renderContext,
+        BarPopupSources::fromServices(m_services.upower, m_services.systemMonitor, m_services.weather)
+    );
   }
 
   BarWidgets::~BarWidgets() {
@@ -172,9 +210,11 @@ namespace ii::bar {
         .utilButtons = UtilButtonsOptions::fromJson(root),
         .weather = WeatherOptions::fromJson(root),
         .leftSidebar = LeftSidebarButtonOptions::fromJson(root),
+        .tray = TrayOptions::fromJson(root),
     };
 
     m_clock.setOptions(ClockOptions::fromJson(root));
+    m_popups->setOptions(BarPopupOptions::fromJson(root));
     m_superEnabled = bar.autoHide.showWhenPressingSuper;
     m_superDelayMs = bar.autoHide.superDelayMs;
     if (!m_superEnabled) {
@@ -185,6 +225,7 @@ namespace ii::bar {
     const bool changed = !(next == m_options);
     const bool iconChanged = !(next.leftSidebar == m_options.leftSidebar);
     m_options = next;
+    m_tray->setOptions(m_options.tray);
     if (iconChanged) {
       m_leftSidebarIcon = resolveLeftSidebarIcon();
     }
@@ -259,15 +300,37 @@ namespace ii::bar {
     );
     rightButton->setOnToggle([this] { toggleSidebar(LegacyPanel::SidebarRight); });
     rightButton->setOpen(sidebarOpen(LegacyKey::SidebarRightOpen));
-    auto* section =
-        addTo(*slots.right, std::make_unique<RightSection>(std::move(weatherGroup), std::move(rightButton)));
+    auto tray = std::make_unique<SysTray>(appearance, *m_tray, [this] { return m_tray->items(); });
+    auto* section = addTo(
+        *slots.right, std::make_unique<RightSection>(std::move(weatherGroup), std::move(rightButton), std::move(tray))
+    );
     hub->weatherGroup = &section->weather();
     hub->rightButton = &section->button();
+    hub->sysTray = &section->tray();
     dispatch(*hub, BarEvent::Network);
     wireAreas(*hub, slots);
     dispatch(*hub, BarEvent::Audio);
     dispatch(*hub, BarEvent::Bluetooth);
     dispatch(*hub, BarEvent::Gamma);
+
+    // The hover popups. The scene may outlive the widgets, so it reaches the popups only while they exist.
+    const std::weak_ptr<BarPopups> popups = m_popups;
+    const auto hoverHook = [popups, hub](BarPopupKind kind, const Node& widget) {
+      return [popups, hub, kind, &widget](bool hovered) {
+        if (const auto live = popups.lock(); live != nullptr) {
+          live->setHovered(kind, hub, hub->popupFrame, widget, hovered);
+        }
+      };
+    };
+    hub->battery->setOnHoverChanged(hoverHook(BarPopupKind::Battery, *hub->battery));
+    hub->clock->setOnHoverChanged(hoverHook(BarPopupKind::Clock, *hub->clock));
+    hub->resources->setOnHoverChanged(hoverHook(BarPopupKind::Resources, *hub->resources));
+    hub->weather->setOnHoverChanged(hoverHook(BarPopupKind::Weather, *hub->weather));
+    hub->onDestroyed = [popups, hub] {
+      if (const auto live = popups.lock(); live != nullptr) {
+        live->closeOwnedBy(hub);
+      }
+    };
 
     hub->subscription = m_events.subscribe([this, hub](const BarEvent& event) { dispatch(*hub, event); });
     return *hub;
@@ -302,6 +365,8 @@ namespace ii::bar {
     hub->workspaces->setOnToggleOverview(m_toggleOverview);
 
     hub->clock->setShowDate(verbose && form != ShortenedForm::HellaShortened);
+    hub->clock->setHoverPopup(m_popups->options().hover);
+    hub->popupFrame = m_popups->frameFor(context.output, context.options, context.outputWidth);
     hub->utilButtons->setOptions(m_options.utilButtons);
     hub->utilButtons->setVisible(verbose && form == ShortenedForm::None);
     hub->battery->setOptions(m_options.battery);
@@ -312,6 +377,9 @@ namespace ii::bar {
     hub->weather->setOptions(m_options.weather);
     hub->rightButton->notifications().setOptions(m_options.notifications);
     hub->rightButton->indicatorsChanged();
+    m_tray->setBarOptions(context.options);
+    hub->sysTray->setOptions(m_options.tray, context.options.bottom);
+    hub->sysTray->setVisible(form == ShortenedForm::None);
   }
 
   void BarWidgets::setSceneHidden(const BarSlots& slots, bool hidden) {
@@ -371,6 +439,9 @@ namespace ii::bar {
           brightnessHintIcon(m_services.legacyState != nullptr ? m_services.legacyState->hyprsunsetGamma() : 100)
       );
       return;
+    case BarEvent::Tray:
+      hub.sysTray->refresh();
+      return;
     }
   }
 
@@ -378,7 +449,10 @@ namespace ii::bar {
 
   void BarWidgets::onCompositorChanged() { m_compositor.refresh(); }
 
-  void BarWidgets::onPowerChanged() { publish(BarEvent::Power); }
+  void BarWidgets::onPowerChanged() {
+    publish(BarEvent::Power);
+    m_popups->refresh(BarPopupKind::Battery);
+  }
 
   void BarWidgets::onNetworkChanged() { publish(BarEvent::Network); }
 
@@ -386,7 +460,17 @@ namespace ii::bar {
 
   void BarWidgets::onUtilitiesChanged() { publish(BarEvent::Utilities); }
 
-  void BarWidgets::onWeatherChanged() { publish(BarEvent::Weather); }
+  void BarWidgets::onWeatherChanged() {
+    publish(BarEvent::Weather);
+    m_popups->refresh(BarPopupKind::Weather);
+  }
+
+  void BarWidgets::onTrayChanged() {
+    publish(BarEvent::Tray);
+    m_tray->onTrayChanged();
+  }
+
+  bool BarWidgets::onPointerEvent(const PointerEvent& event) { return m_tray->onPointerEvent(event); }
 
   void BarWidgets::onAudioChanged() { publish(BarEvent::Audio); }
 

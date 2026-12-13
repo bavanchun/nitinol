@@ -2,6 +2,7 @@
 
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
+#include "core/deferred_call.h"
 #include "core/log.h"
 #include "core_bridge/config_store.h"
 #include "core_bridge/weather_store.h"
@@ -10,6 +11,7 @@
 #include "shell/wayland/hyprland/global_shortcuts.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -266,7 +268,7 @@ namespace ii {
     }
   }
 
-  bar::BarWidgetServices IiShellUi::widgetServices() const {
+  bar::BarWidgetServices IiShellUi::widgetServices() {
     bar::BarWidgetServices services{
         .upower = m_services.upower,
         .systemMonitor = m_services.systemMonitor,
@@ -281,6 +283,23 @@ namespace ii {
         .weather = m_services.endWeather,
         .legacyShellDir = {},
         .distroIcon = readDistroIcon(),
+        .wayland = m_services.wayland,
+        .renderContext = m_services.renderContext,
+    };
+    services.tray = m_services.tray;
+    services.setTrayPinnedItems = [this](const std::vector<std::string>& pinned) {
+      auto* store = m_services.endConfig;
+      if (store == nullptr || !store->isOpen()) {
+        return false;
+      }
+      if (const int result = store->set("tray.pinnedItems", nlohmann::json(pinned)); result != 0) {
+        kLog.warn("could not write tray.pinnedItems: {}", std::strerror(-result));
+        return false;
+      }
+      // The store's snapshot holds the new list already. The widgets follow on the next turn: the menu that asked is
+      // still handling its click.
+      DeferredCall::callLater([this] { onEndConfigChanged(); });
+      return true;
     };
     if (m_services.legacyPanels != nullptr) {
       services.legacyShellDir =
@@ -398,6 +417,9 @@ namespace ii {
     case ShellTopic::Bluetooth:
       m_widgets->onBluetoothChanged();
       return;
+    case ShellTopic::Tray:
+      m_widgets->onTrayChanged();
+      return;
     default:
       // MPRIS reaches the widgets through the service's own listener; the notification count and the sidebars
       // through the legacy state.
@@ -423,7 +445,13 @@ namespace ii {
 
   bool IiShellUi::wantsSecondTicks() const { return false; }
 
-  bool IiShellUi::onPointerEvent(const PointerEvent& event) { return m_bar != nullptr && m_bar->onPointerEvent(event); }
+  bool IiShellUi::onPointerEvent(const PointerEvent& event) {
+    // The tray's popups first: they are not the bar's surfaces.
+    if (m_widgets != nullptr && m_widgets->onPointerEvent(event)) {
+      return true;
+    }
+    return m_bar != nullptr && m_bar->onPointerEvent(event);
+  }
 
   bool IiShellUi::isVisible() const { return m_bar != nullptr && m_bar->hasSurfaces(); }
 

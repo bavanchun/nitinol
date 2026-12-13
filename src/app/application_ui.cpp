@@ -975,6 +975,7 @@ void Application::initBarDockAndLayout() {
           .bluetooth = m_bluetoothService.get(),
           .legacyState = &m_legacyState,
           .legacyPanels = &m_legacyPanelProxy,
+          .tray = m_trayService.get(),
       }
   );
   m_rustPollSource.setWakeCallback([this] {
