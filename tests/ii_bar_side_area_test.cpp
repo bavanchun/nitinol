@@ -192,8 +192,16 @@ namespace {
     area.dispatchPress(10.0F, 10.0F, BTN_LEFT, false);
     TEST_CHECK(presses == 1);
 
+    // The rest of a scroll gesture can reach the area after the pointer left it: it steps, but leaves no scroll to
+    // move away from.
+    TEST_CHECK(wheel(area, 10.0F, 10.0F, 1));
+    TEST_CHECK(steps.size() == 1);
+    area.pointerMoved(80.0F, 10.0F);
+    TEST_CHECK(movedAway == 0);
+    steps.clear();
+
     // Each vertical notch is one step; a horizontal wheel is left to the ancestors.
-    area.dispatchEnter(10.0F, 10.0F);
+    area.setContainsPointer(true);
     TEST_CHECK(wheel(area, 10.0F, 10.0F, 1));
     TEST_CHECK(wheel(area, 10.0F, 10.0F, 1));
     TEST_CHECK(wheel(area, 10.0F, 10.0F, -1));

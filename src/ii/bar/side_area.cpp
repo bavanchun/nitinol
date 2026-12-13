@@ -224,7 +224,11 @@ namespace ii::bar {
     if (data.axis != WL_POINTER_AXIS_VERTICAL_SCROLL) {
       return false;
     }
-    m_focus.scrolled(data.localX, data.localY);
+    // The rest of a scroll gesture still reaches the area after the pointer left it; it steps, but there is nothing
+    // to move away from.
+    if (m_containsPointer) {
+      m_focus.scrolled(data.localX, data.localY);
+    }
     const ScrollStep step = scrollStepFor(data.scrollSteps());
     if (step != ScrollStep::None && m_onScroll) {
       m_onScroll(step);
