@@ -115,6 +115,8 @@ namespace ii::bar {
     void closePopups();
 
     [[nodiscard]] const SysTray* overflowOwner() const noexcept { return m_overflowOwner; }
+    // Where the overflow popup was last placed from: the overflow button, in its scene's coordinates.
+    [[nodiscard]] const kit::PopupTarget& overflowTarget() const noexcept { return m_overflowTarget; }
     [[nodiscard]] const Node* menuAnchor() const noexcept { return m_menuAnchor; }
     [[nodiscard]] const Node* tooltipItem() const noexcept { return m_tooltipItem; }
     [[nodiscard]] const std::string& tooltipText() const noexcept { return m_tooltipText; }

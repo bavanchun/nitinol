@@ -5,10 +5,12 @@
 #include "ii/bar/bar_scene.h"
 #include "ii/bar/bar_widgets.h"
 #include "ii/bar/right_sidebar_button.h"
+#include "ii/bar/side_area.h"
 #include "ii/bar/sys_tray.h"
 #include "ii/bar/sys_tray_host.h"
 #include "ii/bar/sys_tray_model.h"
 #include "ii/kit/appearance.h"
+#include "render/scene/input_dispatcher.h"
 #include "render/scene/node.h"
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
@@ -19,6 +21,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <wayland-client-protocol.h>
 
 namespace {
 
@@ -449,6 +452,60 @@ namespace {
     TEST_NEAR(full.g, 0.0F, 0.02F);
   }
 
+  void wheelCase(gl_test::Harness& harness) {
+    // BarContent.qml puts the tray inside barRightSideMouseArea. SysTrayItem's MouseArea has no onWheel and the
+    // overflow RippleButton does not take the wheel, so a wheel over either reaches the area and changes the volume.
+    const Appearance appearance;
+    auto renderer = ii_test::makeRenderer(harness);
+    FakeHooks hooks;
+    std::vector<TrayItemInfo> items{item(":1.1/a", "nm-applet"), item(":1.2/a", "Fcitx")};
+    Node root;
+    root.setSize(1920.0F, 40.0F);
+    auto* area = static_cast<ii::bar::SideArea*>(
+        root.addChild(std::make_unique<ii::bar::SideArea>(appearance, ii::bar::BarSide::Right))
+    );
+    area->setPosition(1500.0F, 0.0F);
+    area->setSize(420.0F, 40.0F);
+    auto* tray =
+        static_cast<SysTray*>(area->addChild(std::make_unique<SysTray>(appearance, hooks, [&] { return items; })));
+    const LayoutSize size = tray->measure(renderer, LayoutConstraints::unconstrained());
+    tray->arrange(renderer, LayoutRect{.x = 100.0F, .y = 0.0F, .width = size.width, .height = 40.0F});
+    std::vector<ii::bar::ScrollStep> steps;
+    area->setOnScroll([&](ii::bar::ScrollStep step) { steps.push_back(step); });
+
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(&root);
+    const auto centreOf = [](const Node& node) {
+      float x = 0.0F;
+      float y = 0.0F;
+      Node::mapToScene(&node, node.width() / 2.0F, node.height() / 2.0F, x, y);
+      return std::pair{x, y};
+    };
+    const auto wheelAt = [&](std::pair<float, float> at, int notches) {
+      dispatcher.pointerMotion(at.first, at.second, 1);
+      return dispatcher.pointerAxis(
+          at.first, at.second, WL_POINTER_AXIS_VERTICAL_SCROLL, WL_POINTER_AXIS_SOURCE_WHEEL, 15.0 * notches, notches,
+          120 * notches, static_cast<float>(notches)
+      );
+    };
+
+    // The pointer is over the item: a press there is the item's.
+    const auto applet = centreOf(*tray->pinnedItems()[0]);
+    TEST_CHECK(applet.first > 1600.0F);
+    TEST_CHECK(dispatcher.pointerButton(applet.first, applet.second, BTN_LEFT, true, 2, 0, false));
+    (void)dispatcher.pointerButton(applet.first, applet.second, BTN_LEFT, false, 3, 0, false);
+    TEST_CHECK(hooks.activated == (Ids{"nm-applet"}));
+    // Its wheel is the area's.
+    TEST_CHECK(wheelAt(applet, 1));
+    TEST_CHECK(steps == (std::vector<ii::bar::ScrollStep>{ii::bar::ScrollStep::Down}));
+    // So is the overflow button's (after the gesture gap, a fresh hit test).
+    dispatcher.cancelPointerCapture();
+    TEST_CHECK(tray->overflowButton().visible());
+    TEST_CHECK(wheelAt(centreOf(tray->overflowButton()), -1));
+    TEST_CHECK(steps.size() == 2 && steps[1] == ii::bar::ScrollStep::Up);
+    TEST_CHECK(hooks.overflowToggles == 0);
+  }
+
   void placementCase(gl_test::Harness& harness) {
     const Appearance appearance;
     auto renderer = ii_test::makeRenderer(harness);
@@ -495,6 +552,19 @@ namespace {
     TEST_NEAR(tray->x() + tray->width(), button->x() - 5.0F, 0.01F);
     TEST_NEAR(tray->height(), scene.slots().right->height(), 0.01F);
 
+    // The tray is inside the right side area: the overflow popup is placed from the button's place in the scene.
+    widgets.tray().toggleOverflow(*tray);
+    float buttonX = 0.0F;
+    float buttonY = 0.0F;
+    Node::absolutePosition(&tray->overflowButton(), buttonX, buttonY);
+    const ii::kit::PopupTarget& target = widgets.tray().overflowTarget();
+    TEST_NEAR(target.x, buttonX, 0.01F);
+    TEST_NEAR(target.y, buttonY, 0.01F);
+    TEST_CHECK(target.x >= scene.slots().right->x() + tray->x() && scene.slots().right->x() > 0.0F);
+    TEST_CHECK(target.width == tray->overflowButton().width());
+    widgets.tray().closePopups();
+    TEST_CHECK(!tray->overflowOpen());
+
     // Only at full width.
     populate(1100.0F, false);
     TEST_CHECK(!tray->visible());
@@ -525,6 +595,7 @@ int main() {
     return gl_test::unavailable();
   }
   pixelCase(harness);
+  wheelCase(harness);
   placementCase(harness);
   return 0;
 }
