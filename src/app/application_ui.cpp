@@ -972,6 +972,7 @@ void Application::initBarDockAndLayout() {
           .audio = m_pipewireService.get(),
           .powerProfiles = m_powerProfilesService.get(),
           .network = m_networkService.get(),
+          .bluetooth = m_bluetoothService.get(),
           .legacyState = &m_legacyState,
           .legacyPanels = &m_legacyPanelProxy,
       }

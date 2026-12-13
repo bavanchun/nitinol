@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 
+class BluetoothService;
 class CompositorPlatform;
 class ConfigService;
 class GlobalShortcuts;
@@ -56,6 +57,7 @@ namespace ii {
     PipeWireService* audio = nullptr;
     PowerProfilesService* powerProfiles = nullptr;
     const INetworkService* network = nullptr;
+    const BluetoothService* bluetooth = nullptr;
     // The state qs pushes and the panels still in qs. The UI follows screenLocked, superDown and
     // superReleaseMightTrigger and serves the `bar` relay; both must outlive it until shutdown().
     LegacyState* legacyState = nullptr;

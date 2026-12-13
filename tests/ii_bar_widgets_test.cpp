@@ -20,6 +20,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
+#include <wayland-client-protocol.h>
 
 namespace {
 
@@ -122,6 +123,89 @@ namespace {
     widgets.onKeyboardLayoutChanged();
     widgets.onUtilitiesChanged();
     widgets.onWeatherChanged();
+    widgets.onAudioChanged();
+    widgets.onBluetoothChanged();
+  }
+
+  bool wheel(InputArea& area, int notches) {
+    return area.dispatchAxis(
+        10.0F, 10.0F, WL_POINTER_AXIS_VERTICAL_SCROLL, WL_POINTER_AXIS_SOURCE_WHEEL, 15.0 * notches, notches,
+        120 * notches, static_cast<float>(notches)
+    );
+  }
+
+  Argv ipc(const char* target, const char* function) {
+    return Argv{"qs", "-c", "ii-legacy", "ipc", "call", target, function};
+  }
+
+  void areasCase() {
+    // BarContent.qml's MouseAreas: the side areas and the right centre group, wired to the legacy shell.
+    const Appearance appearance;
+    Services services;
+    BarWidgets widgets(appearance, nullptr, services.widgetServices());
+    BarScene scene(appearance);
+    const BarOptions options;
+    widgets.populate(
+        BarPanel::SceneContext{
+            .output = nullptr, .slots = scene.slots(), .options = options, .outputWidth = 1920.0F, .created = true
+        }
+    );
+    const ii::bar::BarSlots slots = scene.slots();
+    auto* leftButton = find<ii::bar::LeftSidebarButton>(slots.left->children());
+    auto* rightButton = findDeep<ii::bar::RightSidebarButton>(*slots.right);
+    TEST_CHECK(leftButton != nullptr && rightButton != nullptr);
+
+    // A left press on an area (or on the right centre group) toggles its sidebar; other buttons do nothing.
+    slots.left->dispatchPress(5.0F, 5.0F, BTN_LEFT, true);
+    slots.left->dispatchPress(5.0F, 5.0F, BTN_LEFT, false);
+    slots.right->dispatchPress(5.0F, 5.0F, BTN_LEFT, true);
+    slots.rightCenterArea->dispatchPress(5.0F, 5.0F, BTN_LEFT, true);
+    slots.rightCenterArea->dispatchPress(5.0F, 5.0F, BTN_LEFT, false);
+    slots.rightCenterArea->dispatchPress(5.0F, 5.0F, BTN_RIGHT, true);
+    TEST_CHECK(services.calls.size() == 3);
+    TEST_CHECK(services.calls[0] == ipc("sidebarLeft", "open"));
+    TEST_CHECK(services.calls[1] == ipc("sidebarRight", "open"));
+    TEST_CHECK(services.calls[2] == ipc("sidebarRight", "open"));
+    TEST_CHECK(services.legacy.set("sidebarRightOpen", "true").ok);
+    slots.rightCenterArea->dispatchPress(5.0F, 5.0F, BTN_LEFT, true);
+    TEST_CHECK(services.calls.back() == ipc("sidebarRight", "close"));
+    services.calls.clear();
+
+    // The left wheel steps the brightness through the legacy shell, one call a notch.
+    TEST_CHECK(wheel(*slots.left, -1));
+    TEST_CHECK(wheel(*slots.left, 1));
+    TEST_CHECK(services.calls.size() == 2);
+    TEST_CHECK(services.calls[0] == ipc("brightness", "increment"));
+    TEST_CHECK(services.calls[1] == ipc("brightness", "decrement"));
+    // Its movedAway has nothing to close.
+    slots.left->setContainsPointer(true);
+    slots.left->setContainsPointer(false);
+    TEST_CHECK(services.calls.size() == 2);
+    services.calls.clear();
+
+    // The right wheel needs the audio service (absent here); moving away after it closes the volume OSD.
+    slots.right->setContainsPointer(true);
+    TEST_CHECK(wheel(*slots.right, 1));
+    TEST_CHECK(services.calls.empty());
+    slots.right->pointerMoved(40.0F, 10.0F);
+    TEST_CHECK(services.calls.size() == 1 && services.calls[0] == ipc("osdVolume", "hide"));
+    services.calls.clear();
+
+    // The areas' hover reaches their sidebar buttons.
+    TEST_CHECK(rightButton->areaHovered() && !leftButton->areaHovered());
+    slots.right->setContainsPointer(false);
+    slots.left->setContainsPointer(true);
+    TEST_CHECK(!rightButton->areaHovered() && leftButton->areaHovered());
+    slots.left->setContainsPointer(false);
+    TEST_CHECK(services.calls.empty());
+
+    // The hints: brightness on the left follows the pushed gamma, volume on the right.
+    TEST_CHECK(slots.left->hint().icon() == "light_mode");
+    TEST_CHECK(slots.left->hint().tooltipText() == "Scroll to change brightness");
+    TEST_CHECK(services.legacy.set("hyprsunsetGamma", "80").ok);
+    TEST_CHECK(slots.left->hint().icon() == "wb_twilight");
+    TEST_CHECK(slots.right->hint().icon() == "volume_up");
+    TEST_CHECK(slots.right->hint().tooltipText() == "Scroll to change volume");
   }
 
   void placementCase(gl_test::Harness& harness) {
@@ -248,6 +332,7 @@ namespace {
 
 int main() {
   configCase();
+  areasCase();
   gl_test::Harness harness;
   if (!harness.init()) {
     return gl_test::unavailable();

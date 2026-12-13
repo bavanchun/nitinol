@@ -28,6 +28,7 @@
 #include <string>
 #include <vector>
 
+class BluetoothService;
 class CompositorPlatform;
 class INetworkService;
 class MprisService;
@@ -52,6 +53,8 @@ namespace ii::bar {
     PipeWireService* audio = nullptr;
     PowerProfilesService* powerProfiles = nullptr;
     const INetworkService* network = nullptr;
+    // The Bluetooth adapter and devices the right sidebar button shows.
+    const BluetoothService* bluetooth = nullptr;
     // The keyboard layouts; the workspaces and windows come through the CompositorView.
     const CompositorPlatform* keyboard = nullptr;
     // What qs pushes: the notification count and the sidebars' open state.
@@ -79,6 +82,9 @@ namespace ii::bar {
     Sidebars,
     Utilities,
     Weather,
+    Audio,
+    Bluetooth,
+    Gamma,
   };
 
   // The bar's widgets, placed as BarContent.qml places them, and what feeds them. Hook it to a panel with
@@ -92,6 +98,10 @@ namespace ii::bar {
   // - right centre group: the clock, the utility buttons, the battery;
   // - right section: the weather in its own group 4 px in from the left, the right sidebar button (keyboard layout,
   //   notification count and network) screenRounding in from the right.
+  // The side sections are the scene's side areas: a wheel step there changes the brightness (left, through the legacy
+  // shell's `brightness` IPC, which also runs end-4's gamma steps and shows its OSD) or the default output's volume
+  // (right, Audio.qml's steps; the legacy OSD follows the change), and a left press there or on the right centre group
+  // toggles a sidebar.
   // The shortened forms hide what BarContent.qml hides: the active window and the utility buttons below full width,
   // media, battery and the date in the hella-shortened form, where resources show all three items and fill the group.
   //
@@ -133,6 +143,10 @@ namespace ii::bar {
     void onUtilitiesChanged();
     // The weather store took a new snapshot.
     void onWeatherChanged();
+    // The default output's or input's mute changed (the right sidebar button's indicators).
+    void onAudioChanged();
+    // The Bluetooth adapter or a device's connection changed.
+    void onBluetoothChanged();
     // The MPRIS players changed. Called by the service's listener; public for a caller without a service.
     void onMediaChanged();
 
@@ -178,6 +192,10 @@ namespace ii::bar {
     [[nodiscard]] std::string resolveLeftSidebarIcon() const;
     [[nodiscard]] bool sidebarOpen(LegacyKey key) const;
     void toggleSidebar(LegacyPanel panel) const;
+    // Hooks a new scene's side areas and right centre group up to their actions.
+    void wireAreas(BarSceneHub& hub, const BarSlots& slots);
+    void stepBrightness(ScrollStep step) const;
+    void stepVolume(ScrollStep step) const;
 
     const kit::Appearance& m_appearance;
     BarWidgetServices m_services;
