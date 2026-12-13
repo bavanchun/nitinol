@@ -3,6 +3,7 @@
 #include "core/timer_manager.h"
 #include "ii/bar/clock_format.h"
 #include "ii/bar/feed.h"
+#include "ii/bar/popup_trigger.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/styled_text.h"
 #include "render/scene/input_area.h"
@@ -89,10 +90,12 @@ namespace ii::bar {
     void setShowDate(bool show);
     [[nodiscard]] bool showDate() const noexcept { return m_showDate; }
 
-    // The MouseArea's hoverEnabled: !bar.tooltips.clickToShow. While it is off the hover hook stays silent.
-    void setHoverPopup(bool enabled) { m_hoverPopup = enabled; }
-    // Hook for the clock popup: true when the pointer enters the widget, false when it leaves.
-    void setOnHoverChanged(std::function<void(bool)> callback) { m_onHoverChanged = std::move(callback); }
+    // The MouseArea's hoverEnabled: !bar.tooltips.clickToShow. While it is off a held left press opens the popup.
+    void setHoverPopup(bool enabled) { m_popupTrigger.setHoverEnabled(enabled); }
+    // Hook for the clock popup: the MouseArea's containsMouse (PopupTrigger). The popup shows while it is true.
+    void setOnContainsMouseChanged(std::function<void(bool)> callback) {
+      m_popupTrigger.setOnChanged(std::move(callback));
+    }
 
     [[nodiscard]] const std::string& timeText() const noexcept { return m_time->text(); }
     [[nodiscard]] const std::string& dateText() const noexcept { return m_date->text(); }
@@ -109,8 +112,7 @@ namespace ii::bar {
     kit::StyledText* m_dot = nullptr;
     kit::StyledText* m_date = nullptr;
     bool m_showDate = true;
-    bool m_hoverPopup = true;
-    std::function<void(bool)> m_onHoverChanged;
+    PopupTrigger m_popupTrigger{*this};
     Feed<ClockTexts>::Subscription m_subscription;
   };
 

@@ -2,6 +2,7 @@
 
 #include "core_bridge/weather_store.h"
 #include "dbus/upower/upower_service.h"
+#include "ii/bar/battery.h"
 #include "ii/bar/json_read.h"
 #include "wayland/wayland_connection.h"
 
@@ -34,9 +35,7 @@ namespace ii::bar {
     BarPopupSources sources;
     if (upower != nullptr) {
       sources.battery = [upower] {
-        // state() follows the display device (or the system battery without one); a peripheral is not Battery.qml's.
-        const UPowerState* composite = upower->statePeripheralPath().empty() ? &upower->state() : nullptr;
-        return batteryPopupDataFrom(composite, upower->batteryDevices());
+        return batteryPopupDataFrom(batteryDisplayState(*upower), upower->batteryDevices());
       };
     }
     sources.clock = [names, todos = std::make_shared<TodoFile>()] { return readClockPopupData(names, *todos); };
@@ -83,13 +82,14 @@ namespace ii::bar {
       return;
     }
     const bool intervalChanged = options.updateIntervalMs != m_options.updateIntervalMs;
+    const bool triggerChanged = options.hover != m_options.hover;
     m_options = options;
-    if (!m_options.hover) {
+    if (triggerChanged) {
+      // The widgets drop their containsMouse on the change too; nothing stays open from the other trigger.
       for (const BarPopupKind kind :
            {BarPopupKind::Battery, BarPopupKind::Clock, BarPopupKind::Resources, BarPopupKind::Weather}) {
         close(kind);
       }
-      return;
     }
     m_weather.refresh();
     if (intervalChanged) {
@@ -107,13 +107,10 @@ namespace ii::bar {
     return popupFrameFor(output, options, outputWidth, std::numeric_limits<float>::max(), 1.0F);
   }
 
-  void BarPopups::setHovered(
-      BarPopupKind kind, const void* owner, const BarPopupFrame& frame, const Node& widget, bool hovered
+  void BarPopups::setContainsMouse(
+      BarPopupKind kind, const void* owner, const BarPopupFrame& frame, const Node& widget, bool containsMouse
   ) {
-    if (hovered) {
-      if (!m_options.hover) {
-        return;
-      }
+    if (containsMouse) {
       m_owners[indexOf(kind)] = owner;
       open(kind, frame, popupTargetOf(widget));
     } else if (m_owners[indexOf(kind)] == owner) {

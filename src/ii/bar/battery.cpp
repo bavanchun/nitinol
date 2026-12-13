@@ -20,36 +20,33 @@ namespace ii::bar {
 
   bool isLowBattery(double percentage, int low) noexcept { return percentage <= static_cast<double>(low) / 100.0; }
 
-  BatteryReading batteryReadingFrom(const UPowerDeviceInfo* device) {
+  const UPowerState* batteryDisplayState(const UPowerService& upower) noexcept {
+    return upower.statePeripheralPath().empty() ? &upower.state() : nullptr;
+  }
+
+  BatteryReading batteryReadingFrom(const UPowerState* display, std::span<const UPowerDeviceInfo> devices) {
     BatteryReading state;
-    if (device == nullptr || !device->isLaptopBattery()) {
+    const bool laptop =
+        std::ranges::any_of(devices, [](const UPowerDeviceInfo& device) { return device.isLaptopBattery(); });
+    if (display == nullptr || !laptop) {
       return state;
     }
     state.available = true;
-    state.percentage =
-        std::isfinite(device->state.percentage) ? std::clamp(device->state.percentage / 100.0, 0.0, 1.0) : 0.0;
-    state.charging = device->state.state == ::BatteryState::Charging;
+    state.percentage = std::isfinite(display->percentage) ? std::clamp(display->percentage / 100.0, 0.0, 1.0) : 0.0;
+    state.charging = display->state == ::BatteryState::Charging;
     return state;
   }
 
   BatteryReading batteryReadingFrom(const UPowerService& upower) {
-    return batteryReadingFrom(upower.defaultSystemBattery());
+    return batteryReadingFrom(batteryDisplayState(upower), upower.batteryDevices());
   }
 
   BatteryWidget::BatteryWidget(const kit::Appearance& appearance, BatteryOptions options, Source source)
       : m_appearance(appearance), m_options(options), m_source(std::move(source)) {
     setSize(kBarWidth, tokens::sizes::baseBarHeight);
-    // No handler for the press itself: the area keeps it from reaching the group behind, as the MouseArea does.
-    setOnEnter([this](const PointerData&) {
-      if (m_options.hoverPopup && m_onHoverChanged) {
-        m_onHoverChanged(true);
-      }
-    });
-    setOnLeave([this] {
-      if (m_options.hoverPopup && m_onHoverChanged) {
-        m_onHoverChanged(false);
-      }
-    });
+    // The area keeps a left press from reaching the group behind, as the MouseArea does; the press only drives the
+    // popup trigger.
+    m_popupTrigger.setHoverEnabled(m_options.hoverPopup);
     m_bar = static_cast<kit::ClippedProgress*>(addChild(std::make_unique<kit::ClippedProgress>(appearance)));
     refresh();
   }
@@ -69,6 +66,7 @@ namespace ii::bar {
       return;
     }
     m_options = options;
+    m_popupTrigger.setHoverEnabled(m_options.hoverPopup);
     apply();
   }
 

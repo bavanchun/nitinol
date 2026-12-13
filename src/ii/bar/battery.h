@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ii/bar/bar_layout.h"
+#include "ii/bar/popup_trigger.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/clipped_progress.h"
 #include "render/core/color.h"
@@ -8,9 +9,11 @@
 
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 
 class UPowerService;
 struct UPowerDeviceInfo;
+struct UPowerState;
 
 namespace ii::bar {
 
@@ -18,7 +21,7 @@ namespace ii::bar {
   struct BatteryOptions {
     // battery.low: at or below this percentage, and not charging, the bar turns to the error colour.
     int low = 20;
-    // bar.tooltips.clickToShow switches the hover that opens the popup off.
+    // !bar.tooltips.clickToShow: hovering opens the popup; otherwise holding a press on the widget does.
     bool hoverPopup = true;
 
     [[nodiscard]] static BatteryOptions fromJson(const nlohmann::json& root);
@@ -39,8 +42,15 @@ namespace ii::bar {
   // Battery.isLow: percentage <= battery.low / 100.
   [[nodiscard]] bool isLowBattery(double percentage, int low) noexcept;
 
-  // The battery of a UPower device (percentage 0..100 there); nullptr is a machine without one.
-  [[nodiscard]] BatteryReading batteryReadingFrom(const UPowerDeviceInfo* device);
+  // UPower.displayDevice as Battery.qml reads it: the display device, which combines every laptop battery, or the
+  // system battery when UPower has none. Null when state() follows a peripheral (a machine without a laptop
+  // battery), which is not Battery.qml's. The bar widget and the battery popup both read this.
+  [[nodiscard]] const UPowerState* batteryDisplayState(const UPowerService& upower) noexcept;
+
+  // Battery.qml's available, percentage and isCharging from the display device (`display`, percentage 0..100
+  // there). Not available without it or without a laptop battery among `devices` (displayDevice.isLaptopBattery).
+  [[nodiscard]] BatteryReading
+  batteryReadingFrom(const UPowerState* display, std::span<const UPowerDeviceInfo> devices);
   [[nodiscard]] BatteryReading batteryReadingFrom(const UPowerService& upower);
 
   // BatteryIndicator.qml: a 30x18 pill filled to the charge, with the percentage (and a bolt while charging below
@@ -69,9 +79,11 @@ namespace ii::bar {
     void setOptions(const BatteryOptions& options);
     void setShortenedForm(ShortenedForm form);
 
-    // Hook for the battery popup: fires with true when the pointer enters the widget and false when it leaves,
-    // unless bar.tooltips.clickToShow is set. The popup (a later step) shows and hides on it.
-    void setOnHoverChanged(std::function<void(bool)> callback) { m_onHoverChanged = std::move(callback); }
+    // Hook for the battery popup: the MouseArea's containsMouse (PopupTrigger), on hover or, with
+    // bar.tooltips.clickToShow, while a left press is held. The popup shows while it is true.
+    void setOnContainsMouseChanged(std::function<void(bool)> callback) {
+      m_popupTrigger.setOnChanged(std::move(callback));
+    }
 
     [[nodiscard]] const BatteryReading& state() const noexcept { return m_state; }
     // Whether the widget takes part in the layout and paints.
@@ -94,7 +106,7 @@ namespace ii::bar {
     bool m_loaded = false;
     bool m_shown = false;
     kit::ClippedProgress* m_bar = nullptr;
-    std::function<void(bool)> m_onHoverChanged;
+    PopupTrigger m_popupTrigger{*this};
   };
 
 } // namespace ii::bar
