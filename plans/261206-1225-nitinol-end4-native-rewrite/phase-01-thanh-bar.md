@@ -139,6 +139,7 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
   - Giới hạn trước 1.5: khi các bản vá đẩy trạng thái còn tắt, hai nút sidebar và nút bàn phím ảo chỉ gửi `open`. Bấm lần nữa không đóng được, nút không đổi màu và số thông báo chưa đọc không hiện.
 - [ ] Bắt buộc trước 1.5: chuyển các chỉ báo còn lại bên phải (tắt tiếng loa, tắt mic, Bluetooth) và thao tác chuột ở hai vùng bên. Cuộn bên trái để chỉnh độ sáng, bên phải để chỉnh âm lượng. Bấm để mở sidebar tương ứng.
 - [ ] Systray và menu ngữ cảnh.
+  - Tiến độ (`p1/systray`): port `SysTray.qml`, `SysTrayItem.qml`, `SysTrayMenu.qml`, `SysTrayMenuEntry.qml` vào `src/ii/bar/sys_tray*.*`, đặt bên trái nút sidebar phải 5 px, chỉ ở dạng đầy đủ. Đọc `TrayService` của Noctalia (`ShellTopic::Tray`); theo `tray.monochromeIcons`, `showItemId`, `invertPinnedItems`, `pinnedItems`, `filterPassive`; ghim/bỏ ghim ghi `tray.pinnedItems` qua `ConfigStore::set`. Popup tràn (layer `quickshell:popup`), menu dbusmenu nhiều cấp (nút Back, Pin/Unpin, check box, radio, biểu tượng, chuột phải để lùi), tooltip; focus grab của Hyprland đóng popup khi bấm ra ngoài. Test `ii_bar_sys_tray`, `ii_bar_sys_tray_menu`. Chưa so ảnh chuẩn, chưa kiểm trong phiên thật; bar dọc chưa làm.
 - [ ] Popup: battery, clock, resources, weather.
 - [ ] Sau mỗi widget: so với ảnh chuẩn trong compositor lồng.
 
