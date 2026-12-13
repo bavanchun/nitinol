@@ -73,6 +73,7 @@ namespace {
     TEST_CHECK(weather.status() == WeatherStore::Status::Closed);
     TEST_CHECK(!weather.refresh());
     TEST_CHECK(!weather.setPolicy({"wttr.in"}, false));
+    TEST_CHECK(!weather.requestRefresh());
     TEST_CHECK(!weather.open({"wttr.in"}, false)); // the config service is not open
     weather.close();
   }
@@ -92,6 +93,8 @@ namespace {
     TEST_CHECK(weather.status() == WeatherStore::Status::Off);
     TEST_CHECK(weather.data().temp.empty());
     TEST_CHECK(weather.fetchedUnix() == 0);
+    // A manual refresh is accepted while open and sends nothing while off.
+    TEST_CHECK(weather.requestRefresh());
 
     // Enabling it while offline is blocked, even with an empty allowlist.
     TEST_CHECK(weather.setPolicy({}, true));
@@ -113,6 +116,7 @@ namespace {
     config.close();
     TEST_CHECK(!weather.isOpen());
     TEST_CHECK(!weather.setPolicy({"wttr.in"}, false));
+    TEST_CHECK(!weather.requestRefresh());
     source.stop();
   }
 

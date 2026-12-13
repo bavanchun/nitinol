@@ -65,6 +65,14 @@ namespace noctalia::core_bridge {
     return weather_set_policy(toRust(allowedHosts), offline) == 0;
   }
 
+  bool WeatherStore::requestRefresh() {
+    if (!isOpen()) {
+      m_open = false;
+      return false;
+    }
+    return weather_request_refresh() == 0;
+  }
+
   bool WeatherStore::isOpen() const {
     if (m_open && weather_snapshot().status == WeatherStatus::Closed) {
       m_open = false;

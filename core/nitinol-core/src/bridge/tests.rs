@@ -12,7 +12,8 @@ use super::config::{config_close, config_default_path, config_open, config_set, 
 use super::ffi::{ConfigStatus, ThemeStatus, WeatherStatus};
 use super::theme::{theme_close, theme_default_path, theme_open, theme_snapshot, theme_take_events};
 use super::weather::{
-    TEST_TRANSPORT, weather_close, weather_open, weather_set_policy, weather_snapshot, weather_take_events,
+    TEST_TRANSPORT, weather_close, weather_open, weather_request_refresh, weather_set_policy, weather_snapshot,
+    weather_take_events,
 };
 use super::{START_PANICKED, core_start, core_stop, core_take_heartbeats, core_version};
 use crate::runtime::{HEARTBEAT_PERIOD, test_hooks};
@@ -387,6 +388,7 @@ fn weather_entry_points_follow_the_documented_contract() {
     assert_eq!(weather_snapshot().generation, 0);
     assert_eq!(weather_take_events(), 0);
     assert_eq!(weather_set_policy(&hosts, false), -libc::ENODEV);
+    assert_eq!(weather_request_refresh(), -libc::ENODEV);
     assert_eq!(weather_open(&hosts, false), -libc::ENODEV, "needs the config service");
     weather_close(); // not open: no-op
 
@@ -421,6 +423,8 @@ fn weather_entry_points_follow_the_documented_contract() {
     assert!(drain(fd).is_some());
     assert_eq!(weather_take_events(), 1);
     assert_eq!(weather_take_events(), 0);
+    // A manual refresh is accepted while open; the canned answer leaves the data as it was.
+    assert_eq!(weather_request_refresh(), 0);
 
     // An empty allowlist does not block weather; offline mode does.
     assert_eq!(weather_set_policy(&none, false), 0);
@@ -441,6 +445,8 @@ fn weather_entry_points_follow_the_documented_contract() {
     assert_eq!(weather_set_policy(&hosts, false), -libc::ENOTRECOVERABLE);
     arm_fault("weather_open");
     assert_eq!(weather_open(&hosts, false), -libc::ENOTRECOVERABLE);
+    arm_fault("weather_request_refresh");
+    assert_eq!(weather_request_refresh(), -libc::ENOTRECOVERABLE);
     arm_fault("weather_take_events");
     assert_eq!(weather_take_events(), 0);
 
@@ -448,6 +454,7 @@ fn weather_entry_points_follow_the_documented_contract() {
     config_close();
     assert_eq!(weather_snapshot().status, WeatherStatus::Closed);
     assert_eq!(weather_set_policy(&hosts, false), -libc::ENODEV);
+    assert_eq!(weather_request_refresh(), -libc::ENODEV);
 
     // core_stop closes it as well.
     assert_eq!(config_open(config_path.to_str().unwrap()), 0);

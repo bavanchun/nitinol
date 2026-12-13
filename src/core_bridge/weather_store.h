@@ -53,6 +53,9 @@ namespace noctalia::core_bridge {
     bool open(const std::vector<std::string>& allowedHosts, bool offline);
     // Applies a changed network policy. Returns false when not open.
     bool setPolicy(const std::vector<std::string>& allowedHosts, bool offline);
+    // Asks for a request now, out of schedule (end-4's Weather.getData(), the bar's right click). Ignored while the
+    // weather is off or offline. Returns false when not open.
+    bool requestRefresh();
     // Stops the service. Idempotent; the last data stays readable.
     void close();
 
