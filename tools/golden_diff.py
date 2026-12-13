@@ -506,6 +506,9 @@ def main():
     ap.add_argument("--popup", action="store_true", help="compare popup captures (informational)")
     ap.add_argument("--surface", action="store_true",
                     help="generic per-pixel metrics for whole-surface crops (bar, popup); no pass/fail")
+    ap.add_argument("--crop-height", metavar="PX", type=int,
+                    help="with --surface: compare only the top PX rows (the bar itself; the layer's lower strip is "
+                         "transparent and shows whatever is under it)")
     ap.add_argument("--out", metavar="DIR", help="write montage.png here")
     ap.add_argument("ref", nargs="?")
     ap.add_argument("cand", nargs="?")
@@ -531,9 +534,17 @@ def main():
     if not (args.ref and args.cand):
         ap.error("need REF.png CAND.png, --self-test or --calibrate DIR")
     ref, cand = load_png(args.ref), load_png(args.cand)
+    if args.crop_height is not None:
+        if not args.surface:
+            ap.error("--crop-height needs --surface")
+        if args.crop_height <= 0 or args.crop_height > min(ref.shape[0], cand.shape[0]):
+            ap.error(f"--crop-height must be 1..{min(ref.shape[0], cand.shape[0])}")
+        ref, cand = ref[:args.crop_height], cand[:args.crop_height]
     if args.out:
         os.makedirs(args.out, exist_ok=True)
-        subprocess.run(["magick", args.ref, args.cand, "-background", "none", "-append" if args.popup else "+append",
+        crop = ["-crop", f"x{args.crop_height}+0+0", "+repage"] if args.crop_height is not None else []
+        subprocess.run(["magick", args.ref, args.cand, *crop, "-background", "none",
+                        "-append" if args.popup else "+append",
                         "-filter", "point", "-resize", "400%", os.path.join(args.out, "montage.png")], check=True)
     if args.surface:
         print_surface(surface_compare(ref, cand), f"{args.ref}  vs  {args.cand}")
