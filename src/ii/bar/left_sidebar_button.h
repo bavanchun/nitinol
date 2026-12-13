@@ -50,8 +50,7 @@ namespace ii::bar {
   //
   // The ping the QML shows after an AI or booru answer is not ported: those sidebars are out of scope.
   //
-  // BarContent.qml gives it the left side area's hover colour as its idle background; that area is not ported yet,
-  // so the idle background stays transparent.
+  // BarContent.qml gives it the left side area's hover colour as its idle background (setAreaHovered).
   //
   // Placement: the start of BarSlots::left, Appearance.rounding.screenRounding in, centred on the bar.
   class LeftSidebarButton : public kit::RippleButton {
@@ -69,8 +68,11 @@ namespace ii::bar {
     // GlobalStates.sidebarLeftOpen.
     void setOpen(bool open) { setToggled(open); }
     void setOnToggle(std::function<void()> action) { m_onToggle = std::move(action); }
+    // The pointer is in the left side area (barLeftSideMouseArea.hovered).
+    void setAreaHovered(bool hovered);
 
     [[nodiscard]] bool shown() const noexcept { return m_options.shown(); }
+    [[nodiscard]] bool areaHovered() const noexcept { return m_areaHovered; }
     [[nodiscard]] const std::string& iconPath() const noexcept { return m_iconPath; }
 
   protected:
@@ -81,6 +83,7 @@ namespace ii::bar {
     LeftSidebarButtonOptions m_options;
     std::string m_iconPath;
     bool m_iconLoaded = false;
+    bool m_areaHovered = false;
     Image* m_icon = nullptr;
     std::function<void()> m_onToggle;
   };

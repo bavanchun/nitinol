@@ -276,6 +276,7 @@ namespace ii {
         .audio = m_services.audio,
         .powerProfiles = m_services.powerProfiles,
         .network = m_services.network,
+        .bluetooth = m_services.bluetooth,
         .keyboard = m_services.compositor,
         .legacyState = m_services.legacyState,
         .panels = m_services.legacyPanels,
@@ -407,8 +408,14 @@ namespace ii {
       m_widgets->onKeyboardLayoutChanged();
       return;
     case ShellTopic::Audio:
+      m_widgets->onAudioChanged();
+      m_widgets->onUtilitiesChanged();
+      return;
     case ShellTopic::PowerProfile:
       m_widgets->onUtilitiesChanged();
+      return;
+    case ShellTopic::Bluetooth:
+      m_widgets->onBluetoothChanged();
       return;
     case ShellTopic::Tray:
       m_widgets->onTrayChanged();

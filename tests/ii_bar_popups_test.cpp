@@ -13,6 +13,7 @@
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -207,6 +208,8 @@ namespace {
     noctalia::core_bridge::WeatherStore weather;
     ii::bar::BarWidgetServices services;
     services.weather = &weather;
+    // Measured, not shown: no Wayland connection.
+    services.renderContext = &harness.context;
     ii::bar::BarWidgets widgets(appearance, nullptr, services);
     TEST_CHECK(widgets.setConfig(nlohmann::json::parse(R"({"bar": {"weather": {"enable": true}}})")));
 
@@ -238,6 +241,26 @@ namespace {
     TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Clock));
     TEST_CHECK(widgets.popups().clock().data().todos == "No pending tasks");
     TEST_CHECK(!widgets.popups().clock().data().uptime.empty());
+    // The clock sits in the right centre group, which its input area holds at its own origin: the popup is centred
+    // on the clock's place in the scene, not on its place in the group.
+    TEST_CHECK(slots.rightCenter->parent() == slots.rightCenterArea);
+    TEST_CHECK(slots.rightCenter->x() == 0.0F && slots.rightCenterArea->x() > 900.0F);
+    const auto expectMarginLeft = [](const Node& widget, const ii::kit::PopupPlacement& placement) {
+      float x = 0.0F;
+      float y = 0.0F;
+      Node::absolutePosition(&widget, x, y);
+      // Kept on the 1920 px output.
+      return std::min(
+          std::round(x + (widget.width() - placement.cardWidth) / 2.0F), 1920.0F - static_cast<float>(placement.width)
+      );
+    };
+    const auto& clockPlacement = widgets.popups().clock().host().placement();
+    TEST_CHECK(clockPlacement.has_value());
+    if (clockPlacement.has_value()) {
+      TEST_CHECK(clockPlacement->marginTop == 40);
+      TEST_NEAR(static_cast<float>(clockPlacement->marginLeft), expectMarginLeft(*clock, *clockPlacement), 0.5F);
+      TEST_CHECK(static_cast<float>(clockPlacement->marginLeft) > slots.rightCenterArea->x());
+    }
     clock->dispatchLeave();
     TEST_CHECK(!widgets.popups().isOpen(BarPopupKind::Clock));
     resources->dispatchEnter(2.0F, 2.0F);
@@ -261,6 +284,19 @@ namespace {
     weatherBar->dispatchEnter(2.0F, 2.0F);
     TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Weather));
     TEST_CHECK(widgets.popups().weather().data().temp == "--°");
+    // The weather sits in the right side area, which starts after the centre row.
+    const auto& weatherPlacement = widgets.popups().weather().host().placement();
+    TEST_CHECK(weatherPlacement.has_value());
+    if (weatherPlacement.has_value()) {
+      TEST_NEAR(
+          static_cast<float>(weatherPlacement->marginLeft), expectMarginLeft(*weatherBar, *weatherPlacement), 0.5F
+      );
+      // Centred on a widget of the right area, so the popup's middle is in that area.
+      TEST_CHECK(
+          static_cast<float>(weatherPlacement->marginLeft) + static_cast<float>(weatherPlacement->width) / 2.0F
+          > slots.right->x()
+      );
+    }
     widgets.onWeatherChanged();
     TEST_CHECK(widgets.popups().isOpen(BarPopupKind::Weather));
 

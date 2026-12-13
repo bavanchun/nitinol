@@ -167,6 +167,9 @@ namespace ii::bar {
     instance->surface->setPrepareFrameCallback([this, inst](bool, bool needsLayout) {
       prepareFrame(*inst, needsLayout);
     });
+    instance->dispatcher.setHoverChangeCallback([inst](InputArea* /*previous*/, InputArea* next) {
+      inst->sideHover.hoverChanged(next);
+    });
 
     if (!instance->surface->initialize(output)) {
       kLog.warn("failed to initialize the bar surface");
@@ -387,6 +390,7 @@ namespace ii::bar {
     case PointerEvent::Type::Motion:
       if (m_hovered != nullptr && m_hovered->surface->wlSurface() == event.surface) {
         m_hovered->dispatcher.pointerMotion(static_cast<float>(event.sx), static_cast<float>(event.sy), 0);
+        m_hovered->sideHover.pointerMoved(static_cast<float>(event.sx), static_cast<float>(event.sy));
       }
       break;
     case PointerEvent::Type::Button:
