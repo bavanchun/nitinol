@@ -19,7 +19,16 @@ namespace ii::bar {
     constexpr float kPercentFontSize = static_cast<float>(tokens::font_px::small);
     constexpr float kIconSize = static_cast<float>(tokens::font_px::normal);
 
-    double clamp01(double value) { return std::clamp(value, 0.0, 1.0); }
+    bool visibleInTree(const Node& node) {
+      for (const Node* current = &node; current; current = current->parent()) {
+        if (!current->visible()) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    double clamp01(double value) { return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : 0.0; }
 
     EasingCurve elementMoveCurve() { return kit::bezier(tokens::anim::elementMove::curve); }
 
@@ -81,7 +90,7 @@ namespace ii::bar {
     return fraction * 100.0 >= static_cast<double>(threshold);
   }
 
-  std::string resourcePercentText(double fraction) { return std::to_string(std::llround(fraction * 100.0)); }
+  std::string resourcePercentText(double fraction) { return std::to_string(std::llround(clamp01(fraction) * 100.0)); }
 
   ResourceItem::ResourceItem(const kit::Appearance& appearance, std::string iconName, int warningThreshold)
       : m_appearance(appearance), m_threshold(warningThreshold) {
@@ -252,9 +261,13 @@ namespace ii::bar {
           static_cast<ResourceItem*>(addChild(std::make_unique<ResourceItem>(appearance, kIcons[i], thresholds[i])));
     }
     refresh();
+    armTimer();
   }
 
   void ResourcesWidget::refresh() {
+    if (!m_pollingEnabled || !visibleInTree(*this)) {
+      return;
+    }
     ResourcesData next = m_source ? m_source() : ResourcesData{};
     if (m_loaded && next == m_data) {
       return;
@@ -265,6 +278,9 @@ namespace ii::bar {
   }
 
   void ResourcesWidget::poll(std::chrono::steady_clock::time_point now) {
+    if (!m_pollingEnabled || !visibleInTree(*this)) {
+      return;
+    }
     if (m_lastRead.has_value() && now - *m_lastRead < updateInterval()) {
       return;
     }
@@ -278,6 +294,25 @@ namespace ii::bar {
     }
     m_options = options;
     apply();
+    armTimer();
+  }
+
+  void ResourcesWidget::armTimer() {
+    m_timer.stop();
+    if (m_pollingEnabled) {
+      m_timer.startRepeating(updateInterval(), [this] { refresh(); });
+    }
+  }
+
+  void ResourcesWidget::setPollingEnabled(bool enabled) {
+    if (m_pollingEnabled == enabled) {
+      return;
+    }
+    m_pollingEnabled = enabled;
+    if (enabled) {
+      refresh();
+    }
+    armTimer();
   }
 
   void ResourcesWidget::setShortenedForm(ShortenedForm form) {

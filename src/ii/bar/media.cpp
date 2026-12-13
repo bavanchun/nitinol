@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <glib.h>
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <utility>
@@ -48,6 +49,15 @@ namespace ii::bar {
       return title;
     }
 
+    bool visibleInTree(const Node& node) {
+      for (const Node* current = &node; current; current = current->parent()) {
+        if (!current->visible()) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     bool isPlaying(const MprisPlayerInfo& player) { return player.playbackStatus == "Playing"; }
 
   } // namespace
@@ -74,27 +84,93 @@ namespace ii::bar {
     result = stripLeadingTag(std::move(result), "\xE3\x80\x8A", "\xE3\x80\x8B", "", false); // 《》
     result = stripLeadingTag(std::move(result), "\xE3\x80\x8C", "\xE3\x80\x8D", "", false); // 「」
     result = stripLeadingTag(std::move(result), "\xE3\x80\x8E", "\xE3\x80\x8F", "", false); // 『』
-    return StringUtils::trim(result);
+    if (!g_utf8_validate(result.data(), static_cast<gssize>(result.size()), nullptr)) {
+      return StringUtils::trim(result);
+    }
+    const char* first = result.data();
+    const char* end = first + result.size();
+    auto space = [](gunichar ch) { return g_unichar_isspace(ch) || ch == 0xfeff; };
+    while (first < end && space(g_utf8_get_char(first))) {
+      first = g_utf8_next_char(first);
+    }
+    while (first < end) {
+      const char* previous = g_utf8_find_prev_char(first, end);
+      if (!previous || !space(g_utf8_get_char(previous))) {
+        break;
+      }
+      end = previous;
+    }
+    return std::string(first, end);
+  }
+
+  std::string sanitizeMediaText(std::string_view text) {
+    if (text.empty()) {
+      return {};
+    }
+    constexpr std::size_t limit = 256;
+    std::string result;
+    const char* cursor = text.data();
+    const char* end = cursor + text.size();
+    std::size_t count = 0;
+    while (cursor < end && count < limit) {
+      if (*cursor == '\0') {
+        result += ' ';
+        ++cursor;
+        ++count;
+        continue;
+      }
+      const gunichar ch = g_utf8_get_char_validated(cursor, end - cursor);
+      if (ch == static_cast<gunichar>(-1) || ch == static_cast<gunichar>(-2)) {
+        result += "\xEF\xBF\xBD";
+        ++cursor;
+      } else {
+        const char* next = g_utf8_next_char(cursor);
+        if (g_unichar_iscntrl(ch) || (ch >= 0x202a && ch <= 0x202e) || (ch >= 0x2066 && ch <= 0x2069)) {
+          result += ' ';
+        } else {
+          result.append(cursor, next);
+        }
+        cursor = next;
+      }
+      ++count;
+    }
+    if (cursor < end) {
+      result += "\xE2\x80\xA6";
+    }
+    return result;
   }
 
   std::string mediaLabel(const MediaState& state) {
-    std::string title = state.title.has_value() ? cleanMusicTitle(*state.title) : std::string{};
+    std::string title = state.title.has_value() ? cleanMusicTitle(sanitizeMediaText(*state.title)) : std::string{};
     if (title.empty()) {
       title = kit::tr("No media");
     }
     if (!state.artist.empty()) {
       title += " \xE2\x80\xA2 "; // ' • '
-      title += state.artist;
+      title += sanitizeMediaText(state.artist);
     }
     return title;
   }
 
-  bool MediaPlayerTracker::update(const std::unordered_map<std::string, MprisPlayerInfo>& players) {
+  bool MediaPlayerTracker::update(
+      const std::unordered_map<std::string, MprisPlayerInfo>& players, const std::vector<std::string>& order
+  ) {
     std::map<std::string, std::string> current;
     for (const auto& [bus, info] : players) {
       current.emplace(bus, info.playbackStatus);
     }
     const std::string previousActive = m_active;
+    std::erase_if(m_order, [&](const auto& bus) { return !current.contains(bus); });
+    for (const auto& bus : order) {
+      if (current.contains(bus) && std::ranges::find(m_order, bus) == m_order.end()) {
+        m_order.push_back(bus);
+      }
+    }
+    for (const auto& [bus, status] : current) {
+      if (std::ranges::find(m_order, bus) == m_order.end()) {
+        m_order.push_back(bus);
+      }
+    }
 
     // Players that went away: `Component.onDestruction`. The tracked one becomes null and the first player takes
     // its place (the QML loop that looks for a playing one tests a property that does not exist and never matches).
@@ -107,11 +183,12 @@ namespace ii::bar {
     if (trackedGone) {
       m_tracked.clear();
       if (!current.empty()) {
-        m_tracked = current.begin()->first;
+        m_tracked = m_order.front();
       }
     }
 
-    for (const auto& [bus, status] : current) {
+    for (const auto& bus : m_order) {
+      const auto& status = current.at(bus);
       const auto known = m_statuses.find(bus);
       if (known == m_statuses.end()) {
         // `Component.onCompleted`
@@ -129,15 +206,28 @@ namespace ii::bar {
     if (!m_tracked.empty() && m_statuses.contains(m_tracked)) {
       m_active = m_tracked;
     } else {
-      m_active = m_statuses.empty() ? std::string{} : m_statuses.begin()->first;
+      m_active = m_statuses.empty() ? std::string{} : m_order.front();
     }
     return m_active != previousActive;
   }
 
-  MprisMedia::MprisMedia(MprisService& service, LegacyPanelProxy& panels) : m_service(service), m_panels(panels) {}
+  MprisMedia::MprisMedia(MprisService& service, LegacyPanelProxy& panels)
+      : MprisMedia(
+            Service{
+                [&service]() -> const auto& { return service.players(); },
+                [&service]() -> const auto& { return service.playerOrder(); },
+                [&service](const auto& bus) { return service.position(bus); },
+                [&service](const auto& bus) { service.playPause(bus); },
+                [&service](const auto& bus) { service.previous(bus); },
+                [&service](const auto& bus) { service.next(bus); },
+            },
+            panels
+        ) {}
+
+  MprisMedia::MprisMedia(Service service, LegacyPanelProxy& panels) : m_service(std::move(service)), m_panels(panels) {}
 
   MediaState MprisMedia::state() {
-    m_tracker.update(m_service.players());
+    m_tracker.update(m_service.players(), m_service.order());
     MediaState state;
     const auto& players = m_service.players();
     const auto it = players.find(m_tracker.active());
@@ -162,19 +252,19 @@ namespace ii::bar {
     MediaBackend backend;
     backend.state = [this] { return state(); };
     backend.togglePlaying = [this] {
-      m_tracker.update(m_service.players());
+      m_tracker.update(m_service.players(), m_service.order());
       if (!m_tracker.active().empty()) {
         m_service.playPause(m_tracker.active());
       }
     };
     backend.previous = [this] {
-      m_tracker.update(m_service.players());
+      m_tracker.update(m_service.players(), m_service.order());
       if (!m_tracker.active().empty()) {
         m_service.previous(m_tracker.active());
       }
     };
     backend.next = [this] {
-      m_tracker.update(m_service.players());
+      m_tracker.update(m_service.players(), m_service.order());
       if (!m_tracker.active().empty()) {
         m_service.next(m_tracker.active());
       }
@@ -204,6 +294,7 @@ namespace ii::bar {
     label->setVisible(m_options.verbose);
     m_label = static_cast<kit::StyledText*>(addChild(std::move(label)));
     refresh();
+    armTimer();
   }
 
   void MediaWidget::onPress(const PointerData& data) {
@@ -236,6 +327,9 @@ namespace ii::bar {
   }
 
   void MediaWidget::refresh() {
+    if (!m_pollingEnabled || !shown() || !visibleInTree(*this)) {
+      return;
+    }
     MediaState next = m_backend.state ? m_backend.state() : MediaState{};
     if (m_loaded && next == m_state) {
       return;
@@ -243,10 +337,11 @@ namespace ii::bar {
     m_loaded = true;
     m_state = std::move(next);
     apply();
+    armTimer();
   }
 
   void MediaWidget::poll(std::chrono::steady_clock::time_point now) {
-    if (!shown() || !m_state.playing) {
+    if (!m_pollingEnabled || !visibleInTree(*this) || !shown() || !m_state.playing) {
       return;
     }
     if (m_lastRead.has_value() && now - *m_lastRead < std::chrono::milliseconds(m_options.updateIntervalMs)) {
@@ -262,6 +357,29 @@ namespace ii::bar {
     }
     m_options = options;
     apply();
+    armTimer();
+  }
+
+  void MediaWidget::armTimer() {
+    m_timer.stop();
+    if (m_pollingEnabled && shown() && m_state.playing) {
+      m_timer.startRepeating(std::chrono::milliseconds(m_options.updateIntervalMs), [this] {
+        if (visibleInTree(*this)) {
+          refresh();
+        }
+      });
+    }
+  }
+
+  void MediaWidget::setPollingEnabled(bool enabled) {
+    if (m_pollingEnabled == enabled) {
+      return;
+    }
+    m_pollingEnabled = enabled;
+    if (enabled) {
+      refresh();
+    }
+    armTimer();
   }
 
   void MediaWidget::setShortenedForm(ShortenedForm form) {
@@ -270,6 +388,10 @@ namespace ii::bar {
     }
     m_form = form;
     apply();
+    if (shown()) {
+      refresh();
+    }
+    armTimer();
   }
 
   void MediaWidget::apply() {

@@ -5,6 +5,7 @@
 #include "ii/kit/tokens.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -25,7 +26,8 @@ namespace ii::bar {
       return state;
     }
     state.available = true;
-    state.percentage = std::clamp(device->state.percentage / 100.0, 0.0, 1.0);
+    state.percentage =
+        std::isfinite(device->state.percentage) ? std::clamp(device->state.percentage / 100.0, 0.0, 1.0) : 0.0;
     state.charging = device->state.state == ::BatteryState::Charging;
     return state;
   }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/timer_manager.h"
 #include "ii/bar/bar_layout.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/circular_progress.h"
@@ -136,9 +137,8 @@ namespace ii::bar {
   // Resources.qml: memory, swap and CPU, 4 px from each side, with 6 px before the swap and CPU items while they are
   // shown. Swap and CPU give way to a playing track's title (see resourceVisibility).
   //
-  // Data comes through `Source`. refresh() reads it at once and poll() reads it once the update interval has
-  // passed since the last read; the owner calls poll() on its one-second tick (and refresh() when the media title
-  // changes). The widget redraws only when what it read differs from the last read.
+  // Data comes through `Source`. An interval timer refreshes it; the owner disables polling when the bar is hidden.
+  // refresh() also handles media title changes. The widget redraws only when the data changes.
   //
   // In the hella-shortened form of the bar the three items are always all shown and the widget fills its group
   // (`alwaysShowAllResources`, `Layout.fillWidth`).
@@ -159,6 +159,8 @@ namespace ii::bar {
     // Reads the source when updateIntervalMs has passed since the last read (always on the first call).
     void poll(std::chrono::steady_clock::time_point now);
     void setOptions(const ResourcesOptions& options);
+    // The bar owner disables polling when its surface is hidden.
+    void setPollingEnabled(bool enabled);
     void setShortenedForm(ShortenedForm form);
 
     // Hook for the resources popup: true when the pointer enters the widget, false when it leaves, unless
@@ -180,6 +182,7 @@ namespace ii::bar {
 
   private:
     void apply();
+    void armTimer();
     // Places the items from their current widths; returns the width the widget wants.
     float arrangeItems(Renderer& renderer);
 
@@ -189,6 +192,8 @@ namespace ii::bar {
     ShortenedForm m_form = ShortenedForm::None;
     bool m_loaded = false;
     std::optional<std::chrono::steady_clock::time_point> m_lastRead;
+    bool m_pollingEnabled = true;
+    Timer m_timer;
     std::array<ResourceItem*, 3> m_items{};
     std::function<void(bool)> m_onHoverChanged;
   };

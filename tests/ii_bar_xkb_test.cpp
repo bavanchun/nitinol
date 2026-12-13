@@ -7,8 +7,10 @@
 #include "tests/test_check.h"
 
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
+#include <unistd.h>
 
 namespace {
 
@@ -50,9 +52,34 @@ namespace {
     // A missing file resolves nothing and does not fail.
     const XkbCodeResolver missing(std::filesystem::path("/nonexistent/base.lst"));
     TEST_CHECK(missing.codeFor("English (US)").empty());
+    const auto path = std::filesystem::temp_directory_path() / ("nitinol-xkb-" + std::to_string(getpid()));
+    std::filesystem::remove(path);
+    const XkbCodeResolver retry(path);
+    TEST_CHECK(retry.codeFor("English (US)").empty());
+    {
+      std::ofstream file(path);
+      file << kBaseLst;
+    }
+    TEST_CHECK(retry.codeFor("English (US)") == "us");
+    std::filesystem::remove(path);
     // The first line that names a description wins.
     const XkbCodeResolver doubled = XkbCodeResolver::fromText("! layout\n  aa  Same\n  bb  Same\n");
     TEST_CHECK(doubled.codeFor("Same") == "aa");
+  }
+
+  void adapterCase() {
+    std::vector<std::string> names{"English (US)"};
+    std::string current = "English (US)";
+    ii::bar::CompositorXkbSource source(
+        [&] { return names; }, [&] { return current; }, XkbCodeResolver::fromText(kBaseLst)
+    );
+    TEST_CHECK(!source.read().active);
+    names.push_back("Russian");
+    TEST_CHECK(source.read().code == "us");
+    current = "Russian";
+    TEST_CHECK(source.read().code == "ru");
+    current = "Custom layout";
+    TEST_CHECK(source.read().code == "custom");
   }
 
   void abbreviationCase() {
@@ -153,6 +180,7 @@ namespace {
 
 int main() {
   resolverCase();
+  adapterCase();
   abbreviationCase();
   widgetCase();
   gl_test::Harness harness;

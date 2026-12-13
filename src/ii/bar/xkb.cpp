@@ -6,6 +6,8 @@
 #include "util/string_utils.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -67,6 +69,19 @@ namespace ii::bar {
 
   } // namespace
 
+  std::filesystem::path XkbCodeResolver::defaultBaseLst() {
+    if (const char* root = std::getenv("XKB_CONFIG_ROOT"); root && *root) {
+      return std::filesystem::path(root) / "rules/base.lst";
+    }
+    for (const auto* root : {"/usr/share/X11/xkb", "/usr/share/xkeyboard-config-2", "/usr/local/share/X11/xkb"}) {
+      auto path = std::filesystem::path(root) / "rules/base.lst";
+      if (std::filesystem::exists(path)) {
+        return path;
+      }
+    }
+    return "/usr/share/X11/xkb/rules/base.lst";
+  }
+
   XkbCodeResolver::XkbCodeResolver(std::filesystem::path baseLst) : m_path(std::move(baseLst)) {}
 
   XkbCodeResolver XkbCodeResolver::fromText(std::string_view text) {
@@ -77,11 +92,11 @@ namespace ii::bar {
   }
 
   void XkbCodeResolver::load() const {
-    m_loaded = true;
     std::ifstream file(m_path);
     if (!file) {
       return;
     }
+    m_loaded = true;
     std::ostringstream text;
     text << file.rdbuf();
     indexBaseLst(text.str(), m_codes);
@@ -102,7 +117,13 @@ namespace ii::bar {
       const std::size_t colon = fullCode.find(':', start);
       std::string_view part = fullCode.substr(start, colon == std::string_view::npos ? colon : colon - start);
       part = part.substr(0, part.find('-'));
-      part = part.substr(0, kMaxCodeLength);
+      if (part.size() > kMaxCodeLength) {
+        std::size_t end = kMaxCodeLength;
+        while (end > 0 && (static_cast<unsigned char>(part[end]) & 0xc0U) == 0x80U) {
+          --end;
+        }
+        part = part.substr(0, end);
+      }
       result += part;
       if (colon == std::string_view::npos) {
         break;
@@ -114,17 +135,29 @@ namespace ii::bar {
   }
 
   CompositorXkbSource::CompositorXkbSource(const CompositorPlatform& platform, XkbCodeResolver resolver)
-      : m_platform(platform), m_resolver(std::move(resolver)) {}
+      : CompositorXkbSource(
+            [&platform] { return platform.keyboardLayoutNames(); },
+            [&platform] { return platform.currentKeyboardLayoutName(); }, std::move(resolver)
+        ) {}
+
+  CompositorXkbSource::CompositorXkbSource(
+      std::function<std::vector<std::string>()> names, std::function<std::string()> current, XkbCodeResolver resolver
+  )
+      : m_names(std::move(names)), m_current(std::move(current)), m_resolver(std::move(resolver)) {}
 
   XkbState CompositorXkbSource::read() {
     XkbState state;
-    state.active = m_platform.keyboardLayoutNames().size() > 1;
+    state.active = m_names().size() > 1;
     if (state.active) {
-      const std::string name = m_platform.currentKeyboardLayoutName();
-      if (const std::string code = m_resolver.codeFor(name); !code.empty()) {
-        m_code = code;
+      const std::string name = m_current();
+      state.code = m_resolver.codeFor(name);
+      if (state.code.empty()) {
+        std::string_view word = name;
+        word = StringUtils::trimLeftView(word);
+        word = word.substr(0, word.find_first_of(" \t("));
+        state.code.assign(word);
+        std::ranges::transform(state.code, state.code.begin(), [](unsigned char c) { return std::tolower(c); });
       }
-      state.code = m_code;
     }
     return state;
   }

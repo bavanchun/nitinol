@@ -3,6 +3,7 @@
 #include "dbus/mpris/mpris_service.h"
 #include "ii/bar/media.h"
 #include "ii/kit/appearance.h"
+#include "ii/legacy_panel_proxy.h"
 #include "render/core/renderer.h"
 #include "render/scene/node.h"
 #include "tests/ii_kit_test_support.h"
@@ -31,6 +32,7 @@ namespace {
     TEST_CHECK(cleanMusicTitle("").empty());
     TEST_CHECK(cleanMusicTitle("Plain Title") == "Plain Title");
     TEST_CHECK(cleanMusicTitle("  padded  ") == "padded");
+    TEST_CHECK(cleanMusicTitle("\xe3\x80\x80padded\xc2\xa0") == "padded");
     // Only a tag at the start goes.
     TEST_CHECK(cleanMusicTitle("(Remastered) Song") == "Song");
     TEST_CHECK(cleanMusicTitle("[Official] Song") == "Song");
@@ -77,6 +79,12 @@ namespace {
 
   void labelCase() {
     using ii::bar::mediaLabel;
+    using ii::bar::sanitizeMediaText;
+    TEST_CHECK(sanitizeMediaText("a\nb") == "a b");
+    TEST_CHECK(sanitizeMediaText(std::string("a\0b", 3)) == "a b");
+    TEST_CHECK(sanitizeMediaText(std::string("a\xff", 2)) == "a\xef\xbf\xbd");
+    TEST_CHECK(sanitizeMediaText("<b>x</b>") == "<b>x</b>");
+    TEST_CHECK(sanitizeMediaText(std::string(1'000'000, 'x')).size() == 259);
     MediaState state;
     TEST_CHECK(mediaLabel(state) == "No media");
     state.hasPlayer = true;
@@ -141,6 +149,66 @@ namespace {
     players.clear();
     TEST_CHECK(tracker.update(players));
     TEST_CHECK(tracker.active().empty());
+    players["z"] = player("Playing");
+    players["a"] = player("Playing");
+    tracker.update(players, {"z", "a"});
+    TEST_CHECK(tracker.active() == "a");
+    players.erase("a");
+    tracker.update(players, {"z"});
+    TEST_CHECK(tracker.active() == "z");
+  }
+
+  void adapterCase() {
+    Players players;
+    std::vector<std::string> order;
+    std::string called;
+    std::int64_t position = 25;
+    ii::LegacyState legacy;
+    std::vector<std::vector<std::string>> commands;
+    ii::LegacyPanelProxy panels(legacy, [&](const auto& argv) {
+      commands.push_back(argv);
+      return true;
+    });
+    ii::bar::MprisMedia adapter(
+        ii::bar::MprisMedia::Service{
+            [&]() -> const auto& { return players; }, [&]() -> const auto& { return order; },
+            [&](const auto&) -> std::optional<std::int64_t> { return position; },
+            [&](const auto& bus) { called = "play:" + bus; }, [&](const auto& bus) { called = "previous:" + bus; },
+            [&](const auto& bus) { called = "next:" + bus; }
+        },
+        panels
+    );
+    TEST_CHECK(!adapter.state().hasPlayer);
+    players["z"] = player("Playing");
+    players["z"].lengthUs = 100;
+    players["z"].title = "title";
+    order.push_back("z");
+    TEST_CHECK(adapter.state().progress == 0.25);
+    position = 200;
+    TEST_CHECK(adapter.state().progress == 1.0);
+    players["z"].lengthUs = 0;
+    TEST_CHECK(adapter.state().progress == 0.0);
+    auto backend = adapter.backend();
+    backend.togglePlaying();
+    TEST_CHECK(called == "play:z");
+    backend.previous();
+    TEST_CHECK(called == "previous:z");
+    backend.next();
+    TEST_CHECK(called == "next:z");
+    backend.toggleControls();
+    TEST_CHECK(commands.back().back() == "open");
+    TEST_CHECK(legacy.set("mediaControlsOpen", "true").ok);
+    backend.toggleControls();
+    TEST_CHECK(commands.back().back() == "close");
+    players["a"] = player("Playing");
+    order.push_back("a");
+    TEST_CHECK(adapter.state().title == "");
+    players.erase("a");
+    order.pop_back();
+    TEST_CHECK(adapter.state().title == "title");
+    players.clear();
+    order.clear();
+    TEST_CHECK(!adapter.state().hasPlayer);
   }
 
   struct Backend {
@@ -346,6 +414,7 @@ int main() {
   cleanTitleCase();
   labelCase();
   trackerCase();
+  adapterCase();
   optionsCase();
   widgetCase();
   pollCase();

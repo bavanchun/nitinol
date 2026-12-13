@@ -7,6 +7,7 @@
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
 
+#include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
 
@@ -65,6 +66,8 @@ namespace {
       const UPowerDeviceInfo device = laptopBattery(100.0, state);
       TEST_CHECK(!ii::bar::batteryReadingFrom(&device).charging);
     }
+    const UPowerDeviceInfo invalid = laptopBattery(std::numeric_limits<double>::quiet_NaN(), BatteryState::Discharging);
+    TEST_NEAR(ii::bar::batteryReadingFrom(&invalid).percentage, 0.0, 0.0);
     // The percentage is a fraction of 0..1 whatever UPower reports.
     const UPowerDeviceInfo over = laptopBattery(130.0, BatteryState::Discharging);
     TEST_NEAR(ii::bar::batteryReadingFrom(&over).percentage, 1.0, 0.0);

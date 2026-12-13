@@ -10,6 +10,7 @@
 #include "tests/test_check.h"
 
 #include <chrono>
+#include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -76,6 +77,7 @@ namespace {
     TEST_CHECK(ii::bar::isResourceWarning(0.95, 95));
     TEST_CHECK(!ii::bar::isResourceWarning(0.949, 95));
     TEST_CHECK(ii::bar::isResourceWarning(1.0, 100));
+    TEST_CHECK(ii::bar::resourcePercentText(std::numeric_limits<double>::quiet_NaN()) == "0");
     TEST_CHECK(ii::bar::resourcePercentText(0.0) == "0");
     TEST_CHECK(ii::bar::resourcePercentText(1.0) == "100");
     TEST_CHECK(ii::bar::resourcePercentText(0.126) == "13");
@@ -197,6 +199,24 @@ namespace {
     widget.poll(t0 + 6s);
     TEST_CHECK(f.reads == 3);
     TEST_CHECK(widget.updateInterval() == 3000ms);
+    widget.setPollingEnabled(false);
+    widget.refresh();
+    widget.poll(t0 + 10s);
+    TEST_CHECK(f.reads == 3);
+    widget.setPollingEnabled(true);
+    TEST_CHECK(f.reads == 4);
+
+    Node parent;
+    int hiddenReads = 0;
+    auto child = std::make_unique<ResourcesWidget>(f.appearance, ResourcesOptions{}, [&] {
+      ++hiddenReads;
+      return ResourcesData{};
+    });
+    auto* childPtr = static_cast<ResourcesWidget*>(parent.addChild(std::move(child)));
+    parent.setVisible(false);
+    childPtr->refresh();
+    childPtr->poll(t0 + 10s);
+    TEST_CHECK(hiddenReads == 1);
   }
 
   void animationCase(gl_test::Harness& harness) {

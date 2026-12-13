@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 class Renderer;
 class CompositorPlatform;
@@ -22,9 +23,9 @@ namespace ii::bar {
   // and a missing one resolves nothing.
   class XkbCodeResolver {
   public:
-    static inline const std::filesystem::path kDefaultBaseLst = "/usr/share/X11/xkb/rules/base.lst";
+    static std::filesystem::path defaultBaseLst();
 
-    explicit XkbCodeResolver(std::filesystem::path baseLst = kDefaultBaseLst);
+    explicit XkbCodeResolver(std::filesystem::path baseLst = defaultBaseLst());
     // A resolver over the given base.lst text (tests, or a caller that read the file itself).
     [[nodiscard]] static XkbCodeResolver fromText(std::string_view text);
 
@@ -52,18 +53,22 @@ namespace ii::bar {
   };
 
   // The compositor's keyboard layouts as the indicator reads them. `active` is "more than one layout"
-  // (HyprlandXkb.layoutCodes.length > 1); the code is looked up from the current layout name and, as in the QML, stays
-  // what it was when the name has no entry in base.lst. Must outlive the indicator that reads it.
+  // (HyprlandXkb.layoutCodes.length > 1); unknown names fall back to their first word.
+  // Must outlive the indicator that reads it.
   class CompositorXkbSource {
   public:
     explicit CompositorXkbSource(const CompositorPlatform& platform, XkbCodeResolver resolver = XkbCodeResolver());
 
+    CompositorXkbSource(
+        std::function<std::vector<std::string>()> names, std::function<std::string()> current,
+        XkbCodeResolver resolver = XkbCodeResolver()
+    );
     [[nodiscard]] XkbState read();
 
   private:
-    const CompositorPlatform& m_platform;
+    std::function<std::vector<std::string>()> m_names;
+    std::function<std::string()> m_current;
     XkbCodeResolver m_resolver;
-    std::string m_code;
   };
 
   // HyprlandXkbIndicator.qml: the current layout code as text, 15 px, or 13 px when it has several lines. It shows

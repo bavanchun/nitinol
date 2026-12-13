@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/timer_manager.h"
 #include "ii/bar/bar_layout.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/circular_progress.h"
@@ -14,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 class Renderer;
 class MprisService;
@@ -54,23 +56,25 @@ namespace ii::bar {
   // trims.
   [[nodiscard]] std::string cleanMusicTitle(std::string_view title);
 
+  [[nodiscard]] std::string sanitizeMediaText(std::string_view text);
+
   // The text of Media.qml: the cleaned title (or the translated "No media") and ` • artist` when there is one.
   [[nodiscard]] std::string mediaLabel(const MediaState& state);
 
   // MprisController.qml's choice of the player to show: the last one whose playback state changed, else the first.
-  // update() is fed the players as they are (the service's map) every time they change and finds the events by
-  // comparing with the previous call. Players come in bus-name order here; Quickshell's `Mpris.players` is in order
-  // of appearance, which the service does not keep.
+  // update() compares successive snapshots in the service's order of appearance.
   class MediaPlayerTracker {
   public:
     // Returns true when the player to show changed.
-    bool update(const std::unordered_map<std::string, MprisPlayerInfo>& players);
+    bool
+    update(const std::unordered_map<std::string, MprisPlayerInfo>& players, const std::vector<std::string>& order = {});
     // The bus name of the player to show; empty when there is none.
     [[nodiscard]] const std::string& active() const noexcept { return m_active; }
 
   private:
     std::map<std::string, std::string> m_statuses; // bus name -> playbackStatus
-    std::string m_tracked;                         // trackedPlayer; empty when null
+    std::vector<std::string> m_order;
+    std::string m_tracked; // trackedPlayer; empty when null
     std::string m_active;
   };
 
@@ -88,10 +92,22 @@ namespace ii::bar {
   };
 
   // The Noctalia MPRIS service and the legacy panel proxy behind a MediaBackend. The tracker runs on each read, so the
-  // widget's refresh() is all that has to follow a service change. Must outlive the widget that uses its backend().
+  // owner should call state() on service changes even while the widget is hidden, to track player changes.
+  // Must outlive the widget that uses its backend().
   class MprisMedia {
   public:
+    struct Service {
+      std::function<const std::unordered_map<std::string, MprisPlayerInfo>&()> players;
+      std::function<const std::vector<std::string>&()> order;
+      std::function<std::optional<std::int64_t>(const std::string&)> position;
+      std::function<void(const std::string&)> playPause, previous, next;
+    };
     MprisMedia(MprisService& service, LegacyPanelProxy& panels);
+    MprisMedia(Service service, LegacyPanelProxy& panels);
+    MprisMedia(const MprisMedia&) = delete;
+    MprisMedia& operator=(const MprisMedia&) = delete;
+    MprisMedia(MprisMedia&&) = delete;
+    MprisMedia& operator=(MprisMedia&&) = delete;
 
     [[nodiscard]] MediaState state();
     // The title of the tracked player, for ResourcesData::mediaTitle; nullopt without a player.
@@ -99,7 +115,7 @@ namespace ii::bar {
     [[nodiscard]] MediaBackend backend();
 
   private:
-    MprisService& m_service;
+    Service m_service;
     LegacyPanelProxy& m_panels;
     MediaPlayerTracker m_tracker;
   };
@@ -114,9 +130,8 @@ namespace ii::bar {
   // `Layout.fillWidth` does, so the title takes what the group has left. It is invisible, and out of the layout, in
   // the hella-shortened form of the bar.
   //
-  // refresh() reads the backend; the owner calls it when the player list changes. poll() reads again each update
-  // interval while a track is playing, which is what moves the progress, and does nothing otherwise or while the
-  // widget is hidden. The widget redraws only when the state it read differs from the last.
+  // refresh() reads the backend when players change. A timer reads progress at the configured interval while playing.
+  // The owner disables polling while the bar is hidden.
   //
   // Placement: BarSlots::leftCenter, after the resources widget (Layout.fillWidth).
   class MediaWidget : public InputArea {
@@ -131,6 +146,8 @@ namespace ii::bar {
     void refresh();
     void poll(std::chrono::steady_clock::time_point now);
     void setOptions(const MediaOptions& options);
+    // The bar owner disables polling when its surface is hidden.
+    void setPollingEnabled(bool enabled);
     void setShortenedForm(ShortenedForm form);
 
     [[nodiscard]] const MediaState& state() const noexcept { return m_state; }
@@ -145,6 +162,7 @@ namespace ii::bar {
 
   private:
     void apply();
+    void armTimer();
     void onPress(const PointerData& data);
 
     MediaOptions m_options;
@@ -154,6 +172,8 @@ namespace ii::bar {
     bool m_loaded = false;
     std::string m_iconName;
     std::optional<std::chrono::steady_clock::time_point> m_lastRead;
+    bool m_pollingEnabled = true;
+    Timer m_timer;
     kit::CircularProgress* m_disc = nullptr;
     kit::StyledText* m_label = nullptr;
   };
