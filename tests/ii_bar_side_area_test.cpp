@@ -10,6 +10,8 @@
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
 
+#include <chrono>
+#include <cstddef>
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <string_view>
@@ -61,6 +63,49 @@ namespace {
     TEST_CHECK(std::string_view(ii::bar::brightnessHintIcon(100)) == "light_mode");
     TEST_CHECK(std::string_view(ii::bar::brightnessHintIcon(95)) == "wb_twilight");
     TEST_CHECK(std::string_view(ii::bar::brightnessHintIcon(0)) == "wb_twilight");
+  }
+
+  void pacerCase() {
+    using Clock = ii::bar::ScrollStepPacer::Clock;
+    using ii::bar::ScrollStepPacer;
+    ScrollStepPacer pacer;
+    const Clock::time_point t0{std::chrono::seconds(1)};
+    // The first notch goes at once; None never does.
+    TEST_CHECK(!pacer.push(ScrollStep::None, t0));
+    TEST_CHECK(pacer.push(ScrollStep::Up, t0));
+    // Within the interval the next ones wait, in order.
+    TEST_CHECK(!pacer.push(ScrollStep::Up, t0 + std::chrono::milliseconds(1)));
+    TEST_CHECK(!pacer.push(ScrollStep::Down, t0 + std::chrono::milliseconds(2)));
+    TEST_CHECK(pacer.queued() == 2);
+    // Past the interval a new notch still waits behind them: the order holds.
+    TEST_CHECK(!pacer.push(ScrollStep::Up, t0 + std::chrono::milliseconds(60)));
+    TEST_CHECK(pacer.pop(t0 + std::chrono::milliseconds(60)) == ScrollStep::Up);
+    TEST_CHECK(pacer.pop(t0 + std::chrono::milliseconds(110)) == ScrollStep::Down);
+    TEST_CHECK(pacer.pop(t0 + std::chrono::milliseconds(160)) == ScrollStep::Up);
+    TEST_CHECK(!pacer.pending() && pacer.pop(t0) == ScrollStep::None);
+    // Idle again: a notch an interval after the last send goes at once, one sooner waits.
+    TEST_CHECK(!pacer.push(ScrollStep::Down, t0 + std::chrono::milliseconds(200)));
+    TEST_CHECK(pacer.pop(t0 + std::chrono::milliseconds(210)) == ScrollStep::Down);
+    TEST_CHECK(pacer.push(ScrollStep::Down, t0 + std::chrono::milliseconds(260)));
+
+    // A burst keeps at most kMaxQueued, the oldest ones, in their order.
+    ScrollStepPacer burst;
+    std::vector<ScrollStep> sent;
+    for (int i = 0; i < 200; ++i) {
+      const ScrollStep step = (i % 3 == 2) ? ScrollStep::Down : ScrollStep::Up;
+      if (burst.push(step, t0)) {
+        sent.push_back(step);
+      }
+    }
+    TEST_CHECK(sent.size() == 1);
+    TEST_CHECK(burst.queued() == ScrollStepPacer::kMaxQueued);
+    for (int i = 1; burst.pending(); ++i) {
+      sent.push_back(burst.pop(t0 + i * ScrollStepPacer::kInterval));
+    }
+    TEST_CHECK(sent.size() == ScrollStepPacer::kMaxQueued + 1);
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+      TEST_CHECK(sent[i] == ((i % 3 == 2) ? ScrollStep::Down : ScrollStep::Up));
+    }
   }
 
   void buttonColorsCase() {
@@ -298,6 +343,7 @@ namespace {
 
 int main() {
   stepMathCase();
+  pacerCase();
   buttonColorsCase();
   scrollFocusCase();
   routingCase();

@@ -14,6 +14,7 @@
 #include "ii/bar/media.h"
 #include "ii/bar/notif_count.h"
 #include "ii/bar/resources.h"
+#include "ii/bar/side_area.h"
 #include "ii/bar/sys_tray_model.h"
 #include "ii/bar/util_buttons.h"
 #include "ii/bar/weather.h"
@@ -217,7 +218,8 @@ namespace ii::bar {
     void toggleSidebar(LegacyPanel panel) const;
     // Hooks a new scene's side areas and right centre group up to their actions.
     void wireAreas(BarSceneHub& hub, const BarSlots& slots);
-    void stepBrightness(ScrollStep step) const;
+    void stepBrightness(ScrollStep step);
+    void sendBrightness(ScrollStep step) const;
     void stepVolume(ScrollStep step) const;
 
     const kit::Appearance& m_appearance;
@@ -240,6 +242,9 @@ namespace ii::bar {
     int m_superDelayMs = 140;
     bool m_superHeld = false;
     Timer m_superTimer;
+    // The left wheel's brightness steps, paced: each one is a qs process.
+    ScrollStepPacer m_brightnessPacer;
+    Timer m_brightnessTimer;
     std::function<void()> m_relayout;
     std::function<void()> m_toggleOverview;
     // Shared so a scene that outlives the widgets cannot reach them when it goes away.

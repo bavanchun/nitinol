@@ -558,7 +558,25 @@ namespace ii::bar {
     });
   }
 
-  void BarWidgets::stepBrightness(ScrollStep step) const {
+  void BarWidgets::stepBrightness(ScrollStep step) {
+    if (m_services.panels == nullptr) {
+      return;
+    }
+    if (m_brightnessPacer.push(step, std::chrono::steady_clock::now())) {
+      sendBrightness(step);
+      return;
+    }
+    if (m_brightnessPacer.pending() && !m_brightnessTimer.active()) {
+      m_brightnessTimer.startRepeating(ScrollStepPacer::kInterval, [this] {
+        sendBrightness(m_brightnessPacer.pop(std::chrono::steady_clock::now()));
+        if (!m_brightnessPacer.pending()) {
+          m_brightnessTimer.stop();
+        }
+      });
+    }
+  }
+
+  void BarWidgets::sendBrightness(ScrollStep step) const {
     // Brightness.increaseBrightness / decreaseBrightness stay in the legacy shell, which owns the monitors' state,
     // the gamma steps below the lowest brightness and the OSD.
     if (m_services.panels != nullptr && step != ScrollStep::None) {

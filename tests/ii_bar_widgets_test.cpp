@@ -19,6 +19,7 @@
 #include "tests/test_check.h"
 
 #include <chrono>
+#include <cstddef>
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -176,16 +177,42 @@ namespace {
     TEST_CHECK(services.calls.back() == ipc("sidebarRight", "close"));
     services.calls.clear();
 
-    // The left wheel steps the brightness through the legacy shell, one call a notch.
+    // The left wheel steps the brightness through the legacy shell, one call a notch, paced: the second notch waits
+    // its turn.
+    const auto drainTimers = [] {
+      for (std::size_t i = 0; i <= ii::bar::ScrollStepPacer::kMaxQueued + 1; ++i) {
+        std::this_thread::sleep_for(ii::bar::ScrollStepPacer::kInterval + std::chrono::milliseconds(5));
+        TimerManager::instance().tick();
+      }
+    };
     TEST_CHECK(wheel(*slots.left, -1));
     TEST_CHECK(wheel(*slots.left, 1));
+    TEST_CHECK(services.calls.size() == 1);
+    drainTimers();
     TEST_CHECK(services.calls.size() == 2);
     TEST_CHECK(services.calls[0] == ipc("brightness", "increment"));
     TEST_CHECK(services.calls[1] == ipc("brightness", "decrement"));
+    services.calls.clear();
+
+    // A free-spinning wheel: 200 notches, both ways, in one burst. One qs process goes at once, at most kMaxQueued
+    // follow one per interval, in the order the notches came.
+    std::vector<Argv> expected;
+    for (int i = 0; i < 200; ++i) {
+      const int notch = (i % 4 == 3) ? 1 : -1;
+      TEST_CHECK(wheel(*slots.left, notch));
+      if (expected.size() <= ii::bar::ScrollStepPacer::kMaxQueued) {
+        expected.push_back(ipc("brightness", notch < 0 ? "increment" : "decrement"));
+      }
+    }
+    TEST_CHECK(services.calls.size() == 1);
+    drainTimers();
+    TEST_CHECK(services.calls == expected);
     // Its movedAway has nothing to close.
+    services.calls.clear();
     slots.left->setContainsPointer(true);
+    TEST_CHECK(wheel(*slots.left, 1));
     slots.left->setContainsPointer(false);
-    TEST_CHECK(services.calls.size() == 2);
+    TEST_CHECK(services.calls.size() == 1);
     services.calls.clear();
 
     // The right wheel needs the audio service (absent here); moving away after it closes the volume OSD.

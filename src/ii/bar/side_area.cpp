@@ -35,6 +35,30 @@ namespace ii::bar {
     return volume;
   }
 
+  bool ScrollStepPacer::push(ScrollStep step, Clock::time_point now) {
+    if (step == ScrollStep::None) {
+      return false;
+    }
+    if (m_queue.empty() && (!m_lastSent.has_value() || now - *m_lastSent >= kInterval)) {
+      m_lastSent = now;
+      return true;
+    }
+    if (m_queue.size() < kMaxQueued) {
+      m_queue.push_back(step);
+    }
+    return false;
+  }
+
+  ScrollStep ScrollStepPacer::pop(Clock::time_point now) {
+    if (m_queue.empty()) {
+      return ScrollStep::None;
+    }
+    const ScrollStep step = m_queue.front();
+    m_queue.pop_front();
+    m_lastSent = now;
+    return step;
+  }
+
   const char* brightnessHintIcon(int gamma) noexcept { return gamma == 100 ? "light_mode" : "wb_twilight"; }
 
   kit::RippleButton::Colors sideButtonColors(const kit::Appearance& appearance, bool areaHovered) {

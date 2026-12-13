@@ -7,9 +7,13 @@
 #include "ii/kit/ripple_button.h"
 #include "render/scene/input_area.h"
 
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -31,6 +35,28 @@ namespace ii::bar {
   // Audio.qml's incrementVolume (min(1, v + step)) and decrementVolume (v - step, never below 0) for one wheel step.
   // A volume above 100 % comes back to 100 % on the next step up, as in the QML.
   [[nodiscard]] float volumeAfterScroll(float volume, ScrollStep step) noexcept;
+
+  // Paces the left wheel's brightness steps, each one a `qs ipc call` process of the legacy shell (end-4 steps
+  // in-process; a detent wheel can spin hundreds of notches a second). A step goes out at once when the last one went
+  // at least kInterval ago and none waits; otherwise it waits its turn, in order, one going out every kInterval. At
+  // most kMaxQueued wait, the full 0-100 % range at Brightness.qml's 5 % steps; further notches are dropped.
+  class ScrollStepPacer {
+  public:
+    using Clock = std::chrono::steady_clock;
+    static constexpr std::chrono::milliseconds kInterval{50};
+    static constexpr std::size_t kMaxQueued = 20;
+
+    // A notch at `now`. True: send it now. False: it waits (or was dropped, or was None).
+    [[nodiscard]] bool push(ScrollStep step, Clock::time_point now);
+    // The oldest waiting step, to send at `now` (None when nothing waits). Call it every kInterval while pending().
+    [[nodiscard]] ScrollStep pop(Clock::time_point now);
+    [[nodiscard]] bool pending() const noexcept { return !m_queue.empty(); }
+    [[nodiscard]] std::size_t queued() const noexcept { return m_queue.size(); }
+
+  private:
+    std::deque<ScrollStep> m_queue;
+    std::optional<Clock::time_point> m_lastSent;
+  };
 
   // The left side area's hint icon: light_mode at full gamma (Hyprsunset.gamma 100), wb_twilight below.
   [[nodiscard]] const char* brightnessHintIcon(int gamma) noexcept;
