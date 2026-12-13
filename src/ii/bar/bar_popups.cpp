@@ -2,6 +2,7 @@
 
 #include "core_bridge/weather_store.h"
 #include "dbus/upower/upower_service.h"
+#include "ii/bar/battery.h"
 #include "ii/bar/json_read.h"
 #include "wayland/wayland_connection.h"
 
@@ -34,9 +35,7 @@ namespace ii::bar {
     BarPopupSources sources;
     if (upower != nullptr) {
       sources.battery = [upower] {
-        // state() follows the display device (or the system battery without one); a peripheral is not Battery.qml's.
-        const UPowerState* composite = upower->statePeripheralPath().empty() ? &upower->state() : nullptr;
-        return batteryPopupDataFrom(composite, upower->batteryDevices());
+        return batteryPopupDataFrom(batteryDisplayState(*upower), upower->batteryDevices());
       };
     }
     sources.clock = [names, todos = std::make_shared<TodoFile>()] { return readClockPopupData(names, *todos); };

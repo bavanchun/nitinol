@@ -8,9 +8,11 @@
 
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
+#include <span>
 
 class UPowerService;
 struct UPowerDeviceInfo;
+struct UPowerState;
 
 namespace ii::bar {
 
@@ -39,8 +41,15 @@ namespace ii::bar {
   // Battery.isLow: percentage <= battery.low / 100.
   [[nodiscard]] bool isLowBattery(double percentage, int low) noexcept;
 
-  // The battery of a UPower device (percentage 0..100 there); nullptr is a machine without one.
-  [[nodiscard]] BatteryReading batteryReadingFrom(const UPowerDeviceInfo* device);
+  // UPower.displayDevice as Battery.qml reads it: the display device, which combines every laptop battery, or the
+  // system battery when UPower has none. Null when state() follows a peripheral (a machine without a laptop
+  // battery), which is not Battery.qml's. The bar widget and the battery popup both read this.
+  [[nodiscard]] const UPowerState* batteryDisplayState(const UPowerService& upower) noexcept;
+
+  // Battery.qml's available, percentage and isCharging from the display device (`display`, percentage 0..100
+  // there). Not available without it or without a laptop battery among `devices` (displayDevice.isLaptopBattery).
+  [[nodiscard]] BatteryReading
+  batteryReadingFrom(const UPowerState* display, std::span<const UPowerDeviceInfo> devices);
   [[nodiscard]] BatteryReading batteryReadingFrom(const UPowerService& upower);
 
   // BatteryIndicator.qml: a 30x18 pill filled to the charge, with the percentage (and a bolt while charging below

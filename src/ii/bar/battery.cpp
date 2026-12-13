@@ -20,20 +20,25 @@ namespace ii::bar {
 
   bool isLowBattery(double percentage, int low) noexcept { return percentage <= static_cast<double>(low) / 100.0; }
 
-  BatteryReading batteryReadingFrom(const UPowerDeviceInfo* device) {
+  const UPowerState* batteryDisplayState(const UPowerService& upower) noexcept {
+    return upower.statePeripheralPath().empty() ? &upower.state() : nullptr;
+  }
+
+  BatteryReading batteryReadingFrom(const UPowerState* display, std::span<const UPowerDeviceInfo> devices) {
     BatteryReading state;
-    if (device == nullptr || !device->isLaptopBattery()) {
+    const bool laptop =
+        std::ranges::any_of(devices, [](const UPowerDeviceInfo& device) { return device.isLaptopBattery(); });
+    if (display == nullptr || !laptop) {
       return state;
     }
     state.available = true;
-    state.percentage =
-        std::isfinite(device->state.percentage) ? std::clamp(device->state.percentage / 100.0, 0.0, 1.0) : 0.0;
-    state.charging = device->state.state == ::BatteryState::Charging;
+    state.percentage = std::isfinite(display->percentage) ? std::clamp(display->percentage / 100.0, 0.0, 1.0) : 0.0;
+    state.charging = display->state == ::BatteryState::Charging;
     return state;
   }
 
   BatteryReading batteryReadingFrom(const UPowerService& upower) {
-    return batteryReadingFrom(upower.defaultSystemBattery());
+    return batteryReadingFrom(batteryDisplayState(upower), upower.batteryDevices());
   }
 
   BatteryWidget::BatteryWidget(const kit::Appearance& appearance, BatteryOptions options, Source source)

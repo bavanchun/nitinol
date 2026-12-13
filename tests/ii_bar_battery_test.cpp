@@ -8,8 +8,10 @@
 #include "tests/test_check.h"
 
 #include <limits>
+#include <linux/input-event-codes.h>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 namespace {
 
@@ -45,32 +47,50 @@ namespace {
     TEST_CHECK(BatteryOptions::fromJson(nlohmann::json::object()) == BatteryOptions{});
   }
 
+  UPowerState displayState(double percentage, BatteryState state) {
+    UPowerState display;
+    display.percentage = percentage;
+    display.state = state;
+    display.isPresent = true;
+    return display;
+  }
+
   void mappingCase() {
-    // No device, a peripheral, a device that is not a battery: not available.
-    TEST_CHECK(!ii::bar::batteryReadingFrom(static_cast<const UPowerDeviceInfo*>(nullptr)).available);
+    using ii::bar::batteryReadingFrom;
+    const std::vector<UPowerDeviceInfo> laptop{laptopBattery(80.0, BatteryState::Discharging)};
+
+    // No display device, or no laptop battery among the devices (a peripheral, line power): not available.
+    TEST_CHECK(!batteryReadingFrom(nullptr, laptop).available);
+    const UPowerState display = displayState(42.0, BatteryState::Charging);
     UPowerDeviceInfo peripheral = laptopBattery(80.0, BatteryState::Discharging);
     peripheral.powerSupply = false;
-    TEST_CHECK(!ii::bar::batteryReadingFrom(&peripheral).available);
     UPowerDeviceInfo line = laptopBattery(80.0, BatteryState::Discharging);
     line.type = UPowerDeviceType::LinePower;
-    TEST_CHECK(!ii::bar::batteryReadingFrom(&line).available);
+    TEST_CHECK(!batteryReadingFrom(&display, std::vector{peripheral, line}).available);
+    TEST_CHECK(!batteryReadingFrom(&display, {}).available);
 
-    const UPowerDeviceInfo charging = laptopBattery(42.0, BatteryState::Charging);
-    const BatteryReading reading = ii::bar::batteryReadingFrom(&charging);
+    // The charge and state come from the display device, which combines every pack, not from the first battery: two
+    // packs at 80 % and 20 % discharging, combined 50 % charging, read as 50 % charging.
+    const std::vector<UPowerDeviceInfo> packs{
+        laptopBattery(80.0, BatteryState::Discharging), laptopBattery(20.0, BatteryState::Discharging)
+    };
+    const BatteryReading reading = batteryReadingFrom(&display, packs);
     TEST_CHECK(reading.available && reading.charging);
     TEST_NEAR(reading.percentage, 0.42, 1e-9);
+    const UPowerState combined = displayState(50.0, BatteryState::Charging);
+    TEST_NEAR(batteryReadingFrom(&combined, packs).percentage, 0.5, 1e-9);
 
     // Only Charging counts as charging: a full battery on the charger or one waiting to charge does not.
     for (const BatteryState state :
          {BatteryState::FullyCharged, BatteryState::PendingCharge, BatteryState::Discharging}) {
-      const UPowerDeviceInfo device = laptopBattery(100.0, state);
-      TEST_CHECK(!ii::bar::batteryReadingFrom(&device).charging);
+      const UPowerState full = displayState(100.0, state);
+      TEST_CHECK(!batteryReadingFrom(&full, laptop).charging);
     }
-    const UPowerDeviceInfo invalid = laptopBattery(std::numeric_limits<double>::quiet_NaN(), BatteryState::Discharging);
-    TEST_NEAR(ii::bar::batteryReadingFrom(&invalid).percentage, 0.0, 0.0);
+    const UPowerState invalid = displayState(std::numeric_limits<double>::quiet_NaN(), BatteryState::Discharging);
+    TEST_NEAR(batteryReadingFrom(&invalid, laptop).percentage, 0.0, 0.0);
     // The percentage is a fraction of 0..1 whatever UPower reports.
-    const UPowerDeviceInfo over = laptopBattery(130.0, BatteryState::Discharging);
-    TEST_NEAR(ii::bar::batteryReadingFrom(&over).percentage, 1.0, 0.0);
+    const UPowerState over = displayState(130.0, BatteryState::Discharging);
+    TEST_NEAR(batteryReadingFrom(&over, laptop).percentage, 1.0, 0.0);
 
     TEST_CHECK(ii::bar::isLowBattery(0.20, 20));
     TEST_CHECK(!ii::bar::isLowBattery(0.21, 20));
