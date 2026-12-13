@@ -533,7 +533,7 @@ fn a_refresh_request_fetches_now_and_only_when_enabled() {
     thread::sleep(Duration::from_millis(100));
     assert_eq!(fake.count(), 2, "one request per refresh");
 
-    // Off: the request is dropped, and is not replayed once enabled again.
+    // A manual refresh does not start a fetch while weather is off.
     fixture.set(&json!({"enable": false, "city": "Rome"}));
     wait_for("off", || service.snapshot().status == Status::Off);
     service.request_refresh();
