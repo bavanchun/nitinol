@@ -28,6 +28,7 @@
 #include <string>
 
 class CompositorPlatform;
+class INetworkService;
 class MprisService;
 class PipeWireService;
 class PowerProfilesService;
@@ -49,6 +50,7 @@ namespace ii::bar {
     MprisService* mpris = nullptr;
     PipeWireService* audio = nullptr;
     PowerProfilesService* powerProfiles = nullptr;
+    const INetworkService* network = nullptr;
     // The keyboard layouts; the workspaces and windows come through the CompositorView.
     const CompositorPlatform* keyboard = nullptr;
     // What qs pushes: the notification count and the sidebars' open state.
@@ -69,6 +71,7 @@ namespace ii::bar {
   enum class BarEvent : std::uint8_t {
     Power,
     Media,
+    Network,
     KeyboardLayout,
     Notifications,
     Sidebars,
@@ -85,8 +88,8 @@ namespace ii::bar {
   // - left centre group: resources, then media (which fills the rest);
   // - middle centre group: the workspaces;
   // - right centre group: the clock, the utility buttons, the battery;
-  // - right section: the weather in its own group 4 px in from the left, the right sidebar button (keyboard layout and
-  //   notification count) screenRounding in from the right.
+  // - right section: the weather in its own group 4 px in from the left, the right sidebar button (keyboard layout,
+  //   notification count and network) screenRounding in from the right.
   // The shortened forms hide what BarContent.qml hides: the active window and the utility buttons below full width,
   // media, battery and the date in the hella-shortened form, where resources show all three items and fill the group.
   //
@@ -122,6 +125,8 @@ namespace ii::bar {
     void onPowerChanged();
     // The keyboard layout changed.
     void onKeyboardLayoutChanged();
+    // The active link, Wi-Fi radio or signal strength changed.
+    void onNetworkChanged();
     // The default audio source's mute or the power profile changed (the utility buttons' symbols).
     void onUtilitiesChanged();
     // The weather store took a new snapshot.

@@ -217,6 +217,7 @@ namespace ii {
         .mpris = m_services.mpris,
         .audio = m_services.audio,
         .powerProfiles = m_services.powerProfiles,
+        .network = m_services.network,
         .keyboard = m_services.compositor,
         .legacyState = m_services.legacyState,
         .panels = m_services.legacyPanels,
@@ -319,6 +320,9 @@ namespace ii {
       return;
     case ShellTopic::Power:
       m_widgets->onPowerChanged();
+      return;
+    case ShellTopic::Network:
+      m_widgets->onNetworkChanged();
       return;
     case ShellTopic::KeyboardLayout:
       m_widgets->onKeyboardLayoutChanged();

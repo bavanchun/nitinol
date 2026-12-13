@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "core_bridge/weather_store.h"
 #include "dbus/mpris/mpris_service.h"
+#include "dbus/network/inetwork_service.h"
 #include "ii/bar/active_window.h"
 #include "ii/bar/right_sidebar_button.h"
 #include "ii/bar/workspaces.h"
@@ -257,6 +258,7 @@ namespace ii::bar {
         addTo(*slots.right, std::make_unique<RightSection>(std::move(weatherGroup), std::move(rightButton)));
     hub->weatherGroup = &section->weather();
     hub->rightButton = &section->button();
+    dispatch(*hub, BarEvent::Network);
 
     hub->subscription = m_events.subscribe([this, hub](const BarEvent& event) { dispatch(*hub, event); });
     return *hub;
@@ -322,6 +324,11 @@ namespace ii::bar {
       hub.media->refresh();
       hub.resources->refresh();
       return;
+    case BarEvent::Network:
+      if (m_services.network != nullptr) {
+        hub.rightButton->setNetwork(m_services.network->state());
+      }
+      return;
     case BarEvent::KeyboardLayout:
       hub.rightButton->xkb().refresh();
       hub.rightButton->indicatorsChanged();
@@ -348,6 +355,8 @@ namespace ii::bar {
   void BarWidgets::onCompositorChanged() { m_compositor.refresh(); }
 
   void BarWidgets::onPowerChanged() { publish(BarEvent::Power); }
+
+  void BarWidgets::onNetworkChanged() { publish(BarEvent::Network); }
 
   void BarWidgets::onKeyboardLayoutChanged() { publish(BarEvent::KeyboardLayout); }
 

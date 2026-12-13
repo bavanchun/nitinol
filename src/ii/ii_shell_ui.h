@@ -17,6 +17,7 @@
 class CompositorPlatform;
 class ConfigService;
 class GlobalShortcuts;
+class INetworkService;
 class MprisService;
 class PipeWireService;
 class PowerProfilesService;
@@ -55,6 +56,7 @@ namespace ii {
     MprisService* mpris = nullptr;
     PipeWireService* audio = nullptr;
     PowerProfilesService* powerProfiles = nullptr;
+    const INetworkService* network = nullptr;
     // The state qs pushes and the panels still in qs.
     LegacyState* legacyState = nullptr;
     LegacyPanelProxy* legacyPanels = nullptr;

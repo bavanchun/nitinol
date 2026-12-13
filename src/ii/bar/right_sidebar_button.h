@@ -3,24 +3,26 @@
 #include "ii/bar/notif_count.h"
 #include "ii/bar/xkb.h"
 #include "ii/kit/appearance.h"
+#include "ii/kit/material_symbol.h"
 #include "ii/kit/ripple_button.h"
 
 #include <functional>
 #include <memory>
 
 class Renderer;
+struct NetworkState;
 
 namespace ii::bar {
+
+  // Network.qml's materialSymbol, including the strict signal thresholds.
+  [[nodiscard]] const char* networkIconFor(const NetworkState& state) noexcept;
 
   // BarContent.qml's right sidebar button: a round ripple button around a row of status indicators, 10 px of padding
   // across and 5 px along, toggled (secondary container colours, on-secondary-container text) while the right
   // sidebar is open. A press toggles the right sidebar (setOnToggle).
   //
-  // Indicators ported so far: the keyboard layout (XkbIndicator, shown with more than one layout) and the
-  // notification count (NotifCount, shown while silent or unread). They sit 15 px apart. The QML row also has the
-  // speaker and microphone mute indicators before them and the network and Bluetooth symbols after them; those are
-  // not ported yet, and until they are the 15 px only separates indicators that are present, so the row stays
-  // centred. With nothing to show the button is its padding alone, as the QML one would be without a network symbol.
+  // The keyboard layout and notification count precede the always-visible network symbol. Visible indicators
+  // sit 15 px apart. The speaker, microphone and Bluetooth indicators are still pending.
   //
   // The NotifCount Revealer (width, height and margin animated on reveal) is not ported; the count shows and hides at
   // once. The text colour switches at once too (the QML animates it over elementMoveFast). The idle background is
@@ -41,12 +43,14 @@ namespace ii::bar {
 
     // GlobalStates.sidebarRightOpen.
     void setOpen(bool open);
+    void setNetwork(const NetworkState& state);
     void setOnToggle(std::function<void()> action) { m_onToggle = std::move(action); }
     // Re-reads the indicators' visibility after one of them refreshed.
     void indicatorsChanged();
 
     [[nodiscard]] XkbIndicator& xkb() noexcept { return *m_xkb; }
     [[nodiscard]] NotifCount& notifications() noexcept { return *m_notifications; }
+    [[nodiscard]] const kit::MaterialSymbol& network() const noexcept { return *m_network; }
     // rightSidebarButton.colText.
     [[nodiscard]] Color textColor() const noexcept;
 
@@ -62,6 +66,7 @@ namespace ii::bar {
     Node* m_row = nullptr;
     XkbIndicator* m_xkb = nullptr;
     NotifCount* m_notifications = nullptr;
+    kit::MaterialSymbol* m_network = nullptr;
     std::function<void()> m_onToggle;
   };
 
