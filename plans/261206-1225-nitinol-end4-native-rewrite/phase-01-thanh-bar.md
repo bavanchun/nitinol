@@ -140,6 +140,8 @@ Kết quả 1.0 (chi tiết ở `reports/phase-01-scout.md`; các mục dưới 
 - [ ] Bắt buộc trước 1.5: chuyển các chỉ báo còn lại bên phải (tắt tiếng loa, tắt mic, Bluetooth) và thao tác chuột ở hai vùng bên. Cuộn bên trái để chỉnh độ sáng, bên phải để chỉnh âm lượng. Bấm để mở sidebar tương ứng.
 - [ ] Systray và menu ngữ cảnh.
 - [ ] Popup: battery, clock, resources, weather.
+  - Tiến độ (`p1/popups`): đã chuyển đủ 4 popup và các phần dùng chung. `StyledPopupHeaderRow`/`StyledPopupValueRow` nằm ở `src/ii/kit/popup_rows.*`; cửa sổ `StyledPopup` dùng `kit::Popup` qua `src/ii/bar/popup_host.*`; nội dung ở `src/ii/bar/{battery,clock,resources,weather}_popup.*`, gồm cả `WeatherCard`; `bar_popups.*` mở popup khi rê chuột vào widget và đóng khi rời. Dữ liệu thật: UPower, `SystemMonitorService`, `/proc/uptime`, file to-do của end-4 và snapshot thời tiết Rust. Popup battery và weather cập nhật khi dịch vụ báo đổi; popup clock và resources đọc lại theo `resources.updateInterval`. Popup đóng khi scene bị hủy, kể cả lúc khóa màn hình. Clock nay là `InputArea` có hook hover. Test `ii_bar_{styled_popup,battery_popup,clock_popup,resources_popup,weather_popup,popups}`.
+  - Còn mở: khi bật `bar.tooltips.clickToShow`, end-4 hiện popup trong lúc giữ chuột trên widget, bản port chưa làm; giá trị GB tính từ MB nên chữ số cuối có thể lệch end-4; nhiệt độ hiện `--°` khi chưa có dữ liệu (QML hiện 0); chưa so ảnh chuẩn `bar-popup-*`, chưa kiểm trong phiên thật.
 - [ ] Sau mỗi widget: so với ảnh chuẩn trong compositor lồng.
 
 ### 1.4 Phím tắt, IPC, cầu nối trạng thái

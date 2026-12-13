@@ -4,6 +4,7 @@
 #include "ii/bar/app_icon_locator.h"
 #include "ii/bar/bar_layout.h"
 #include "ii/bar/bar_panel.h"
+#include "ii/bar/bar_popups.h"
 #include "ii/bar/battery.h"
 #include "ii/bar/clock.h"
 #include "ii/bar/compositor_feed.h"
@@ -33,8 +34,10 @@ class INetworkService;
 class MprisService;
 class PipeWireService;
 class PowerProfilesService;
+class RenderContext;
 class SystemMonitorService;
 class UPowerService;
+class WaylandConnection;
 
 namespace noctalia::core_bridge {
   class WeatherStore;
@@ -64,6 +67,9 @@ namespace ii::bar {
     std::string legacyShellDir;
     // The distribution's icon for bar.topLeftIcon "distro" (SystemInfo.distroIcon).
     std::string distroIcon = "linux-symbolic";
+    // Where the hover popups open; without both they are tracked but not shown.
+    WaylandConnection* wayland = nullptr;
+    RenderContext* renderContext = nullptr;
   };
 
   // The widgets of one scene (bar_widgets.cpp).
@@ -153,6 +159,8 @@ namespace ii::bar {
     [[nodiscard]] bool superHeld() const noexcept { return m_superHeld; }
     // The scenes listening for service changes.
     [[nodiscard]] std::size_t liveScenes() const noexcept { return m_events.listeners(); }
+    // The battery, clock, resources and weather hover popups.
+    [[nodiscard]] const BarPopups& popups() const noexcept { return *m_popups; }
 
   private:
     // The options BarContent.qml and its widgets read, as one value so a change is one comparison.
@@ -200,6 +208,8 @@ namespace ii::bar {
     Timer m_superTimer;
     std::function<void()> m_relayout;
     std::function<void()> m_toggleOverview;
+    // Shared so a scene that outlives the widgets cannot reach them when it goes away.
+    std::shared_ptr<BarPopups> m_popups;
   };
 
 } // namespace ii::bar

@@ -280,6 +280,8 @@ namespace ii {
         .weather = m_services.endWeather,
         .legacyShellDir = {},
         .distroIcon = readDistroIcon(),
+        .wayland = m_services.wayland,
+        .renderContext = m_services.renderContext,
     };
     if (m_services.legacyPanels != nullptr) {
       services.legacyShellDir =
