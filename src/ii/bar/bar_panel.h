@@ -94,6 +94,8 @@ namespace ii::bar {
       // Declared first so it outlives the surface and the scene that reference it.
       AnimationManager animations;
       std::unique_ptr<LayerSurface> surface;
+      // Declared before the dispatcher, whose hover changes it follows, and the scene.
+      SideHoverTracker sideHover;
       InputDispatcher dispatcher;
       std::unique_ptr<BarScene> scene;
       float builtWidth = 0.0F;

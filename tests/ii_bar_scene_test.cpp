@@ -181,13 +181,19 @@ namespace {
     TEST_NEAR(scene.centerRowWidth(), 360.0F + 4.0F + 40.0F + 4.0F + 360.0F, 0.01F);
     TEST_NEAR(slots.middleCenter->x() + slots.middleCenter->width() / 2.0F, 960.0F, 0.01F);
     TEST_NEAR(slots.leftCenter->x() + slots.leftCenter->width() + 4.0F, slots.middleCenter->x(), 0.01F);
-    TEST_NEAR(slots.middleCenter->x() + slots.middleCenter->width() + 4.0F, slots.rightCenter->x(), 0.01F);
+    // The right group fills the MouseArea that carries it.
+    TEST_NEAR(slots.middleCenter->x() + slots.middleCenter->width() + 4.0F, slots.rightCenterArea->x(), 0.01F);
+    TEST_CHECK(slots.rightCenter->parent() == slots.rightCenterArea);
+    TEST_NEAR(slots.rightCenter->x(), 0.0F, 0.0F);
+    TEST_NEAR(slots.rightCenterArea->width(), 360.0F, 0.0F);
+    TEST_NEAR(slots.rightCenterArea->height(), 40.0F, 0.0F);
     TEST_NEAR(slots.leftCenter->y(), 0.0F, 0.0F);
     TEST_NEAR(slots.leftCenter->height(), 40.0F, 0.0F);
     // The sides take what is left of the bar.
     TEST_NEAR(slots.left->x(), 0.0F, 0.0F);
     TEST_NEAR(slots.left->width(), slots.leftCenter->x(), 0.01F);
-    TEST_NEAR(slots.right->x(), slots.rightCenter->x() + 360.0F, 0.01F);
+    TEST_NEAR(slots.right->x(), slots.rightCenterArea->x() + 360.0F, 0.01F);
+    TEST_CHECK(slots.left->side() == ii::bar::BarSide::Left && slots.right->side() == ii::bar::BarSide::Right);
     TEST_NEAR(slots.right->x() + slots.right->width(), 1920.0F, 0.01F);
     TEST_NEAR(slots.left->height(), 40.0F, 0.0F);
 
@@ -208,7 +214,7 @@ namespace {
     scene.configure(renderer, options, 1920.0F, 1920.0F);
     TEST_NEAR(slots.middleCenter->x() + slots.middleCenter->width() / 2.0F, 960.0F, 0.01F);
     TEST_NEAR(slots.middleCenter->x() - (slots.leftCenter->x() + slots.leftCenter->width()), 9.0F, 0.01F);
-    TEST_NEAR(slots.rightCenter->x() - (slots.middleCenter->x() + slots.middleCenter->width()), 9.0F, 0.01F);
+    TEST_NEAR(slots.rightCenterArea->x() - (slots.middleCenter->x() + slots.middleCenter->width()), 9.0F, 0.01F);
 
     // A floating bar is 50 px tall and centres the 40 px groups in it.
     options = BarOptions{};

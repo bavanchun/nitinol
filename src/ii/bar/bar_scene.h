@@ -1,10 +1,12 @@
 #pragma once
 
 #include "ii/bar/bar_layout.h"
+#include "ii/bar/side_area.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/bar_group.h"
 #include "ii/kit/round_corner.h"
 #include "render/scene/box_shadow_node.h"
+#include "render/scene/input_area.h"
 #include "render/scene/node.h"
 #include "render/scene/rect_node.h"
 
@@ -15,12 +17,16 @@ namespace ii::bar {
   // Where the bar's widgets go: BarContent.qml's left section, its three centre groups and its right section.
   // Every slot is empty until a widget is added to it; the nodes live as long as the scene. configure() arranges the
   // groups and sizes the two sections, then lays the sections' children out, which place themselves in that room.
+  // The two sections are BarContent.qml's side MouseAreas (scroll, press, hover) and the right centre group sits in
+  // its own MouseArea (press), so a widget added to them is inside the area.
   struct BarSlots {
-    Node* left = nullptr;
+    SideArea* left = nullptr;
     kit::BarGroup* leftCenter = nullptr;
     kit::BarGroup* middleCenter = nullptr;
     kit::BarGroup* rightCenter = nullptr;
-    Node* right = nullptr;
+    // rightCenter's parent, laid out on the group's rectangle.
+    InputArea* rightCenterArea = nullptr;
+    SideArea* right = nullptr;
   };
 
   // The scene of one bar surface (Bar.qml + BarContent.qml's frame): the background with its shadow, the corner
