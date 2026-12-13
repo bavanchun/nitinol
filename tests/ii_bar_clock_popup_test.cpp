@@ -13,7 +13,9 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -38,6 +40,9 @@ namespace {
     TEST_CHECK(uptimeText(86400.0 + 120.0) == "1d, 2m");
     TEST_CHECK(uptimeText(2 * 86400.0 + 3 * 3600.0 + 4 * 60.0 + 5.5) == "2d, 3h, 4m");
     TEST_CHECK(uptimeText(-5.0) == "0m");
+    // Past what an int64 holds (parseUptime takes "1e300"): capped at 9e18 s rather than overflowing.
+    TEST_CHECK(uptimeText(1e300) == "104166666666666d, 16h");
+    TEST_CHECK(uptimeText(9.0e18) == "104166666666666d, 16h");
 
     using ii::bar::parseUptime;
     TEST_NEAR(parseUptime("12345.67 98765.43\n"), 12345.67, 1e-9);
@@ -67,6 +72,20 @@ namespace {
 
     using ii::bar::todoSectionText;
     TEST_CHECK(todoSectionText({}) == "No pending tasks");
+    // Each item shows its first line, cut to 200 code points (not bytes) with an ellipsis.
+    TEST_CHECK(todoSectionText({"first\nsecond"}) == "  1. first\u2026");
+    const std::string longItem(250, 'x');
+    TEST_CHECK(todoSectionText({longItem}) == "  1. " + std::string(200, 'x') + "\u2026");
+    std::string wide;
+    for (int i = 0; i < 210; ++i) {
+      wide += "\u00e9";
+    }
+    std::string wideShown;
+    for (int i = 0; i < 200; ++i) {
+      wideShown += "\u00e9";
+    }
+    TEST_CHECK(todoSectionText({wide}) == "  1. " + wideShown + "\u2026");
+    TEST_CHECK(todoSectionText({std::string(200, 'y')}) == "  1. " + std::string(200, 'y'));
     TEST_CHECK(todoSectionText({"Buy milk", "Call mom"}) == "  1. Buy milk\n  2. Call mom");
     TEST_CHECK(todoSectionText({"a", "b", "c", "d", "e"}) == "  1. a\n  2. b\n  3. c\n  4. d\n  5. e");
     TEST_CHECK(
@@ -86,25 +105,75 @@ namespace {
     TEST_CHECK(todoFilePath(nullptr, nullptr).empty());
   }
 
-  void environmentCase() {
-    // A private state directory with a to-do file.
+  std::filesystem::path makeTempDir() {
     std::string pattern = (std::filesystem::temp_directory_path() / "ii-clock-popup-XXXXXX").string();
     TEST_CHECK(mkdtemp(pattern.data()) != nullptr);
-    const std::filesystem::path state(pattern);
+    return pattern;
+  }
+
+  void fileCase() {
+    using ii::bar::readRegularFile;
+    const std::filesystem::path dir = makeTempDir();
+    const std::filesystem::path regular = dir / "todo.json";
+    {
+      std::ofstream file(regular);
+      file << "[]";
+    }
+    TEST_CHECK(readRegularFile(regular, 16) == std::optional<std::string>("[]"));
+    // Over the limit, a directory, a missing file: nothing.
+    TEST_CHECK(!readRegularFile(regular, 1).has_value());
+    TEST_CHECK(!readRegularFile(dir, 1024).has_value());
+    TEST_CHECK(!readRegularFile(dir / "missing", 1024).has_value());
+    // A device is never opened.
+    TEST_CHECK(!readRegularFile("/dev/null", 1024).has_value());
+    // A FIFO without a writer would block an open(); it is refused without waiting, directly and through a symlink.
+    const std::filesystem::path fifo = dir / "fifo";
+    TEST_CHECK(mkfifo(fifo.c_str(), 0600) == 0);
+    TEST_CHECK(!readRegularFile(fifo, 1024).has_value());
+    std::filesystem::create_symlink(fifo, dir / "link");
+    TEST_CHECK(!readRegularFile(dir / "link", 1024).has_value());
+    // procfs files report a size of 0 but still read.
+    TEST_CHECK(ii::bar::parseUptime(readRegularFile("/proc/uptime", 256).value_or("")).has_value());
+
+    // The to-do list: a FIFO or a file over the limit has no items, and later becomes readable once replaced.
+    ii::bar::TodoFile todos;
+    TEST_CHECK(todos.unfinished(fifo).empty());
+    {
+      std::ofstream file(regular, std::ios::trunc);
+      file << "[" << std::string(ii::bar::TodoFile::kMaxBytes, ' ') << "]";
+    }
+    TEST_CHECK(todos.unfinished(regular).empty());
+    {
+      std::ofstream file(regular, std::ios::trunc);
+      file << R"([{"content": "Ship it", "done": false}])";
+    }
+    TEST_CHECK(todos.unfinished(regular) == std::vector<std::string>{"Ship it"});
+    // Unchanged: the same list again.
+    TEST_CHECK(todos.unfinished(regular) == std::vector<std::string>{"Ship it"});
+    std::filesystem::remove(regular);
+    TEST_CHECK(todos.unfinished(regular).empty());
+    TEST_CHECK(todos.unfinished({}).empty());
+    std::filesystem::remove_all(dir);
+  }
+
+  void environmentCase() {
+    // A private state directory with a to-do file.
+    const std::filesystem::path state = makeTempDir();
     std::filesystem::create_directories(state / "quickshell" / "user");
     {
       std::ofstream file(state / "quickshell" / "user" / "todo.json");
       file << R"([{"content": "Write tests", "done": false}, {"content": "Old", "done": true}])";
     }
     TEST_CHECK(setenv("XDG_STATE_HOME", state.c_str(), 1) == 0);
-    const ClockPopupData data = ii::bar::readClockPopupData(ii::bar::CalendarNames::english());
+    ii::bar::TodoFile todos;
+    const ClockPopupData data = ii::bar::readClockPopupData(ii::bar::CalendarNames::english(), todos);
     TEST_CHECK(data.todos == "  1. Write tests");
     TEST_CHECK(!data.uptime.empty());
     TEST_CHECK(data.date.find(", ") != std::string::npos);
 
     // No file: nothing pending.
     std::filesystem::remove(state / "quickshell" / "user" / "todo.json");
-    TEST_CHECK(ii::bar::readClockPopupData(ii::bar::CalendarNames::english()).todos == "No pending tasks");
+    TEST_CHECK(ii::bar::readClockPopupData(ii::bar::CalendarNames::english(), todos).todos == "No pending tasks");
     std::filesystem::remove_all(state);
     unsetenv("XDG_STATE_HOME");
   }
@@ -152,6 +221,7 @@ int main() {
   dateCase();
   uptimeCase();
   todoCase();
+  fileCase();
   environmentCase();
   gl_test::Harness harness;
   if (!harness.init()) {

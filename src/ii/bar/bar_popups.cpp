@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <limits>
+#include <memory>
 #include <nlohmann/json.hpp>
 
 namespace ii::bar {
@@ -38,7 +39,7 @@ namespace ii::bar {
         return batteryPopupDataFrom(composite, upower->batteryDevices());
       };
     }
-    sources.clock = [names] { return readClockPopupData(names); };
+    sources.clock = [names, todos = std::make_shared<TodoFile>()] { return readClockPopupData(names, *todos); };
     if (monitor != nullptr) {
       sources.resources = [monitor] { return resourcesPopupDataFrom(monitor); };
     }
