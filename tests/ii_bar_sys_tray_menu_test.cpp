@@ -5,7 +5,9 @@
 #include "ii/bar/sys_tray_host.h"
 #include "ii/bar/sys_tray_menu.h"
 #include "ii/kit/appearance.h"
+#include "ii/kit/tooltip.h"
 #include "render/scene/node.h"
+#include "ui/controls/scroll_view.h"
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
 #include "xdg-shell-client-protocol.h"
@@ -188,6 +190,69 @@ namespace {
     TEST_CHECK(anonymous.currentPage().pinButton() == nullptr);
   }
 
+  void reuseCase() {
+    const Appearance appearance;
+    FakeMenu fake;
+    Calls calls;
+    SysTrayMenu menu(appearance, fake.source(), "nm-applet", TrayMenuAttach::Top, calls.callbacks());
+    SysTrayMenuPage& root = menu.currentPage();
+    auto* check = rowAt<SysTrayMenuEntry>(root, 1);
+    auto* radio = rowAt<SysTrayMenuEntry>(root, 3);
+    auto* separator = rowAt<SysTrayMenuSeparator>(root, 2);
+    TEST_CHECK(check != nullptr && radio != nullptr && separator != nullptr);
+
+    // The pointer is over the check box entry and pressing it when the app updates its menu (as it does after
+    // AboutToShow): the entry's label and state change, one entry goes, a new one comes.
+    check->dispatchEnter(5.0F, 5.0F);
+    check->dispatchPress(5.0F, 5.0F, BTN_LEFT, true);
+    TEST_CHECK(check->hovered() && check->pressed());
+    TrayMenuEntry renamed = fake.pages[0][1];
+    renamed.label = "Do not disturb";
+    renamed.toggleState = 0;
+    fake.pages[0] = {renamed, fake.pages[0][2], entry(8, "New"), fake.pages[0][3], fake.pages[0][4]};
+    menu.refresh();
+
+    // The same rows, with their state; the content follows the entries.
+    TEST_CHECK(root.rows().size() == 5);
+    TEST_CHECK(rowAt<SysTrayMenuEntry>(root, 0) == check);
+    TEST_CHECK(check->hovered() && check->pressed());
+    TEST_CHECK(check->label().text() == "Do not disturb");
+    TEST_CHECK(check->checkSymbol() == nullptr);
+    TEST_CHECK(rowAt<SysTrayMenuSeparator>(root, 1) == separator);
+    auto* added = rowAt<SysTrayMenuEntry>(root, 2);
+    TEST_CHECK(added != nullptr && added->label().text() == "New");
+    TEST_CHECK(rowAt<SysTrayMenuEntry>(root, 3) == radio);
+    // The release completes the click that began before the update.
+    check->dispatchPress(5.0F, 5.0F, BTN_LEFT, false);
+    TEST_CHECK(fake.triggered == (Ids{2}));
+    TEST_CHECK(calls.dismissed == 1);
+
+    // An id that turns into a separator gets a separator row.
+    TrayMenuEntry line = entry(8, "");
+    line.separator = true;
+    fake.pages[0] = {renamed, line};
+    menu.refresh();
+    TEST_CHECK(rowAt<SysTrayMenuEntry>(root, 0) == check);
+    TEST_CHECK(rowAt<SysTrayMenuSeparator>(root, 1) != nullptr);
+    TEST_CHECK(root.rows().size() == 2);
+  }
+
+  void boundsCase() {
+    using ii::bar::BarOptions;
+    using ii::bar::trayPopupBounds;
+    BarOptions bar;
+    LayoutSize bounds = trayPopupBounds(bar, 1920.0F, 1080.0F);
+    TEST_NEAR(bounds.width, 960.0F, 0.0F);
+    TEST_NEAR(bounds.height, 1040.0F, 0.0F);
+    bar.vertical = true;
+    bounds = trayPopupBounds(bar, 1707.0F, 1067.0F);
+    TEST_NEAR(bounds.width, 853.0F, 0.0F);
+    TEST_NEAR(bounds.height, 1067.0F, 0.0F);
+    // An output without a size bounds nothing.
+    bounds = trayPopupBounds(bar, 0.0F, 0.0F);
+    TEST_CHECK(bounds.width > 1.0e30F && bounds.height > 1.0e30F);
+  }
+
   void anchorCase() {
     using ii::bar::BarOptions;
     using ii::kit::PopupEdge;
@@ -210,6 +275,69 @@ namespace {
     TEST_CHECK(ii::bar::xdgGravityFor(PopupEdge::Bottom) == XDG_POSITIONER_GRAVITY_BOTTOM);
     TEST_CHECK(ii::bar::xdgAnchorFor(PopupEdge::Left) == XDG_POSITIONER_ANCHOR_LEFT);
     TEST_CHECK(ii::bar::xdgGravityFor(PopupEdge::Top) == XDG_POSITIONER_GRAVITY_TOP);
+  }
+
+  void boundedCase(gl_test::Harness& harness) {
+    const Appearance appearance;
+    auto renderer = ii_test::makeRenderer(harness);
+    FakeMenu fake;
+    const std::string longLabel(400, 'W');
+    fake.pages[0] = {entry(1, longLabel)};
+    for (std::int32_t id = 2; id < 102; ++id) {
+      fake.pages[0].push_back(entry(id, "Recent file " + std::to_string(id)));
+    }
+    Calls calls;
+    Node root;
+    auto* menu = static_cast<SysTrayMenu*>(root.addChild(
+        std::make_unique<SysTrayMenu>(appearance, fake.source(), "app", TrayMenuAttach::Top, calls.callbacks())
+    ));
+
+    // Unbounded, the window follows the long label and the hundred rows.
+    const LayoutSize natural = menu->windowSize(renderer);
+    TEST_CHECK(natural.width > 600.0F);
+    TEST_CHECK(natural.height > 100.0F * 36.0F);
+
+    // Bounded: the window keeps to the room, the label is cut to its row and the page scrolls.
+    menu->setMaxWindowSize(320.0F, 500.0F);
+    const LayoutSize size = menu->windowSize(renderer);
+    TEST_NEAR(size.width, 320.0F, 0.0F);
+    TEST_NEAR(size.height, 500.0F, 0.0F);
+    menu->setSize(size.width, size.height);
+    menu->layout(renderer);
+    TEST_NEAR(menu->card().height(), 500.0F - 20.0F, 1.0F);
+    const ScrollView& view = menu->scrollView();
+    TEST_CHECK(view.scrollable());
+    const float pageHeight = 36.0F + 9.0F + 101.0F * 36.0F;
+    TEST_NEAR(view.maxScrollOffset(), pageHeight - (500.0F - 28.0F), 1.0F);
+    auto* first = rowAt<SysTrayMenuEntry>(menu->currentPage(), 0);
+    TEST_CHECK(first != nullptr);
+    TEST_CHECK(first->width() <= 320.0F - 28.0F);
+    TEST_CHECK(first->label().width() <= first->width() - first->label().x());
+    TEST_CHECK(first->label().width() > 100.0F);
+
+    // Scrolling moves the page up under the card's top.
+    float before = 0.0F;
+    float y = 0.0F;
+    Node::absolutePosition(first, y, before);
+    menu->scrollView().setScrollOffset(200.0F);
+    menu->layout(renderer);
+    float after = 0.0F;
+    Node::absolutePosition(first, y, after);
+    TEST_NEAR(before - after, 200.0F, 0.5F);
+    // A submenu, or going back, shows its page from the top.
+    fake.pages[0][0].hasSubmenu = true;
+    fake.pages[5] = {entry(7, "Quit")};
+    menu->refresh();
+    menu->push(5);
+    TEST_NEAR(menu->scrollView().scrollOffset(), 0.0F, 0.0F);
+
+    // A tooltip with a long text wraps within its width and stops after its lines.
+    ii::kit::TooltipBubble bubble(appearance);
+    bubble.setText(std::string(2000, 'x') + " " + std::string(2000, 'y'));
+    bubble.setMaxText(300.0F, ii::bar::kTrayTooltipMaxLines);
+    bubble.layout(renderer);
+    TEST_CHECK(bubble.implicitWidth() <= 300.0F + 2.0F * ii::kit::TooltipBubble::kHorizontalPadding + 0.5F);
+    TEST_CHECK(bubble.implicitHeight() < 20.0F * static_cast<float>(ii::bar::kTrayTooltipMaxLines) + 10.0F);
   }
 
   void pixelCase(gl_test::Harness& harness) {
@@ -276,11 +404,14 @@ namespace {
 
 int main() {
   pagesCase();
+  reuseCase();
+  boundsCase();
   anchorCase();
   gl_test::Harness harness;
   if (!harness.init()) {
     return gl_test::unavailable();
   }
+  boundedCase(harness);
   pixelCase(harness);
   return 0;
 }

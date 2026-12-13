@@ -4,7 +4,9 @@
 #include "ii/kit/tokens.h"
 #include "ii/kit/translation.h"
 #include "render/core/renderer.h"
+#include "ui/controls/flex.h"
 #include "ui/controls/image.h"
+#include "ui/controls/scroll_view.h"
 #include "util/base64.h"
 
 #include <algorithm>
@@ -70,14 +72,29 @@ namespace ii::bar {
       const kit::Appearance& appearance, const TrayMenuEntry& entry, MenuColumns columns, float radius,
       const std::function<std::string(const std::string&, int)>& iconPath
   )
-      : kit::RippleButton(appearance), m_entry(entry), m_columns(columns) {
+      : kit::RippleButton(appearance) {
     setButtonRadius(radius);
     setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
+    setEntry(appearance, entry, columns, iconPath);
+  }
+
+  void SysTrayMenuEntry::setEntry(
+      const kit::Appearance& appearance, const TrayMenuEntry& entry, MenuColumns columns,
+      const std::function<std::string(const std::string&, int)>& iconPath
+  ) {
+    m_entry = entry;
+    m_columns = columns;
+    m_check = nullptr;
+    m_radioRing = nullptr;
+    m_radioDot = nullptr;
+    m_icon = nullptr;
+    m_iconSource.clear();
+    m_iconDirty = false;
+    m_chevron = nullptr;
 
     const Color text = appearance.m3colors().onBackground;
     auto row = std::make_unique<Node>();
     row->setHitTestVisible(false);
-
     switch (menuButtonType(entry)) {
     case MenuButtonType::RadioButton: {
       // StyledRadioButton: the ring in the primary colour when checked, else on-surface-variant; the dot only when
@@ -136,6 +153,7 @@ namespace ii::bar {
     auto label = std::make_unique<kit::StyledText>(appearance);
     label->setPixelSize(static_cast<float>(tokens::font_px::smallie));
     label->setText(entry.label);
+    label->setMaxLines(1);
     m_label = static_cast<kit::StyledText*>(row->addChild(std::move(label)));
 
     if (entry.hasSubmenu) {
@@ -144,9 +162,12 @@ namespace ii::bar {
       m_chevron = static_cast<kit::MaterialSymbol*>(row->addChild(std::move(chevron)));
     }
     m_row = setContent(std::move(row));
+    markLayoutDirty();
   }
 
   float SysTrayMenuEntry::rowWidth(Renderer& renderer) {
+    // The label's own width, not the cut one of the last layout.
+    m_label->setMaxWidth(0.0F);
     m_label->measure(renderer);
     float width = 0.0F;
     int columns = 0;
@@ -287,18 +308,49 @@ namespace ii::bar {
     if (next == m_entries) {
       return;
     }
-    m_entries = std::move(next);
-    for (Node* row : m_rows) {
-      (void)removeChild(row);
+    // The rows by entry id: an id that stays keeps its row (a hover or a press on it survives the update).
+    std::vector<std::pair<std::int32_t, Node*>> previous;
+    previous.reserve(m_entries.size());
+    for (std::size_t i = 0; i < m_entries.size() && i < m_rows.size(); ++i) {
+      previous.emplace_back(m_entries[i].id, m_rows[i]);
     }
-    m_rows.clear();
+    const auto take = [&previous](std::int32_t id) -> Node* {
+      const auto it = std::ranges::find_if(previous, [id](const auto& row) { return row.first == id; });
+      if (it == previous.end()) {
+        return nullptr;
+      }
+      Node* row = it->second;
+      previous.erase(it);
+      return row;
+    };
+
+    m_entries = std::move(next);
     const MenuColumns columns = menuColumns(m_entries);
+    std::vector<Node*> rows;
+    rows.reserve(m_entries.size());
     for (const TrayMenuEntry& entry : m_entries) {
+      Node* kept = take(entry.id);
       if (entry.separator) {
-        m_rows.push_back(addChild(std::make_unique<SysTrayMenuSeparator>(m_appearance.m3colors().outlineVariant)));
+        if (dynamic_cast<SysTrayMenuSeparator*>(kept) == nullptr) {
+          if (kept != nullptr) {
+            previous.emplace_back(entry.id, kept);
+          }
+          kept = addChild(std::make_unique<SysTrayMenuSeparator>(m_appearance.m3colors().outlineVariant));
+        }
+        rows.push_back(kept);
         continue;
       }
-      auto row = std::make_unique<SysTrayMenuEntry>(m_appearance, entry, columns, kButtonRadius, m_source.iconPath);
+      auto* row = dynamic_cast<SysTrayMenuEntry*>(kept);
+      if (row == nullptr) {
+        if (kept != nullptr) {
+          previous.emplace_back(entry.id, kept);
+        }
+        row = static_cast<SysTrayMenuEntry*>(addChild(
+            std::make_unique<SysTrayMenuEntry>(m_appearance, entry, columns, kButtonRadius, m_source.iconPath)
+        ));
+      } else if (row->entry() != entry || row->columns() != columns) {
+        row->setEntry(m_appearance, entry, columns, m_source.iconPath);
+      }
       const std::int32_t id = entry.id;
       const bool submenu = entry.hasSubmenu;
       row->setOnRelease([this, id, submenu] {
@@ -315,8 +367,12 @@ namespace ii::bar {
           m_actions.dismiss();
         }
       });
-      m_rows.push_back(addChild(std::move(row)));
+      rows.push_back(row);
     }
+    for (const auto& [id, row] : previous) {
+      (void)removeChild(row);
+    }
+    m_rows = std::move(rows);
     markLayoutDirty();
   }
 
@@ -432,9 +488,18 @@ namespace ii::bar {
             .radius = Radii(kWindowRounding),
         }
     );
-    auto stack = std::make_unique<Node>();
-    m_stack = m_card->addChild(std::move(stack));
-    m_stack->setPosition(kPadding, kPadding);
+    // The pages scroll when the current one is taller than the room the window has (TrayMenu's scroll view).
+    auto scroll = std::make_unique<ScrollView>();
+    scroll->setViewportPaddingH(0.0F);
+    scroll->setViewportPaddingV(0.0F);
+    scroll->clearFill();
+    scroll->clearBorder();
+    scroll->setScrollbarVisible(true);
+    scroll->setScrollbarInsetV(kButtonRadius);
+    scroll->content()->setAlign(FlexAlign::Stretch);
+    m_scroll = static_cast<ScrollView*>(m_card->addChild(std::move(scroll)));
+    m_scroll->setPosition(kPadding, kPadding);
+    m_stack = m_scroll->content();
 
     // The card fades in when the menu opens (Component.onCompleted: opacity = 1).
     m_cardOpacity.jump(0.0F);
@@ -498,6 +563,8 @@ namespace ii::bar {
       }
     }
     m_pages.push_back(added);
+    // A page shows from its top.
+    m_scroll->setScrollOffset(0.0F);
     pagesChanged();
   }
 
@@ -511,6 +578,7 @@ namespace ii::bar {
       manager->cancelForOwner(page);
     }
     m_popped.push_back(m_stack->removeChild(page));
+    m_scroll->setScrollOffset(0.0F);
     pagesChanged();
   }
 
@@ -542,9 +610,23 @@ namespace ii::bar {
       height = std::max(height, size.height);
     }
     return LayoutSize{
-        .width = std::ceil(width + 2.0F * kPadding + 2.0F * kElevation),
-        .height = std::ceil(height + 2.0F * kPadding + 2.0F * kElevation),
+        .width = std::min(std::ceil(width + 2.0F * kPadding + 2.0F * kElevation), m_maxWindow.width),
+        .height = std::min(std::ceil(height + 2.0F * kPadding + 2.0F * kElevation), m_maxWindow.height),
     };
+  }
+
+  void SysTrayMenu::setMaxWindowSize(float width, float height) {
+    // Room for the margins, the padding and one row at least.
+    const float least = 2.0F * (kElevation + kPadding) + SysTrayMenuEntry::kHeight;
+    const auto bound = [least](float value) {
+      return std::isfinite(value) ? std::max(std::floor(value), least) : std::numeric_limits<float>::max();
+    };
+    const LayoutSize next{.width = bound(width), .height = bound(height)};
+    if (next.width == m_maxWindow.width && next.height == m_maxWindow.height) {
+      return;
+    }
+    m_maxWindow = next;
+    markLayoutDirty();
   }
 
   LayoutSize SysTrayMenu::doMeasure(Renderer& renderer, const LayoutConstraints& constraints) {
@@ -574,11 +656,12 @@ namespace ii::bar {
     SysTrayMenuPage& page = currentPage();
     const LayoutSize implicit = page.measure(renderer, LayoutConstraints::unconstrained());
     const float pageWidth = std::max(0.0F, width() - 2.0F * kElevation - 2.0F * kPadding);
-    page.setPosition(0.0F, 0.0F);
-    page.setSize(pageWidth, implicit.height);
-    m_stack->setSize(pageWidth, implicit.height);
+    // The page's height, or what the window has room for; the rest scrolls.
+    const float viewport = std::min(implicit.height, std::max(0.0F, height() - 2.0F * kElevation - 2.0F * kPadding));
+    m_scroll->setSize(pageWidth, viewport);
+    m_scroll->layout(renderer);
     // Behavior on implicitHeight: the first height lands at once.
-    const float cardHeight = implicit.height + 2.0F * kPadding;
+    const float cardHeight = viewport + 2.0F * kPadding;
     if (!m_cardHeightSet) {
       m_cardHeightSet = true;
       m_cardHeight.jump(cardHeight);

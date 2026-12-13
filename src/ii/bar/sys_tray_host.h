@@ -34,6 +34,13 @@ namespace ii::bar {
   // SysTrayItem.qml's PopupToolTip.anchorEdges: below the item on a top horizontal bar, else above it.
   [[nodiscard]] kit::PopupEdge trayTooltipEdge(const BarOptions& bar) noexcept;
 
+  // The largest menu or tooltip window on an output of this logical size: half its width and its height less a
+  // horizontal bar, so a client's long labels or many entries cannot outgrow the output. Unbounded along a dimension
+  // the output does not report (0).
+  [[nodiscard]] LayoutSize trayPopupBounds(const BarOptions& bar, float outputWidth, float outputHeight) noexcept;
+  // The longest tooltip, in lines of its width-bounded text.
+  inline constexpr int kTrayTooltipMaxLines = 8;
+
   // SysTray.qml's overflow grid: the unpinned items, Math.ceil(Math.sqrt(n)) columns, 10 px apart, each kSize square.
   class TrayOverflowGrid : public Node {
   public:

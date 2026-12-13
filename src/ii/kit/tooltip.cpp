@@ -5,6 +5,7 @@
 #include "render/core/renderer.h"
 #include "xdg-shell-client-protocol.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <utility>
@@ -42,6 +43,12 @@ namespace ii::kit {
     if (m_text->setText(text)) {
       markLayoutDirty();
     }
+  }
+
+  void TooltipBubble::setMaxText(float width, int lines) {
+    m_text->setMaxWidth(std::isfinite(width) && width > 0.0F ? width : 0.0F);
+    m_text->setMaxLines(std::max(lines, 0));
+    markLayoutDirty();
   }
 
   void TooltipBubble::setShown(bool shown) {

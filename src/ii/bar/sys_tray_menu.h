@@ -14,12 +14,14 @@
 
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
 
 class Image;
 class Renderer;
+class ScrollView;
 
 namespace ii::bar {
 
@@ -39,7 +41,8 @@ namespace ii::bar {
   // SysTrayMenuEntry.qml: one row of the menu, a ripple button 36 px tall with 12 px of padding: the check box or
   // radio column, the icon column, the label (13 px) and a chevron for a submenu, 8 px apart. A release triggers the
   // entry and dismisses the menu, or opens its submenu. Only the left button is taken, so a right click reaches the
-  // menu (back). Separators are SysTrayMenuSeparator.
+  // menu (back). Separators are SysTrayMenuSeparator. The label is one line, cut with an ellipsis when the row is
+  // narrower than it (the menu is bounded by the output; the QML's window is not).
   class SysTrayMenuEntry : public kit::RippleButton {
   public:
     static constexpr float kHeight = 36.0F;
@@ -60,7 +63,14 @@ namespace ii::bar {
         const std::function<std::string(const std::string&, int)>&
     ) = delete;
 
+    // Shows `entry` in place: the button, with its hover and press state, stays.
+    void setEntry(
+        const kit::Appearance& appearance, const TrayMenuEntry& entry, MenuColumns columns,
+        const std::function<std::string(const std::string&, int)>& iconPath
+    );
+
     [[nodiscard]] const TrayMenuEntry& entry() const noexcept { return m_entry; }
+    [[nodiscard]] MenuColumns columns() const noexcept { return m_columns; }
     // What the interaction column shows.
     [[nodiscard]] const kit::MaterialSymbol* checkSymbol() const noexcept { return m_check; }
     [[nodiscard]] const RectNode* radioRing() const noexcept { return m_radioRing; }
@@ -106,7 +116,9 @@ namespace ii::bar {
 
   // One page of SysTrayMenu.qml (its SubMenu): a back button on a submenu, the pin entry on the first page, a 1 px
   // line in the subtext colour 4 px above and below, then the entries. The entries are read when the page is made
-  // and on refresh(); the page tells the source it opened when made and that it closed when destroyed.
+  // and on refresh(), which keeps the row of every entry whose id stays (its hover and press state too), as the
+  // QML's Repeater keeps the delegates of a model that updates; the page tells the source it opened when made and
+  // that it closed when destroyed.
   class SysTrayMenuPage : public Node {
   public:
     // The back and pin entries' content: a symbol and a label, 8 px apart.
@@ -177,6 +189,9 @@ namespace ii::bar {
   // one elevation margin inside the window, with 4 px of padding around a stack of pages. The window is as wide and
   // tall as the largest page in the stack; the card takes the window's width and the current page's height, and grows
   // or shrinks to it (elementResize). A right or back button press over the menu goes back a page.
+  //
+  // Unlike the QML, the window is bounded (setMaxWindowSize, the output's room): labels are cut to the width, and a
+  // page taller than the room scrolls, as the shell's own tray menu does.
   class SysTrayMenu : public InputArea {
   public:
     static constexpr float kPadding = 4.0F;
@@ -212,8 +227,13 @@ namespace ii::bar {
     [[nodiscard]] std::size_t depth() const noexcept { return m_pages.size(); }
     [[nodiscard]] SysTrayMenuPage& currentPage() const noexcept { return *m_pages.back(); }
 
-    // The window's size: the largest page in the stack plus padding and the elevation margin.
+    // The largest window the menu may take; unbounded by default.
+    void setMaxWindowSize(float width, float height);
+    // The window's size: the largest page in the stack plus padding and the elevation margin, within the maximum.
     [[nodiscard]] LayoutSize windowSize(Renderer& renderer);
+    // The view the current page scrolls in.
+    [[nodiscard]] const ScrollView& scrollView() const noexcept { return *m_scroll; }
+    [[nodiscard]] ScrollView& scrollView() noexcept { return *m_scroll; }
     // The card as drawn now, in the window.
     [[nodiscard]] const RectNode& card() const noexcept { return *m_card; }
 
@@ -235,7 +255,9 @@ namespace ii::bar {
     Callbacks m_callbacks;
     BoxShadowNode* m_shadow = nullptr;
     RectNode* m_card = nullptr;
+    ScrollView* m_scroll = nullptr;
     Node* m_stack = nullptr;
+    LayoutSize m_maxWindow{.width = std::numeric_limits<float>::max(), .height = std::numeric_limits<float>::max()};
     std::vector<SysTrayMenuPage*> m_pages;
     // Popped pages, removed at the next layout (a page may be popped by its own back button).
     std::vector<std::unique_ptr<Node>> m_popped;

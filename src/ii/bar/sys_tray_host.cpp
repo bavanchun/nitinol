@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <system_error>
 #include <utility>
 
@@ -40,6 +41,15 @@ namespace ii::bar {
     std::int32_t px(float value) { return static_cast<std::int32_t>(std::lround(value)); }
 
     std::uint32_t extent(float value) { return static_cast<std::uint32_t>(std::max(1.0F, std::ceil(value))); }
+
+    // trayPopupBounds() on the output a popup opens on.
+    LayoutSize popupBoundsOn(const WaylandConnection& wayland, wl_output* output, const BarOptions& bar) {
+      const WaylandOutput* known = wayland.findOutputByWl(output);
+      return trayPopupBounds(
+          bar, known != nullptr ? static_cast<float>(known->effectiveLogicalWidth()) : 0.0F,
+          known != nullptr ? static_cast<float>(known->effectiveLogicalHeight()) : 0.0F
+      );
+    }
 
     // The icon a Quickshell IconImage shows for an item: an absolute path is the file itself; else the item's own
     // IconThemePath, then the icon theme.
@@ -106,6 +116,14 @@ namespace ii::bar {
 
   kit::PopupEdge trayTooltipEdge(const BarOptions& bar) noexcept {
     return !bar.bottom && !bar.vertical ? kit::PopupEdge::Bottom : kit::PopupEdge::Top;
+  }
+
+  LayoutSize trayPopupBounds(const BarOptions& bar, float outputWidth, float outputHeight) noexcept {
+    const auto bound = [](float value) {
+      return std::isfinite(value) && value > 0.0F ? std::floor(value) : std::numeric_limits<float>::max();
+    };
+    const float barHeight = bar.vertical ? 0.0F : kit::Appearance::barHeight(bar.cornerStyle);
+    return LayoutSize{.width = bound(outputWidth / 2.0F), .height = bound(outputHeight - barHeight)};
   }
 
   TrayOverflowGrid::TrayOverflowGrid(const kit::Appearance& appearance, SysTrayHooks& hooks)
@@ -324,8 +342,9 @@ namespace ii::bar {
     if (m_overflowOwner != nullptr) {
       m_overflowOwner->setOverflowOpen(false);
     }
-    closeOverflowWindow();
+    // The menu first: it may be a child of the overflow popup.
     closeMenu();
+    closeOverflowWindow();
   }
 
   TrayMenuSource SysTrayHost::menuSource(const std::string& itemId) const {
@@ -474,6 +493,8 @@ namespace ii::bar {
             .resized = [this] { resizeMenu(); },
         }
     );
+    const LayoutSize bounds = popupBoundsOn(*m_wayland, output, m_bar);
+    menu->setMaxWindowSize(bounds.width, bounds.height);
     ScaledRenderer measure(*m_renderContext, 1.0F);
     const LayoutSize size = menu->windowSize(measure);
     menu->setSize(size.width, size.height);
@@ -560,6 +581,10 @@ namespace ii::bar {
 
     auto bubble = std::make_unique<kit::TooltipBubble>(m_appearance);
     bubble->setText(m_tooltipText);
+    // The text wraps (PopupToolTip's Text.Wrap) within the room on the output, cut after a few lines; the window
+    // adds the bubble's padding and margin on each side.
+    const LayoutSize bounds = popupBoundsOn(*m_wayland, output, m_bar);
+    bubble->setMaxText(bounds.width - 4.0F * kit::TooltipBubble::kHorizontalPadding, kTrayTooltipMaxLines);
     ScaledRenderer measure(*m_renderContext, 1.0F);
     bubble->layout(measure);
     float x = 0.0F;
