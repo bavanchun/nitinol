@@ -23,6 +23,7 @@ class PipeWireService;
 class PowerProfilesService;
 class RenderContext;
 class SystemMonitorService;
+class TrayService;
 class UPowerService;
 class WaylandConnection;
 
@@ -60,6 +61,8 @@ namespace ii {
     // The state qs pushes and the panels still in qs.
     LegacyState* legacyState = nullptr;
     LegacyPanelProxy* legacyPanels = nullptr;
+    // The StatusNotifierItem tray the bar's tray shows.
+    TrayService* tray = nullptr;
   };
 
   // The end-4 "ii" shell UI. It owns the panels that have been ported so far (the bar), each off until its
@@ -132,7 +135,7 @@ namespace ii {
     // Opens the weather store once end-4's config is open, and follows shell.offline_mode.
     void syncWeather();
     void reloadAppearance();
-    [[nodiscard]] bar::BarWidgetServices widgetServices() const;
+    [[nodiscard]] bar::BarWidgetServices widgetServices();
 
     IiServices m_services;
     // Declared before the panel: the widgets hold it by reference.

@@ -974,6 +974,7 @@ void Application::initBarDockAndLayout() {
           .network = m_networkService.get(),
           .legacyState = &m_legacyState,
           .legacyPanels = &m_legacyPanelProxy,
+          .tray = m_trayService.get(),
       }
   );
   m_rustPollSource.setWakeCallback([this] {

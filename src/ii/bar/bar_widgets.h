@@ -13,6 +13,7 @@
 #include "ii/bar/media.h"
 #include "ii/bar/notif_count.h"
 #include "ii/bar/resources.h"
+#include "ii/bar/sys_tray_model.h"
 #include "ii/bar/util_buttons.h"
 #include "ii/bar/weather.h"
 #include "ii/bar/xkb.h"
@@ -33,8 +34,12 @@ class INetworkService;
 class MprisService;
 class PipeWireService;
 class PowerProfilesService;
+class RenderContext;
 class SystemMonitorService;
+class TrayService;
 class UPowerService;
+class WaylandConnection;
+struct PointerEvent;
 
 namespace noctalia::core_bridge {
   class WeatherStore;
@@ -64,7 +69,15 @@ namespace ii::bar {
     std::string legacyShellDir;
     // The distribution's icon for bar.topLeftIcon "distro" (SystemInfo.distroIcon).
     std::string distroIcon = "linux-symbolic";
+    // The system tray, and what writes tray.pinnedItems to end-4's config.json.
+    TrayService* tray = nullptr;
+    std::function<bool(const std::vector<std::string>&)> setTrayPinnedItems{};
+    // Where the tray's popups (overflow, menus, tooltips) are shown; without them there are none.
+    WaylandConnection* wayland = nullptr;
+    RenderContext* renderContext = nullptr;
   };
+
+  class SysTrayHost;
 
   // The widgets of one scene (bar_widgets.cpp).
   class BarSceneHub;
@@ -79,6 +92,7 @@ namespace ii::bar {
     Sidebars,
     Utilities,
     Weather,
+    Tray,
   };
 
   // The bar's widgets, placed as BarContent.qml places them, and what feeds them. Hook it to a panel with
@@ -135,6 +149,10 @@ namespace ii::bar {
     void onWeatherChanged();
     // The MPRIS players changed. Called by the service's listener; public for a caller without a service.
     void onMediaChanged();
+    // The tray's items or menus changed.
+    void onTrayChanged();
+    // Pointer events on the tray's popups; true when the event was theirs.
+    bool onPointerEvent(const PointerEvent& event);
 
     // GlobalStates.superDown: after the configured delay the workspaces show their numbers; release hides them.
     void setSuperDown(bool down);
@@ -153,6 +171,7 @@ namespace ii::bar {
     [[nodiscard]] bool superHeld() const noexcept { return m_superHeld; }
     // The scenes listening for service changes.
     [[nodiscard]] std::size_t liveScenes() const noexcept { return m_events.listeners(); }
+    [[nodiscard]] SysTrayHost& tray() noexcept { return *m_tray; }
 
   private:
     // The options BarContent.qml and its widgets read, as one value so a change is one comparison.
@@ -165,6 +184,7 @@ namespace ii::bar {
       UtilButtonsOptions utilButtons;
       WeatherOptions weather;
       LeftSidebarButtonOptions leftSidebar;
+      TrayOptions tray;
       bool operator==(const Options&) const = default;
     };
 
@@ -193,6 +213,7 @@ namespace ii::bar {
     Feed<BarEvent> m_events;
     std::optional<std::uint64_t> m_mprisListener;
     std::optional<LegacyState::SubscriptionId> m_legacySubscription;
+    std::unique_ptr<SysTrayHost> m_tray;
     // bar.autoHide.showWhenPressingSuper.{enable, delay}
     bool m_superEnabled = true;
     int m_superDelayMs = 140;
