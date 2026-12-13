@@ -2,11 +2,14 @@
 // and the service changes reaching the widgets of a live scene (the legacy state, the panel proxy) and stopping when
 // the scene goes.
 
+#include "core/timer_manager.h"
 #include "core_bridge/weather_store.h"
 #include "ii/bar/active_window.h"
 #include "ii/bar/bar_scene.h"
 #include "ii/bar/bar_widgets.h"
 #include "ii/bar/right_sidebar_button.h"
+#include "ii/bar/side_area.h"
+#include "ii/bar/sys_tray_host.h"
 #include "ii/bar/workspaces.h"
 #include "ii/kit/appearance.h"
 #include "ii/kit/bar_group.h"
@@ -15,10 +18,12 @@
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
 
+#include <chrono>
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <thread>
 #include <vector>
 #include <wayland-client-protocol.h>
 
@@ -143,14 +148,14 @@ namespace {
     const Appearance appearance;
     Services services;
     BarWidgets widgets(appearance, nullptr, services.widgetServices());
-    BarScene scene(appearance);
+    auto scene = std::make_unique<BarScene>(appearance);
     const BarOptions options;
     widgets.populate(
         BarPanel::SceneContext{
-            .output = nullptr, .slots = scene.slots(), .options = options, .outputWidth = 1920.0F, .created = true
+            .output = nullptr, .slots = scene->slots(), .options = options, .outputWidth = 1920.0F, .created = true
         }
     );
-    const ii::bar::BarSlots slots = scene.slots();
+    const ii::bar::BarSlots slots = scene->slots();
     auto* leftButton = find<ii::bar::LeftSidebarButton>(slots.left->children());
     auto* rightButton = findDeep<ii::bar::RightSidebarButton>(*slots.right);
     TEST_CHECK(leftButton != nullptr && rightButton != nullptr);
@@ -206,6 +211,27 @@ namespace {
     TEST_CHECK(slots.left->hint().icon() == "wb_twilight");
     TEST_CHECK(slots.right->hint().icon() == "volume_up");
     TEST_CHECK(slots.right->hint().tooltipText() == "Scroll to change volume");
+
+    // After 500 ms over a hint its tooltip goes up through the bar's tooltip host (no popup without a compositor),
+    // anchored on the hint; leaving takes it down.
+    const auto hoverHint = [](ii::bar::ScrollHint& hint) {
+      hint.dispatchEnter(1.0F, 1.0F);
+      std::this_thread::sleep_for(std::chrono::milliseconds(ii::bar::ScrollHint::kTooltipDelayMs + 50));
+      TimerManager::instance().tick();
+    };
+    ii::bar::ScrollHint& volumeHint = slots.right->hint();
+    hoverHint(volumeHint);
+    TEST_CHECK(volumeHint.tooltipShown());
+    TEST_CHECK(widgets.tray().tooltipItem() == &volumeHint);
+    TEST_CHECK(widgets.tray().tooltipText() == "Scroll to change volume");
+    volumeHint.dispatchLeave();
+    TEST_CHECK(widgets.tray().tooltipItem() == nullptr);
+    // The scene going with a hint's tooltip up takes the tooltip with it.
+    hoverHint(slots.left->hint());
+    TEST_CHECK(widgets.tray().tooltipItem() == &slots.left->hint());
+    TEST_CHECK(widgets.tray().tooltipText() == "Scroll to change brightness");
+    scene.reset();
+    TEST_CHECK(widgets.tray().tooltipItem() == nullptr);
   }
 
   void placementCase(gl_test::Harness& harness) {

@@ -537,6 +537,19 @@ namespace ii::bar {
     right.setOnPressed([this] { toggleSidebar(LegacyPanel::SidebarRight); });
     right.setOnContainsPointerChanged([button = hub.rightButton](bool hovered) { button->setAreaHovered(hovered); });
 
+    // ScrollHint.qml's PopupToolTip, through the bar's tooltip host (the tray's). anchorEdges is the default Top; the
+    // popup is constrained to the output, so under a top bar it flips below the hint.
+    for (SideArea* area : {slots.left, slots.right}) {
+      ScrollHint& hint = area->hint();
+      hint.setOnTooltipChanged([this, &hint](bool shown) {
+        if (shown) {
+          m_tray->showTooltip(hint, hint.tooltipText(), kit::PopupEdge::Top);
+        } else {
+          m_tray->hideTooltip(hint);
+        }
+      });
+    }
+
     // The right centre group's MouseArea: a left press its widgets do not take toggles the right sidebar.
     slots.rightCenterArea->setOnPress([this](const InputArea::PointerData& data) {
       if (data.pressed && data.button == BTN_LEFT) {

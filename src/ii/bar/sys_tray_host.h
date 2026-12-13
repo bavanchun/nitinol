@@ -113,6 +113,11 @@ namespace ii::bar {
     [[nodiscard]] bool isPinned(const std::string& id) const;
     // Closes the overflow popup and the menu (HyprlandFocusGrab.onCleared).
     void closePopups();
+    // PopupToolTip.qml on another item of a bar (the side areas' scroll hints). The host shows one tooltip at a time,
+    // the tray's included: an xdg popup on the surface under the pointer, anchored to `anchor` (placed in scene
+    // coordinates) at `edge`. hideTooltip(anchor) hides it while it is still that item's; so does released(anchor).
+    void showTooltip(const Node& anchor, std::string text, kit::PopupEdge edge);
+    void hideTooltip(const Node& anchor);
 
     [[nodiscard]] const SysTray* overflowOwner() const noexcept { return m_overflowOwner; }
     // Where the overflow popup was last placed from: the overflow button, in its scene's coordinates.

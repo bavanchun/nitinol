@@ -72,6 +72,8 @@ namespace ii::bar {
     ScrollHint(const kit::Appearance& appearance, BarSide side);
     ScrollHint(kit::Appearance&&, BarSide) = delete;
     ScrollHint(const kit::Appearance&&, BarSide) = delete;
+    // A hint going while its tooltip shows tells the callback it hides, so the popup does not outlive its anchor.
+    ~ScrollHint() override;
 
     void setReveal(bool reveal);
     void setIcon(std::string_view icon);

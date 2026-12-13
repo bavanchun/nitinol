@@ -105,6 +105,13 @@ namespace ii::bar {
     });
   }
 
+  ScrollHint::~ScrollHint() {
+    m_tooltipTimer.stop();
+    if (m_tooltipShown && m_onTooltipChanged) {
+      m_onTooltipChanged(false);
+    }
+  }
+
   void ScrollHint::setReveal(bool reveal) {
     if (reveal == m_reveal) {
       return;
