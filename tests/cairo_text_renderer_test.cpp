@@ -215,6 +215,53 @@ namespace {
     TEST_NEAR(filledIcon.width, icon.width, 0.5F);
   }
 
+  // TextFont::opticalSizing = false pins a variable font's opsz axis at its default (Qt's behaviour) instead of the
+  // size in points fontconfig picks, and measureFont() reports the ascender/descender line extent. Uses Google Sans
+  // Flex (opsz 6..144, default 18; ascender 0.966 em, descender 0.286 em); skipped when it is not installed.
+  void opticalSizingCase(CairoTextRenderer& renderer) {
+    // A font without an opsz axis is unaffected.
+    TextFont plain{.family = "sans-serif"};
+    TextFont pinnedPlain = plain;
+    pinnedPlain.opticalSizing = false;
+    TEST_NEAR(
+        renderer.measure(1.0F, "Optical size", 16.0F, pinnedPlain).width,
+        renderer.measure(1.0F, "Optical size", 16.0F, plain).width, 0.0001F
+    );
+
+    const std::string family = "Google Sans Flex";
+    const auto families = variableFontFamilies();
+    if (std::ranges::find(families, family) == families.end()) {
+      std::println("SKIP opticalSizingCase: '{}' not installed", family);
+      return;
+    }
+    constexpr std::string_view text = "Sunday, December 13, 2026";
+    constexpr float fontSize = 16.0F;
+    TextFont automatic = withVariations(family, {{"wght", 450.0F}});
+    TextFont pinned = automatic;
+    pinned.opticalSizing = false;
+    TextFont explicitDefault = withVariations(family, {{"wght", 450.0F}, {"opsz", 18.0F}});
+    TextFont explicitSmall = explicitDefault;
+    explicitSmall.variations[1].value = 12.0F;
+    explicitSmall.opticalSizing = false;
+
+    const float automaticWidth = renderer.measure(1.0F, text, fontSize, automatic).width;
+    const float pinnedWidth = renderer.measure(1.0F, text, fontSize, pinned).width;
+    std::println(
+        "'{}' 16 px: automatic opsz width {:.2f}, default opsz width {:.2f}", family, automaticWidth, pinnedWidth
+    );
+    // 16 px is 12 pt, a smaller optical size with wider letters.
+    TEST_CHECK(automaticWidth > pinnedWidth + 5.0F);
+    TEST_NEAR(pinnedWidth, renderer.measure(1.0F, text, fontSize, explicitDefault).width, 0.0001F);
+    // An explicit opsz wins over the pinned default.
+    TEST_NEAR(renderer.measure(1.0F, text, fontSize, explicitSmall).width, automaticWidth, 0.0001F);
+
+    const auto line = renderer.measureFont(1.0F, fontSize, pinned);
+    TEST_NEAR(line.lineAscent, 0.966F * fontSize, 0.01F);
+    TEST_NEAR(line.lineDescent, 0.286F * fontSize, 0.01F);
+    // The clipping extents stay in top/bottom and are taller.
+    TEST_CHECK(line.bottom - line.top > line.lineAscent + line.lineDescent + 3.0F);
+  }
+
 } // namespace
 
 int main() {
@@ -227,5 +274,6 @@ int main() {
   variationQuantizationCase();
   variableFontWeightCase(renderer);
   materialSymbolsLigatureCase(renderer);
+  opticalSizingCase(renderer);
   return 0;
 }

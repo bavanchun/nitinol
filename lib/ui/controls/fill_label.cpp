@@ -157,6 +157,7 @@ void FillLabel::rebuildFills(Renderer& renderer) {
     fill->setFontFeatures(m_label->font().features);
     fill->setFontVariations(m_label->font().variations);
     fill->setFontWeight(m_label->font().weight);
+    fill->setOpticalSizing(m_label->font().opticalSizing);
     fill->setColor(m_fillColor);
     fill->setMaxWidth(m_label->textWrapWidth());
     fill->setMaxLines(1);

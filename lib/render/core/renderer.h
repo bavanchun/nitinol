@@ -58,11 +58,16 @@ inline constexpr float kFontVariationStep = 1.0F / 32.0F;
 // `variations` sets variable-font axes (applied through Pango font variations, in
 // order; a later duplicate tag wins). An explicit "wght" axis overrides `weight`
 // for the variable font's outlines; `weight` still drives font matching.
+// `opticalSizing` follows CSS font-optical-sizing: when true, fontconfig sets a
+// variable font's "opsz" axis from the size in points; when false, the axis stays
+// at the font's default value, as Qt leaves it. An explicit "opsz" variation wins
+// either way.
 struct TextFont {
   FontWeight weight = FontWeight::Normal;
   std::string family;
   std::string features;
   std::vector<FontVariation> variations;
+  bool opticalSizing = true;
 
   bool operator==(const TextFont&) const = default;
 };
@@ -96,6 +101,12 @@ struct TextMetrics {
   // A stable font property (not per-string ink), used to optically center text
   // by its cap band so caps/digits sit dead-centre. measureFont() populates it.
   float capHeight = 0.0F;
+  // The primary font's line extent from its ascender and descender (hhea, or the
+  // OS/2 typographic values when the font asks for them), unrounded and positive,
+  // the way Qt sizes a line. Unlike top/bottom it excludes the clipping (win)
+  // extents. measureFont() populates it.
+  float lineAscent = 0.0F;
+  float lineDescent = 0.0F;
   // Number of laid-out lines for the measured text (0 for empty text). Lets a
   // consumer tell single-line from wrapped text from the measured result rather
   // than re-deriving it from the requested width/line budget.

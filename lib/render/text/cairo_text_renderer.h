@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <list>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -36,14 +37,16 @@ public:
     float width = 0.0F;
     float left = 0.0F;
     float right = 0.0F;
-    float top = 0.0F;       // negative — above baseline
-    float bottom = 0.0F;    // positive — below baseline
-    float inkTop = 0.0F;    // negative — visible ink above baseline
-    float inkBottom = 0.0F; // positive — visible ink below baseline
-    float inkLeft = 0.0F;   // visible ink left edge relative to layout origin
-    float inkRight = 0.0F;  // visible ink right edge relative to layout origin
-    float capHeight = 0.0F; // measured baseline-to-cap-top of 'H' (0 if unavailable)
-    int lineCount = 0;      // laid-out line count (0 for empty text)
+    float top = 0.0F;         // negative — above baseline
+    float bottom = 0.0F;      // positive — below baseline
+    float inkTop = 0.0F;      // negative — visible ink above baseline
+    float inkBottom = 0.0F;   // positive — visible ink below baseline
+    float inkLeft = 0.0F;     // visible ink left edge relative to layout origin
+    float inkRight = 0.0F;    // visible ink right edge relative to layout origin
+    float capHeight = 0.0F;   // measured baseline-to-cap-top of 'H' (0 if unavailable)
+    float lineAscent = 0.0F;  // primary font ascender, positive (measureFont only)
+    float lineDescent = 0.0F; // primary font descender, positive (measureFont only)
+    int lineCount = 0;        // laid-out line count (0 for empty text)
     // Left edge of the leftmost line within maxWidth; rasterizeLayout crops it.
     float alignOffsetX = 0.0F;
   };
@@ -187,6 +190,9 @@ private:
   // Font description for `font` at a raster pixel size; an empty family resolves to
   // the active family. Caller owns it (pango_font_description_free).
   PangoFontDescription* newFontDescription(const TextFont& font, float rasterSize) const;
+  // The default of the "opsz" axis of the font `desc` resolves to; nullopt when it has no such axis. Cached by family
+  // and weight.
+  std::optional<float> defaultOpticalSize(const PangoFontDescription* desc) const;
   // Build a PangoLayout at the given scaled size. Caller owns the layout (g_object_unref).
   PangoLayout* buildLayout(
       float contentScale, std::string_view text, float fontSize, const TextFont& font, float maxWidthPxScaled,
@@ -230,6 +236,7 @@ private:
 
   MetricsMap m_metricsCache;
   mutable FontMetricsMap m_fontMetricsCache;
+  mutable std::unordered_map<std::string, std::optional<float>> m_defaultOpticalSizes;
 
   static constexpr std::size_t kMaxCacheEntries = 512;
   static constexpr std::size_t kMaxCacheBytes = 32 * 1024 * 1024;
