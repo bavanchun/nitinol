@@ -12,7 +12,9 @@ namespace ii::kit {
   StyledText::StyledText(const Appearance& appearance) : m_appearance(appearance) {
     setFontSize(static_cast<float>(tokens::font_px::small));
     setColor(appearance.m3colors().onBackground);
-    setBaselineMode(LabelBaselineMode::TextFixedHeight);
+    // Sized and shaped as Qt shapes a Text: one ascender plus descender per line, the opsz axis at the font default.
+    setBaselineMode(LabelBaselineMode::LineBox);
+    setOpticalSizing(false);
     applyFont({});
   }
 

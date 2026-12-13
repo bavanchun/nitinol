@@ -22,6 +22,7 @@ namespace ii::kit {
     auto textRoot = std::make_unique<Node>();
     auto text = std::make_unique<TextNode>();
     text->setFontFamily(appearance.fonts().numbers);
+    text->setOpticalSizing(false);
     text->setFontSize(13.0F);
     text->setColor(rgba(0.0F, 0.0F, 0.0F, 1.0F));
     m_text = static_cast<TextNode*>(textRoot->addChild(std::move(text)));
@@ -135,16 +136,12 @@ namespace ii::kit {
       centerTextNode(renderer, *m_text, m_barWidth, m_barHeight);
       return;
     }
-    const TextMetrics iconMetrics = renderer.measureText(m_icon->text(), m_icon->fontSize(), m_icon->font());
-    const TextMetrics textMetrics = renderer.measureText(m_text->text(), m_text->fontSize(), m_text->font());
-    const float iconCell = iconMetrics.width + m_iconMarginLeft + m_iconMarginRight;
-    const float left = (m_barWidth - (iconCell + textMetrics.width)) / 2.0F;
-    m_icon->setPosition(
-        left + m_iconMarginLeft, (m_barHeight - (iconMetrics.bottom - iconMetrics.top)) / 2.0F - iconMetrics.top
-    );
-    m_text->setPosition(
-        left + iconCell, (m_barHeight - (textMetrics.bottom - textMetrics.top)) / 2.0F - textMetrics.top
-    );
+    const LineBox icon = lineBox(renderer, *m_icon);
+    const LineBox text = lineBox(renderer, *m_text);
+    const float iconCell = icon.width + m_iconMarginLeft + m_iconMarginRight;
+    const float left = (m_barWidth - (iconCell + text.width)) / 2.0F;
+    m_icon->setPosition(left + m_iconMarginLeft, (m_barHeight - icon.height) / 2.0F + icon.ascent);
+    m_text->setPosition(left + iconCell, (m_barHeight - text.height) / 2.0F + text.ascent);
   }
 
 } // namespace ii::kit

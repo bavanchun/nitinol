@@ -9,6 +9,7 @@
 #include "tests/ii_popup_test_support.h"
 #include "tests/test_check.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -215,6 +216,27 @@ namespace {
     TEST_CHECK(ii_popup_test::alphaOver(image, *text) > 30.0F);
   }
 
+  // With end-4's fonts the content is as large as Qt lays ClockWidgetPopup out: rows of 21 px (the 17 px symbol's line
+  // box; the 16 and 15 px texts are 21 and 19), the two to-do lines 38 px, so 21 + 4 + 21 + 4 + 21 + 38 tall, and the
+  // header as wide as the symbol, 5 px and the demi-bold date (Qt: 16.98 + 5 + 210.28).
+  void qtSizeCase(gl_test::Harness& harness) {
+    const Appearance appearance;
+    const ClockPopupData data{
+        .date = "Saturday, December 13, 2026",
+        .uptime = "2d, 3h, 4m",
+        .todos = "  1. Write tests\n  2. Review",
+    };
+    auto content = ii::bar::makeClockPopup(appearance, data);
+    ii_popup_test::layoutAndRender(harness, *content);
+    const auto& children = content->children();
+    TEST_NEAR(children[0]->height(), 21.0F, 0.0F);
+    TEST_NEAR(children[1]->height(), 21.0F, 0.0F);
+    TEST_NEAR(children[2]->height(), 21.0F + 38.0F, 0.0F);
+    TEST_NEAR(content->height(), 109.0F, 0.0F);
+    TEST_NEAR(children[0]->width(), 232.27F, 3.0F);
+    TEST_NEAR(content->width(), children[0]->width(), 0.01F);
+  }
+
 } // namespace
 
 int main() {
@@ -228,5 +250,10 @@ int main() {
     return gl_test::unavailable();
   }
   pixelCase(harness);
+  if (ii_test::fontInstalled(Appearance().fonts().main) && ii_test::fontInstalled("Material Symbols Rounded")) {
+    qtSizeCase(harness);
+  } else {
+    std::fprintf(stderr, "skipping Qt size checks: end-4's fonts are not installed\n");
+  }
   return 0;
 }

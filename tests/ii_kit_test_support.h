@@ -7,6 +7,8 @@
 #include "tests/gl_test_harness.h"
 
 #include <cstdint>
+#include <fontconfig/fontconfig.h>
+#include <string>
 
 namespace ii_test {
 
@@ -33,6 +35,27 @@ namespace ii_test {
 
   // Measurement renderer at scale 1, on the harness's context.
   inline ScaledRenderer makeRenderer(Harness& harness) { return ScaledRenderer(harness.context, 1.0F); }
+
+  // Whether fontconfig resolves `family` to itself rather than to a fallback. Pixel-exact size checks need the real
+  // fonts end-4 uses; without them a test skips those checks.
+  inline bool fontInstalled(const std::string& family) {
+    FcInit();
+    FcPattern* pattern = FcPatternCreate();
+    FcPatternAddString(pattern, FC_FAMILY, reinterpret_cast<const FcChar8*>(family.c_str()));
+    FcConfigSubstitute(nullptr, pattern, FcMatchPattern);
+    FcDefaultSubstitute(pattern);
+    FcResult result = FcResultNoMatch;
+    FcPattern* match = FcFontMatch(nullptr, pattern, &result);
+    bool found = false;
+    if (match != nullptr) {
+      FcChar8* resolved = nullptr;
+      found = FcPatternGetString(match, FC_FAMILY, 0, &resolved) == FcResultMatch
+          && family == reinterpret_cast<const char*>(resolved);
+      FcPatternDestroy(match);
+    }
+    FcPatternDestroy(pattern);
+    return found;
+  }
 
   // Sum of the alpha channel over the whole image.
   inline float alphaSum(const Image& image) {

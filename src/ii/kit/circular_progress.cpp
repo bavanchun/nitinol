@@ -23,6 +23,7 @@ namespace ii::kit {
     maskRoot->setSize(size, size);
     auto percent = std::make_unique<TextNode>();
     percent->setFontFamily(appearance.fonts().numbers);
+    percent->setOpticalSizing(false);
     percent->setFontSize(12.0F);
     percent->setFontWeight(FontWeight::Medium);
     percent->setColor(rgba(0.0F, 0.0F, 0.0F, 1.0F));
