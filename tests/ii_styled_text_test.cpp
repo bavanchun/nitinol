@@ -6,6 +6,7 @@
 #include "tests/ii_kit_test_support.h"
 #include "tests/test_check.h"
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -44,6 +45,9 @@ namespace {
     TEST_CHECK(text.font().family == "Main Family");
     TEST_NEAR(axis(text, "wght"), 450.0F, 0.0F);
     TEST_NEAR(axis(text, "wdth"), 100.0F, 0.0F);
+    // Qt leaves a variable font's optical size at its default; so does StyledText.
+    TEST_CHECK(!text.font().opticalSizing);
+    TEST_CHECK(text.baselineMode() == LabelBaselineMode::LineBox);
 
     // Digits only: the numbers family, no axes.
     text.setText("2026");
@@ -104,6 +108,48 @@ namespace {
     TEST_CHECK(big.height > narrowSize.height * 1.5F);
   }
 
+  // The sizes Qt 6 gives end-4's StyledText in Google Sans Flex (implicitWidth/implicitHeight of the QML Text, measured
+  // with the same font): the line box is the ascender plus descender rounded up, never the taller clipping extents,
+  // and the glyphs keep the default optical size. Widths allow for Pango's whole-pixel advances.
+  void qtSizeCase(gl_test::Harness& harness) {
+    const Appearance appearance;
+    auto renderer = ii_test::makeRenderer(harness);
+    struct Expected {
+      const char* text;
+      float pixelSize;
+      bool demiBold;
+      float width;
+      float height;
+    };
+    for (const Expected& expected : {
+             Expected{"Sunday, December 13, 2026", 16.0F, true, 199.25F, 21.0F},
+             Expected{"System uptime:", 15.0F, false, 106.14F, 19.0F},
+             Expected{"No pending tasks", 15.0F, false, 118.75F, 19.0F},
+             Expected{"Sun, 13/12", 13.0F, false, 55.97F, 17.0F},
+         }) {
+      StyledText text(appearance);
+      text.setText(expected.text);
+      text.setPixelSize(expected.pixelSize);
+      if (expected.demiBold) {
+        text.setFontWeight(FontWeight::SemiBold);
+      }
+      const LayoutSize size = text.measure(renderer, LayoutConstraints::unconstrained());
+      TEST_NEAR(size.height, expected.height, 0.0F);
+      TEST_NEAR(size.width, expected.width, 3.0F);
+      // The baseline is one ascender (0.966 em in this font) below the top.
+      TEST_NEAR(text.baselineOffset(), 0.966F * expected.pixelSize, 0.05F);
+    }
+
+    // Two lines are two line heights, rounded up once: 2 x 18.77 at 15 px.
+    StyledText lines(appearance);
+    lines.setText("  1. Write tests\n  2. Review");
+    const LayoutSize twoLines = lines.measure(renderer, LayoutConstraints::unconstrained());
+    TEST_NEAR(twoLines.height, 38.0F, 0.0F);
+    // An empty text still has one line, as a QML Text does.
+    StyledText empty(appearance);
+    TEST_NEAR(empty.measure(renderer, LayoutConstraints::unconstrained()).height, 19.0F, 0.0F);
+  }
+
 } // namespace
 
 int main() {
@@ -114,5 +160,10 @@ int main() {
     return 77;
   }
   layoutCase(harness);
+  if (ii_test::fontInstalled(Appearance().fonts().main)) {
+    qtSizeCase(harness);
+  } else {
+    std::fprintf(stderr, "skipping Qt size checks: %s is not installed\n", Appearance().fonts().main.c_str());
+  }
   return 0;
 }

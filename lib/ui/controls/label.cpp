@@ -84,6 +84,14 @@ void Label::setFontFeatures(std::string features) {
   m_measureCached = false;
 }
 
+void Label::setOpticalSizing(bool enabled) {
+  if (m_textNode->opticalSizing() == enabled) {
+    return;
+  }
+  m_textNode->setOpticalSizing(enabled);
+  m_measureCached = false;
+}
+
 void Label::setFontVariations(std::vector<FontVariation> variations) {
   if (m_textNode->fontVariations() == variations) {
     return;
@@ -596,11 +604,23 @@ LayoutSize Label::measureWithConstraints(Renderer& renderer, const LayoutConstra
   // relies on, and its ink can be far wider/taller than the advance. Make the
   // box BE the ink so a container that box-centers the label centers the icon on
   // both axes.
-  const bool isIconGlyph = singleLine && inkHeight > 0.0F && StringUtils::isSinglePrivateUseGlyph(m_plainText);
+  const bool lineBox = m_baselineMode == LabelBaselineMode::LineBox;
+  // Qt sizes an icon glyph like any other text, so a line box keeps the advance.
+  const bool isIconGlyph =
+      !lineBox && singleLine && inkHeight > 0.0F && StringUtils::isSinglePrivateUseGlyph(m_plainText);
+  TextMetrics lineFont;
+  if (lineBox) {
+    lineFont = renderer.measureFont(m_textNode->fontSize(), font);
+  }
+  const float lineHeight = lineFont.lineAscent + lineFont.lineDescent;
   const float inkWidth = std::max(0.0F, metrics.inkRight - metrics.inkLeft);
   if (singleLine && inkHeight > 0.0F) {
     float height = 0.0F;
-    if (m_baselineMode == LabelBaselineMode::InkCentered || isIconGlyph) {
+    if (lineBox && lineHeight > 0.0F) {
+      // Unrounded baseline: the renderer snaps the glyph quad to the pixel grid.
+      height = std::ceil(lineHeight);
+      m_baselineOffset = lineFont.lineAscent;
+    } else if (m_baselineMode == LabelBaselineMode::InkCentered || isIconGlyph) {
       // Explicit ink mode, or an icon glyph: center the glyph's own ink.
       // Unrounded — the renderer snaps the glyph quad to the pixel grid.
       height = std::round(std::max(actualHeight, inkHeight));
@@ -660,7 +680,13 @@ LayoutSize Label::measureWithConstraints(Renderer& renderer, const LayoutConstra
   } else {
     m_baselineOffset = -metrics.top;
     const float inkSpan = inkHeight > 0.0F ? (metrics.inkBottom - metrics.inkTop) : actualHeight;
-    const float height = std::max(actualHeight, inkSpan);
+    float height = std::max(actualHeight, inkSpan);
+    if (lineBox && lineHeight > 0.0F) {
+      // Qt's lines, an empty text included, each one ascender plus descender tall. Pango still paints the lines at
+      // its own pitch, which can differ from Qt's by a fraction of a pixel per line.
+      m_baselineOffset = lineFont.lineAscent;
+      height = std::ceil(static_cast<float>(std::max(1, metrics.lineCount)) * lineHeight);
+    }
     float finalWidth = 0.0F;
     if (m_autoScroll) {
       float boxW = m_fullTextWidth;

@@ -10,6 +10,8 @@ namespace ii::kit {
 
   // end-4 StyledText.qml: text in the shell's main font at 15 px in the on-background colour. Digit-only text
   // switches to the numbers family and drops the variable axes, as the QML's `shouldUseNumberFont` does.
+  // The box and the glyphs follow Qt's Text: each line is the font's ascender plus descender tall (the box rounded
+  // up), and a variable font's optical size stays at its default rather than following the pixel size.
   //
   // Strings that come from the shell, rather than from data (a title, a clock, a percentage), are English source
   // text and go in through setSourceText(), which translates them. setText() takes text that is final.

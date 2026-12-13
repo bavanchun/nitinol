@@ -3,12 +3,16 @@
 # spike inside the disposable VM, for tools/golden-diff.sh. Host side; drives the guest through tools/vm.sh ssh.
 #
 # Usage:
-#   tools/golden-capture.sh [--shell qs|nitinol|both] [--surface resources|bar] [--out DIR]
+#   tools/golden-capture.sh [--shell qs|nitinol|both] [--surface resources|bar|widget] [--widget NAME] [--out DIR]
 #                           [--fixtures "mid warn wrong"] [--repeats 2] [--build GUEST_DIR] [--no-popup] [--settle 2]
 #
 #   --shell      which half to capture (default both)
 #   --surface    resources (default): the Resources widget with fixtures; bar: the whole bar layer
-#                (quickshell:bar, live config, no fixtures) into <out>/{qs,nitinol}/bar-<n>.png
+#                (quickshell:bar, live config, no fixtures) into <out>/{qs,nitinol}/bar-<n>.png;
+#                widget: one bar widget by its NITINOL_GEOM name (live config, no fixtures) into
+#                <out>/{qs,nitinol}/<widget>-<n>.png
+#   --widget     the NITINOL_GEOM name for --surface widget (default resources). nitinol logs every bar widget
+#                (NITINOL_GOLDEN_GEOM=1); the qs patch golden-resources-geometry logs only resources
 #   --out        host output dir (default <repo>/reference/golden/spike, gitignored); files land in
 #                <out>/{qs,nitinol}/<fixture>-<n>.png, <fixture>-popup-<n>.png, <fixture>-<n>.geom
 #   --build      GUEST path of the nitinol build dir holding the `nitinol` binary
@@ -32,7 +36,7 @@ VM="$SCRIPT_DIR/vm.sh"
 GD=/tmp/nitinol-golden          # guest staging dir
 QS_COPY=/tmp/nitinol-golden-ii  # guest patched config copy
 
-SHELLS=both OUT="$REPO_ROOT/reference/golden/spike" FIXTURES="mid warn wrong" REPEATS=2 SURFACE=resources
+SHELLS=both OUT="$REPO_ROOT/reference/golden/spike" FIXTURES="mid warn wrong" REPEATS=2 SURFACE=resources WIDGET=resources
 BUILD=/mnt/nitinol/build-release POPUP=1 SETTLE=2
 
 die() { echo "golden-capture: $*" >&2; exit 1; }
@@ -42,18 +46,23 @@ while [ $# -gt 0 ]; do
   case $1 in
     --shell) SHELLS=${2:?}; shift 2 ;;
     --surface) SURFACE=${2:?}; shift 2 ;;
+    --widget) WIDGET=${2:?}; shift 2 ;;
     --out) OUT=${2:?}; shift 2 ;;
     --fixtures) FIXTURES=${2:?}; shift 2 ;;
     --repeats) REPEATS=${2:?}; shift 2 ;;
     --build) BUILD=${2:?}; shift 2 ;;
     --no-popup) POPUP=0; shift ;;
     --settle) SETTLE=${2:?}; shift 2 ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
 done
 case $SHELLS in qs|nitinol|both) ;; *) die "--shell must be qs, nitinol or both" ;; esac
-case $SURFACE in resources|bar) ;; *) die "--surface must be resources or bar" ;; esac
+case $SURFACE in resources|bar|widget) ;; *) die "--surface must be resources, bar or widget" ;; esac
+[[ $WIDGET =~ ^[a-z_]+$ ]] || die "bad widget name $WIDGET"
+if [ "$SURFACE" = widget ] && [ "$WIDGET" != resources ] && [ "$SHELLS" != nitinol ]; then
+  die "qs logs only the resources rect (golden-resources-geometry); use --shell nitinol for $WIDGET"
+fi
 [[ $REPEATS =~ ^[1-9][0-9]*$ ]] || die "--repeats must be a positive integer"
 for f in $FIXTURES; do
   [[ $f =~ ^[a-z0-9]+$ ]] || die "bad fixture name $f"
@@ -145,21 +154,21 @@ start_shell() {
   g "rm -f '$logf' $GD/proc.pid; $GD/run-with-env.sh '$logf' $*"
 }
 
-# Wait for the last NITINOL_GEOM line in the guest log; prints "x y w h".
+# Wait for the last NITINOL_GEOM line of a widget (default resources) in the guest log; prints "x y w h".
 wait_geom() {
-  local logf=$1 line i
+  local logf=$1 name=${2:-resources} line i
   for i in $(seq 1 60); do
-    line=$(g "grep -ao 'NITINOL_GEOM resources .*' '$logf' 2>/dev/null | tail -1" || true)
+    line=$(g "grep -ao 'NITINOL_GEOM $name .*' '$logf' 2>/dev/null | tail -1" || true)
     if [ -n "$line" ]; then
       sleep "$SETTLE"
-      line=$(g "grep -ao 'NITINOL_GEOM resources .*' '$logf' | tail -1")
+      line=$(g "grep -ao 'NITINOL_GEOM $name .*' '$logf' | tail -1")
       awk '{printf "%d %d %d %d\n", $3 + 0.5, $4 + 0.5, $5 + 0.5, $6 + 0.5}' <<<"$line"
       return 0
     fi
     sleep 1
   done
   g "tail -20 '$logf'" >&2 || true
-  die "no NITINOL_GEOM line within 60 s ($logf)"
+  die "no NITINOL_GEOM $name line within 60 s ($logf)"
 }
 
 grim_crop() { # x y w h hostfile
@@ -185,7 +194,7 @@ capture_once() { # shell fixture n logfile popup_ns
     start_shell "$logf" "$fxenv" -- qs -p "$QS_COPY"
   else
     start_shell "$logf" "$fxenv" "XDG_CONFIG_HOME=$GD/xdg-config" "XDG_STATE_HOME=$GD/xdg-state" \
-      "XDG_CACHE_HOME=$GD/xdg-cache" \
+      "XDG_CACHE_HOME=$GD/xdg-cache" NITINOL_GOLDEN_GEOM=1 \
       "NITINOL_II_COLORS_JSON=$GUEST_HOME/.local/state/quickshell/user/generated/colors.json" -- "$BUILD/nitinol"
   fi
   # wait_geom dies inside a command substitution: the exit must be checked here, not in a process substitution.
@@ -228,11 +237,13 @@ capture_fixture() { # shell fixture logfile popup_ns
   done
 }
 
-build_qs_copy() {
-  put "$GD/golden-resources-fixture.patch" <"$SCRIPT_DIR/legacy-patches/golden-resources-fixture.patch"
-  put "$GD/golden-resources-geometry.patch" <"$SCRIPT_DIR/legacy-patches/golden-resources-geometry.patch"
+build_qs_copy() { # [patch names...] (default: fixture + geometry)
+  local patches=${*:-golden-resources-fixture golden-resources-geometry} p
+  for p in $patches; do
+    put "$GD/$p.patch" <"$SCRIPT_DIR/legacy-patches/$p.patch"
+  done
   g "set -e; rm -rf $QS_COPY; cp -a ~/.config/quickshell/ii $QS_COPY
-     for p in golden-resources-fixture golden-resources-geometry; do
+     for p in $patches; do
        patch -d $QS_COPY -p1 --forward --fuzz=0 --batch --dry-run --quiet < $GD/\$p.patch >/dev/null
        patch -d $QS_COPY -p1 --forward --fuzz=0 --batch --quiet --no-backup-if-mismatch < $GD/\$p.patch >/dev/null
      done" || die "patches do not apply to the guest's ii config"
@@ -289,7 +300,7 @@ capture_bar_once() { # shell n logfile
     g "pkill -fx 'qs -c ii' || true; sleep 1"
     stop_proc
     start_shell "$logf" "XDG_CONFIG_HOME=$GD/xdg-config" "XDG_STATE_HOME=$GD/xdg-state" \
-      "XDG_CACHE_HOME=$GD/xdg-cache" \
+      "XDG_CACHE_HOME=$GD/xdg-cache" NITINOL_GOLDEN_GEOM=1 \
       "NITINOL_II_COLORS_JSON=$GUEST_HOME/.local/state/quickshell/user/generated/colors.json" -- "$BUILD/nitinol"
   fi
   move_cursor 640 600
@@ -307,6 +318,45 @@ capture_bar_once() { # shell n logfile
   grim_crop "$x" "$y" "$w" "$h" "$OUT/$shell/bar-$n.png"
   [ "$shell" = nitinol ] && stop_proc
   return 0
+}
+
+# One bar widget by its NITINOL_GEOM rect, live data. qs runs the copy with only golden-resources-geometry
+# (no fixture); nitinol runs as for the bar surface. The crop is the widget's rect in output coordinates.
+capture_widget_once() { # shell n logfile
+  local shell=$1 n=$2 logf=$3 geom x y w h
+  move_cursor 640 600
+  stop_proc
+  if [ "$shell" = qs ]; then
+    start_shell "$logf" -- qs -p "$QS_COPY"
+  else
+    start_shell "$logf" "XDG_CONFIG_HOME=$GD/xdg-config" "XDG_STATE_HOME=$GD/xdg-state" \
+      "XDG_CACHE_HOME=$GD/xdg-cache" NITINOL_GOLDEN_GEOM=1 \
+      "NITINOL_II_COLORS_JSON=$GUEST_HOME/.local/state/quickshell/user/generated/colors.json" -- "$BUILD/nitinol"
+  fi
+  geom=$(wait_geom "$logf" "$WIDGET") || die "$shell $WIDGET #$n: no widget geometry"
+  read -r x y w h <<<"$geom"
+  [ "$w" -gt 0 ] && [ "$h" -gt 0 ] || die "$shell $WIDGET #$n: empty rect $x,$y ${w}x$h"
+  log "$shell $WIDGET #$n: widget rect $x,$y ${w}x$h"
+  mkdir -p "$OUT/$shell"
+  echo "$x $y $w $h" >"$OUT/$shell/$WIDGET-$n.geom"
+  grim_crop "$x" "$y" "$w" "$h" "$OUT/$shell/$WIDGET-$n.png"
+  stop_proc
+}
+
+capture_widget() {
+  local shell n
+  for shell in $(case $SHELLS in both) echo qs nitinol ;; *) echo "$SHELLS" ;; esac); do
+    if [ "$shell" = qs ]; then
+      build_qs_copy golden-resources-geometry
+    else
+      g "rm -rf $GD/xdg-config $GD/xdg-state $GD/xdg-cache; mkdir -p $GD/xdg-config/nitinol $GD/xdg-state $GD/xdg-cache
+         printf '[bar.default]\nenabled = false\n\n[ii.bar]\nenabled = true\n' > $GD/xdg-config/nitinol/config.toml"
+    fi
+    g "pkill -fx 'qs -c ii' || true; sleep 1"
+    for n in $(seq 1 "$REPEATS"); do
+      capture_widget_once "$shell" "$n" "/tmp/nitinol-golden-widget-$shell.log"
+    done
+  done
 }
 
 capture_bar() {
@@ -335,6 +385,8 @@ main() {
   stop_idle
   if [ "$SURFACE" = bar ]; then
     capture_bar
+  elif [ "$SURFACE" = widget ]; then
+    capture_widget
   else
     case $SHELLS in
       qs) capture_qs ;;

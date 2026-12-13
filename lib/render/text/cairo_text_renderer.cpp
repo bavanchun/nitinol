@@ -16,9 +16,11 @@
 #include <functional>
 #include <hb-ot.h>
 #include <limits>
+#include <optional>
 #include <pango/pango-attributes.h>
 #include <pango/pangocairo.h>
 #include <pango/pangofc-fontmap.h>
+#include <string>
 #include <vector>
 
 namespace {
@@ -81,6 +83,7 @@ namespace {
     std::size_t seed = std::hash<std::string>{}(font.family);
     hashCombine(seed, std::hash<int>{}(static_cast<int>(font.weight)));
     hashCombine(seed, std::hash<std::string>{}(font.features));
+    hashCombine(seed, std::hash<bool>{}(font.opticalSizing));
     for (const auto& variation : font.variations) {
       hashCombine(seed, std::hash<std::string>{}(variation.tag));
       hashCombine(seed, std::hash<std::uint32_t>{}(std::bit_cast<std::uint32_t>(quantizeFontVariation(variation.value))));
@@ -94,6 +97,7 @@ namespace {
     if (lhs.weight != rhs.weight
         || lhs.family != rhs.family
         || lhs.features != rhs.features
+        || lhs.opticalSizing != rhs.opticalSizing
         || lhs.variations.size() != rhs.variations.size()) {
       return false;
     }
@@ -198,6 +202,32 @@ namespace {
     }
 
     return VerticalExtents{.top = top, .bottom = bottom, .valid = true};
+  }
+
+  // The font's line extent as Qt sizes a line: its ascender and descender (HarfBuzz picks hhea or, when the font sets
+  // USE_TYPO_METRICS, the typographic values), without the clipping (win) extents.
+  VerticalExtents lineExtentsFromFont(PangoFont* font, float unitToLogicalPx) {
+    if (font == nullptr) {
+      return {};
+    }
+    hb_font_t* hbFont = pango_font_get_hb_font(font);
+    if (hbFont == nullptr) {
+      return {};
+    }
+    hb_position_t ascender = 0;
+    hb_position_t descender = 0;
+    hb_ot_metrics_get_position_with_fallback(hbFont, HB_OT_METRICS_TAG_HORIZONTAL_ASCENDER, &ascender);
+    hb_ot_metrics_get_position_with_fallback(hbFont, HB_OT_METRICS_TAG_HORIZONTAL_DESCENDER, &descender);
+    const float top = -static_cast<float>(ascender) * unitToLogicalPx;
+    const float bottom = std::abs(static_cast<float>(descender) * unitToLogicalPx);
+    if (!std::isfinite(top) || !std::isfinite(bottom) || bottom - top <= 0.0F) {
+      return {};
+    }
+    return VerticalExtents{.top = top, .bottom = bottom, .valid = true};
+  }
+
+  bool hasAxis(const std::vector<FontVariation>& variations, std::string_view tag) {
+    return std::ranges::any_of(variations, [&](const FontVariation& variation) { return variation.tag == tag; });
   }
 
   VerticalExtents clippingExtentsFromSingleLineRuns(PangoLayout* layout, float unitToLogicalPx) {
@@ -383,6 +413,7 @@ void CairoTextRenderer::clearCaches() {
   m_cacheBytes = 0;
   m_metricsCache.clear();
   m_fontMetricsCache.clear();
+  m_defaultOpticalSizes.clear();
 }
 
 void CairoTextRenderer::invalidateGlyphTextures() {
@@ -453,13 +484,52 @@ PangoFontDescription* CairoTextRenderer::newFontDescription(const TextFont& font
   pango_font_description_set_family(desc, font.family.empty() ? m_fontFamily.c_str() : font.family.c_str());
   pango_font_description_set_weight(desc, static_cast<PangoWeight>(font.weight));
   pango_font_description_set_absolute_size(desc, static_cast<double>(rasterSize) * PANGO_SCALE);
-  if (!font.variations.empty()) {
-    const std::string variations = variationsString(font.variations);
-    if (!variations.empty()) {
-      pango_font_description_set_variations(desc, variations.c_str());
+  std::vector<FontVariation> pinned;
+  const std::vector<FontVariation>* variations = &font.variations;
+  if (!font.opticalSizing && !hasAxis(font.variations, "opsz")) {
+    // Fontconfig would otherwise set opsz from the size in points; pin it at the font's default instead.
+    if (const std::optional<float> opsz = defaultOpticalSize(desc); opsz.has_value()) {
+      pinned = font.variations;
+      pinned.push_back({.tag = "opsz", .value = *opsz});
+      variations = &pinned;
+    }
+  }
+  if (!variations->empty()) {
+    const std::string text = variationsString(*variations);
+    if (!text.empty()) {
+      pango_font_description_set_variations(desc, text.c_str());
     }
   }
   return desc;
+}
+
+std::optional<float> CairoTextRenderer::defaultOpticalSize(const PangoFontDescription* desc) const {
+  if (m_pangoContext == nullptr) {
+    return std::nullopt;
+  }
+  const char* family = pango_font_description_get_family(desc);
+  std::string key = family != nullptr ? family : "";
+  key += '\x1f';
+  key += std::to_string(static_cast<int>(pango_font_description_get_weight(desc)));
+  if (const auto it = m_defaultOpticalSizes.find(key); it != m_defaultOpticalSizes.end()) {
+    return it->second;
+  }
+
+  std::optional<float> value;
+  if (PangoFont* pangoFont = pango_context_load_font(m_pangoContext, desc); pangoFont != nullptr) {
+    if (hb_font_t* hbFont = pango_font_get_hb_font(pangoFont); hbFont != nullptr) {
+      hb_ot_var_axis_info_t info{};
+      if (hb_ot_var_find_axis_info(hb_font_get_face(hbFont), HB_OT_TAG_VAR_AXIS_OPTICAL_SIZE, &info) != 0) {
+        value = info.default_value;
+      }
+    }
+    g_object_unref(pangoFont);
+  }
+  if (m_defaultOpticalSizes.size() >= kMaxFontMetricsEntries) {
+    m_defaultOpticalSizes.clear();
+  }
+  m_defaultOpticalSizes.emplace(std::move(key), value);
+  return value;
 }
 
 PangoLayout* CairoTextRenderer::buildLayout(
@@ -657,6 +727,11 @@ CairoTextRenderer::measureFont(float contentScale, float fontSize, const TextFon
     if (stableExtents.valid) {
       out.top = stableExtents.top;
       out.bottom = stableExtents.bottom;
+    }
+    const auto lineExtents = lineExtentsFromFont(pangoFont, pscale * invScale);
+    if (lineExtents.valid) {
+      out.lineAscent = -lineExtents.top;
+      out.lineDescent = lineExtents.bottom;
     }
     g_object_unref(pangoFont);
   }

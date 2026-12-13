@@ -95,6 +95,17 @@ public:
     markLayoutDirty();
   }
 
+  // See TextFont::opticalSizing.
+  bool opticalSizing() const noexcept { return m_font.opticalSizing; }
+
+  void setOpticalSizing(bool enabled) {
+    if (m_font.opticalSizing == enabled) {
+      return;
+    }
+    m_font.opticalSizing = enabled;
+    markLayoutDirty();
+  }
+
   TextAlign textAlign() const noexcept { return m_textAlign; }
 
   void setTextAlign(TextAlign align) {

@@ -31,6 +31,11 @@ enum class LabelBaselineMode : std::uint8_t {
   // vertically put (no bob, unlike InkCentered) and centered (cap-band-from-baseline
   // sits it too high). Degrades to cap-band centering for normal text.
   Pictographic,
+  // Qt's Text box: each line is the primary font's ascender plus descender
+  // (measureFont lineAscent/lineDescent, no clipping extents), the box is that
+  // times the line count rounded up, and the first baseline sits one ascender
+  // below the top. For ports of QML layouts that must match Qt's sizes.
+  LineBox,
 };
 
 // Map a plugin-facing baseline token ("text", "textFixedHeight", "inkCentered",
@@ -47,6 +52,8 @@ public:
   void setFontFeatures(std::string features);
   // Variable-font axes, e.g. {{"wght", 450}} or Material Symbols {{"FILL", 1}, {"opsz", 24}}.
   void setFontVariations(std::vector<FontVariation> variations);
+  // See TextFont::opticalSizing.
+  void setOpticalSizing(bool enabled);
   void setColor(const ColorSpec& color);
   // Explicit fixed color.
   void setColor(const Color& color);

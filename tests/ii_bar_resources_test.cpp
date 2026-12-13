@@ -137,6 +137,14 @@ namespace {
     TEST_NEAR(widget.memory().x(), 4.0F, 0.01F);
     TEST_NEAR(widget.swap().x(), 4.0F + row + 6.0F, 0.01F);
     TEST_NEAR(widget.cpu().x(), 4.0F + 2.0F * row + 12.0F, 0.01F);
+    TEST_NEAR(widget.memory().y(), 0.0F, 0.0F);
+    // In a group the widget gets the 30 px inside; its bar-high items stay centred on it, 5 px over each edge, as the
+    // QML RowLayout centres the 40 px Resources item.
+    widget.arrange(renderer, LayoutRect{.x = 0.0F, .y = 5.0F, .width = width, .height = 30.0F});
+    widget.layout(renderer);
+    TEST_NEAR(widget.memory().y(), -5.0F, 0.0F);
+    TEST_NEAR(widget.cpu().y(), -5.0F, 0.0F);
+    measuredWidth(widget, renderer);
     TEST_CHECK(widget.memory().percentText() == "50" && widget.swap().percentText() == "10");
     TEST_CHECK(widget.cpu().percentText() == "20");
 

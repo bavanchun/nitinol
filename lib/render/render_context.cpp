@@ -340,7 +340,9 @@ TextMetrics RenderContext::measureFontScaled(float scale, float fontSize, const 
       .inkBottom = m.inkBottom,
       .inkLeft = m.inkLeft,
       .inkRight = m.inkRight,
-      .capHeight = m.capHeight
+      .capHeight = m.capHeight,
+      .lineAscent = m.lineAscent,
+      .lineDescent = m.lineDescent
   };
 }
 

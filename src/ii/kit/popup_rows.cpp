@@ -1,5 +1,6 @@
 #include "ii/kit/popup_rows.h"
 
+#include "ii/kit/text_layout.h"
 #include "ii/kit/tokens.h"
 #include "render/core/renderer.h"
 
@@ -55,13 +56,12 @@ namespace ii::kit {
   }
 
   LayoutSize symbolSize(Renderer& renderer, const MaterialSymbol& symbol) {
-    const TextMetrics metrics = renderer.measureText(symbol.text(), symbol.fontSize(), symbol.font());
-    return LayoutSize{.width = metrics.width, .height = metrics.bottom - metrics.top};
+    const LineBox box = lineBox(renderer, symbol);
+    return LayoutSize{.width = box.width, .height = box.height};
   }
 
   void placeSymbol(Renderer& renderer, MaterialSymbol& symbol, float x, float y) {
-    const TextMetrics metrics = renderer.measureText(symbol.text(), symbol.fontSize(), symbol.font());
-    symbol.setPosition(x, y - metrics.top);
+    symbol.setPosition(x, y + lineBox(renderer, symbol).ascent);
   }
 
   PopupHeaderRow::PopupHeaderRow(const Appearance& appearance, std::string_view icon, std::string_view label) {

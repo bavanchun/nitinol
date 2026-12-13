@@ -9,6 +9,7 @@
 #include "tests/test_check.h"
 
 #include <chrono>
+#include <cstdio>
 #include <memory>
 
 namespace {
@@ -125,6 +126,27 @@ namespace {
 
 } // namespace
 
+// With end-4's fonts every row is 21 px (the 17 px symbol's line box; the 16 px header text is 21 and the 15 px
+// texts 19), so a section is 21 + 8 + 3 x 21 + 2 x 4 = 100 px tall, as Qt lays ResourcesPopup out.
+void qtSizeCase(gl_test::Harness& harness) {
+  const Appearance appearance;
+  const ResourcesPopupData data{
+      .memoryTotalKb = 16.0 * 1024.0 * 1024.0,
+      .memoryFreeKb = 9.5 * 1024.0 * 1024.0,
+      .swapTotalKb = 8.0 * 1024.0 * 1024.0,
+      .swapFreeKb = 7.0 * 1024.0 * 1024.0,
+      .cpu = 0.5,
+  };
+  auto content = ii::bar::makeResourcesPopup(appearance, data);
+  ii_popup_test::layoutAndRender(harness, *content);
+  const auto& columns = content->children();
+  TEST_CHECK(columns.size() == 3);
+  const auto& ram = columns[0]->children();
+  TEST_NEAR(ram[0]->height(), 21.0F, 0.0F);
+  TEST_NEAR(ram[1]->height(), 3.0F * 21.0F + 2.0F * 4.0F, 0.0F);
+  TEST_NEAR(content->height(), 100.0F, 0.0F);
+}
+
 int main() {
   textCase();
   adapterCase();
@@ -134,5 +156,10 @@ int main() {
     return gl_test::unavailable();
   }
   pixelCase(harness);
+  if (ii_test::fontInstalled(Appearance().fonts().main) && ii_test::fontInstalled("Material Symbols Rounded")) {
+    qtSizeCase(harness);
+  } else {
+    std::fprintf(stderr, "skipping Qt size checks: end-4's fonts are not installed\n");
+  }
   return 0;
 }

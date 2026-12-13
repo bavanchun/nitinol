@@ -7,6 +7,7 @@
 #include "dbus/mpris/mpris_service.h"
 #include "dbus/network/inetwork_service.h"
 #include "ii/bar/active_window.h"
+#include "ii/bar/golden_geometry.h"
 #include "ii/bar/right_sidebar_button.h"
 #include "ii/bar/sys_tray.h"
 #include "ii/bar/sys_tray_host.h"
@@ -18,6 +19,7 @@
 #include "system/process.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <linux/input-event-codes.h>
 #include <memory>
@@ -154,6 +156,8 @@ namespace ii::bar {
     SideArea* leftArea = nullptr;
     SideArea* rightArea = nullptr;
     SysTray* sysTray = nullptr;
+    // The widget rects last written for the golden captures (NITINOL_GOLDEN_GEOM=1 only).
+    GoldenGeometryLog geometry;
     Feed<BarEvent>::Subscription subscription;
     // Where this scene's popups open, from its last populate.
     BarPopupFrame popupFrame;
@@ -391,6 +395,35 @@ namespace ii::bar {
       hub->resources->setPollingEnabled(!hidden);
       hub->media->setPollingEnabled(!hidden);
     }
+  }
+
+  void BarWidgets::reportGeometry(const BarSlots& slots, float originX, float originY) const {
+    if (slots.left == nullptr) {
+      return;
+    }
+    BarSceneHub* hub = findIn<BarSceneHub>(slots.left->children());
+    if (hub == nullptr) {
+      return;
+    }
+    RightSidebarButton* right = hub->rightButton;
+    // Resources.qml, ClockWidget.qml and BatteryIndicator.qml are as tall as the bar.
+    constexpr float kQmlWidgetHeight = tokens::sizes::baseBarHeight;
+    const std::array<GoldenGeometryLog::Item, 13> items{{
+        {.name = "left_sidebar_button", .node = hub->leftButton},
+        {.name = "active_window", .node = hub->activeWindow},
+        {.name = "resources", .node = hub->resources, .height = kQmlWidgetHeight},
+        {.name = "media", .node = hub->media},
+        {.name = "workspaces", .node = hub->workspaces},
+        {.name = "clock", .node = hub->clock, .height = kQmlWidgetHeight},
+        {.name = "util_buttons", .node = hub->utilButtons},
+        {.name = "battery", .node = hub->battery, .height = kQmlWidgetHeight},
+        {.name = "weather", .node = hub->weather},
+        {.name = "sys_tray", .node = hub->sysTray},
+        {.name = "right_sidebar_button", .node = right},
+        {.name = "xkb", .node = right != nullptr ? &right->xkb() : nullptr},
+        {.name = "notif_count", .node = right != nullptr ? &right->notifications() : nullptr},
+    }};
+    hub->geometry.report(items, originX, originY);
   }
 
   void BarWidgets::dispatch(BarSceneHub& hub, BarEvent event) const {

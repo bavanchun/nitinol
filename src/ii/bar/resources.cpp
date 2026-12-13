@@ -348,7 +348,9 @@ namespace ii::bar {
       if (i > 0 && item.shown()) {
         x += kLeadMargin;
       }
-      item.setPosition(x, 0.0F);
+      // The items are a bar high, centred on the widget like the QML RowLayout centres its 40 px tall Resources item
+      // in a group whose inner height is 30.
+      item.setPosition(x, (height() - kBarHeight) / 2.0F);
       x += item.width();
     }
     return x + kSideMargin;

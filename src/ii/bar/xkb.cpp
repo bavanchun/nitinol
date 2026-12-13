@@ -166,8 +166,6 @@ namespace ii::bar {
     auto label = std::make_unique<kit::StyledText>(appearance);
     label->setColor(appearance.colors().colOnSurfaceVariant);
     label->setTextAlign(TextAlign::Center);
-    // The box of a two-line code is two lines tall; StyledText's fixed-height mode would size it as one.
-    label->setBaselineMode(LabelBaselineMode::Text);
     m_label = static_cast<kit::StyledText*>(addChild(std::move(label)));
     refresh();
   }
