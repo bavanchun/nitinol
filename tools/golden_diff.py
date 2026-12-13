@@ -312,6 +312,31 @@ def popup_compare(ref, cand, th):
     return out
 
 
+def surface_compare(ref, cand):
+    """Generic per-pixel metrics for whole-surface crops (bar, popup). No pass/fail: thresholds are proposed from
+    repeat captures by --surface-calibrate. Returns rows with value only (score is None)."""
+    if ref.shape != cand.shape:
+        return [{"name": "size", "value": f"{ref.shape[1]}x{ref.shape[0]} vs {cand.shape[1]}x{cand.shape[0]}",
+                 "limit": "equal", "score": None}]
+    d = np.abs(ref - cand).max(axis=-1)
+    return [
+        {"name": "size", "value": f"{ref.shape[1]}x{ref.shape[0]}", "limit": "equal", "score": None},
+        {"name": "mean_abs", "value": float(np.abs(ref - cand).mean()), "limit": None, "score": None},
+        {"name": "px_gt8_frac", "value": float((d > 8).mean()), "limit": None, "score": None},
+        {"name": "px_gt32_frac", "value": float((d > 32).mean()), "limit": None, "score": None},
+        {"name": "p99_chan", "value": float(np.percentile(d, 99)), "limit": None, "score": None},
+    ]
+
+
+def print_surface(rows, title=""):
+    if title:
+        print(title)
+    print(f"  {'metric':<14}{'value':>26}")
+    for m in rows:
+        v = m["value"]
+        print(f"  {m['name']:<14}{(f'{v:.5f}' if isinstance(v, float) else str(v)):>26}")
+
+
 def passed(metrics):
     return all(m["score"] <= 1.0 for m in metrics)
 
@@ -479,6 +504,8 @@ def main():
     ap.add_argument("--check-discs", metavar="PNG", help="exit 0 only if PNG shows three pie discs (capture sanity)")
     ap.add_argument("--measure", metavar="PNG", help="print the pie fill fraction of each disc (live-data checks)")
     ap.add_argument("--popup", action="store_true", help="compare popup captures (informational)")
+    ap.add_argument("--surface", action="store_true",
+                    help="generic per-pixel metrics for whole-surface crops (bar, popup); no pass/fail")
     ap.add_argument("--out", metavar="DIR", help="write montage.png here")
     ap.add_argument("ref", nargs="?")
     ap.add_argument("cand", nargs="?")
@@ -508,6 +535,9 @@ def main():
         os.makedirs(args.out, exist_ok=True)
         subprocess.run(["magick", args.ref, args.cand, "-background", "none", "-append" if args.popup else "+append",
                         "-filter", "point", "-resize", "400%", os.path.join(args.out, "montage.png")], check=True)
+    if args.surface:
+        print_surface(surface_compare(ref, cand), f"{args.ref}  vs  {args.cand}")
+        return 0
     if args.popup:
         metrics = popup_compare(ref, cand, th)
         print_table(metrics, "popup (informational)")

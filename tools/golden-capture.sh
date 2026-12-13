@@ -3,10 +3,12 @@
 # spike inside the disposable VM, for tools/golden-diff.sh. Host side; drives the guest through tools/vm.sh ssh.
 #
 # Usage:
-#   tools/golden-capture.sh [--shell qs|nitinol|both] [--out DIR] [--fixtures "mid warn wrong"]
-#                           [--repeats 2] [--build GUEST_DIR] [--no-popup] [--settle 2]
+#   tools/golden-capture.sh [--shell qs|nitinol|both] [--surface resources|bar] [--out DIR]
+#                           [--fixtures "mid warn wrong"] [--repeats 2] [--build GUEST_DIR] [--no-popup] [--settle 2]
 #
 #   --shell      which half to capture (default both)
+#   --surface    resources (default): the Resources widget with fixtures; bar: the whole bar layer
+#                (quickshell:bar, live config, no fixtures) into <out>/{qs,nitinol}/bar-<n>.png
 #   --out        host output dir (default <repo>/reference/golden/spike, gitignored); files land in
 #                <out>/{qs,nitinol}/<fixture>-<n>.png, <fixture>-popup-<n>.png, <fixture>-<n>.geom
 #   --build      GUEST path of the nitinol build dir holding the `nitinol` binary
@@ -30,7 +32,7 @@ VM="$SCRIPT_DIR/vm.sh"
 GD=/tmp/nitinol-golden          # guest staging dir
 QS_COPY=/tmp/nitinol-golden-ii  # guest patched config copy
 
-SHELLS=both OUT="$REPO_ROOT/reference/golden/spike" FIXTURES="mid warn wrong" REPEATS=2
+SHELLS=both OUT="$REPO_ROOT/reference/golden/spike" FIXTURES="mid warn wrong" REPEATS=2 SURFACE=resources
 BUILD=/mnt/nitinol/build-release POPUP=1 SETTLE=2
 
 die() { echo "golden-capture: $*" >&2; exit 1; }
@@ -39,6 +41,7 @@ log() { echo "golden-capture: $*" >&2; }
 while [ $# -gt 0 ]; do
   case $1 in
     --shell) SHELLS=${2:?}; shift 2 ;;
+    --surface) SURFACE=${2:?}; shift 2 ;;
     --out) OUT=${2:?}; shift 2 ;;
     --fixtures) FIXTURES=${2:?}; shift 2 ;;
     --repeats) REPEATS=${2:?}; shift 2 ;;
@@ -50,6 +53,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case $SHELLS in qs|nitinol|both) ;; *) die "--shell must be qs, nitinol or both" ;; esac
+case $SURFACE in resources|bar) ;; *) die "--surface must be resources or bar" ;; esac
 [[ $REPEATS =~ ^[1-9][0-9]*$ ]] || die "--repeats must be a positive integer"
 for f in $FIXTURES; do
   [[ $f =~ ^[a-z0-9]+$ ]] || die "bad fixture name $f"
@@ -90,6 +94,8 @@ setsid -f bash -c 'echo $$ > "$0"; exec env -i "$@"' "${PIDFILE:-/tmp/nitinol-go
 EOF
 }
 
+# Resolved once: an unexpanded $HOME reaches nitinol as a literal path and it silently uses its built-in palette.
+GUEST_HOME=""
 # Fail fast on anything that makes the comparison meaningless.
 check_monitor() {
   local json
@@ -180,9 +186,11 @@ capture_once() { # shell fixture n logfile popup_ns
   else
     start_shell "$logf" "$fxenv" "XDG_CONFIG_HOME=$GD/xdg-config" "XDG_STATE_HOME=$GD/xdg-state" \
       "XDG_CACHE_HOME=$GD/xdg-cache" \
-      "NITINOL_II_COLORS_JSON=\$HOME/.local/state/quickshell/user/generated/colors.json" -- "$BUILD/nitinol"
+      "NITINOL_II_COLORS_JSON=$GUEST_HOME/.local/state/quickshell/user/generated/colors.json" -- "$BUILD/nitinol"
   fi
-  read -r x y w h < <(wait_geom "$logf")
+  # wait_geom dies inside a command substitution: the exit must be checked here, not in a process substitution.
+  geom=$(wait_geom "$logf") || die "$shell $fx #$n: no widget geometry"
+  read -r x y w h <<<"$geom"
   log "$shell $fx #$n: widget rect $x,$y ${w}x$h"
   if [ "$shell" = qs ] && [ -n "${PALETTE_BEFORE:-}" ]; then
     check_palette "$PALETTE_BEFORE"
@@ -260,7 +268,53 @@ capture_nitinol() {
      printf '[bar.default]\nenabled = false\n\n[ii.bar]\nenabled = true\n' > $GD/xdg-config/nitinol/config.toml"
   g "pkill -fx 'qs -c ii' || true; sleep 1"
   for fx in $FIXTURES; do
-    capture_fixture nitinol "$fx" /tmp/nitinol-golden-nitinol.log nitinol-ii-popup
+    capture_fixture nitinol "$fx" /tmp/nitinol-golden-nitinol.log quickshell:popup
+  done
+}
+
+# Whole-surface capture of the bar layer ("quickshell:bar", the namespace both shells use). Found through
+# hyprctl layers, so it needs no per-widget geometry hook. The qs half uses the live `qs -c ii`; the nitinol
+# half stops it first (both bars would match the namespace) and restarts it in restore_live.
+surface_rect() { # namespace -> "x y w h" or nothing
+  g "hyprctl layers -j | jq -r --arg ns '$1' '[.[].levels[][] | select(.namespace==\$ns)] | first | if . == null then empty else \"\(.x) \(.y) \(.w) \(.h)\" end'"
+}
+
+capture_bar_once() { # shell n logfile
+  local shell=$1 n=$2 logf=$3 i rect x y w h
+  if [ "$shell" = qs ]; then
+    g "pgrep -fx 'qs -c ii' >/dev/null" || die "live qs -c ii is not running"
+  else
+    g "rm -rf $GD/xdg-config $GD/xdg-state $GD/xdg-cache; mkdir -p $GD/xdg-config/nitinol $GD/xdg-state $GD/xdg-cache
+       printf '[bar.default]\nenabled = false\n\n[ii.bar]\nenabled = true\n' > $GD/xdg-config/nitinol/config.toml"
+    g "pkill -fx 'qs -c ii' || true; sleep 1"
+    stop_proc
+    start_shell "$logf" "XDG_CONFIG_HOME=$GD/xdg-config" "XDG_STATE_HOME=$GD/xdg-state" \
+      "XDG_CACHE_HOME=$GD/xdg-cache" \
+      "NITINOL_II_COLORS_JSON=$GUEST_HOME/.local/state/quickshell/user/generated/colors.json" -- "$BUILD/nitinol"
+  fi
+  move_cursor 640 600
+  for i in $(seq 1 60); do
+    rect=$(surface_rect quickshell:bar || true)
+    [ -n "$rect" ] && break
+    sleep 1
+  done
+  [ -n "$rect" ] || die "$shell: no quickshell:bar layer within 60 s"
+  sleep "$SETTLE"
+  read -r x y w h <<<"$(surface_rect quickshell:bar)"
+  log "$shell bar #$n: layer $x,$y ${w}x$h"
+  mkdir -p "$OUT/$shell"
+  echo "$x $y $w $h" >"$OUT/$shell/bar-$n.geom"
+  grim_crop "$x" "$y" "$w" "$h" "$OUT/$shell/bar-$n.png"
+  [ "$shell" = nitinol ] && stop_proc
+  return 0
+}
+
+capture_bar() {
+  local shell n
+  for shell in $(case $SHELLS in both) echo qs nitinol ;; *) echo "$SHELLS" ;; esac); do
+    for n in $(seq 1 "$REPEATS"); do
+      capture_bar_once "$shell" "$n" "/tmp/nitinol-golden-bar-$shell.log"
+    done
   done
 }
 
@@ -269,6 +323,8 @@ main() {
   [[ "$("$VM" status 2>/dev/null)" == *"State:"*running* ]] || die "VM is not running (tools/vm.sh up)"
   stage_guest
   check_monitor
+  GUEST_HOME=$(g 'printf %s "$HOME"') || die "cannot read the guest home directory"
+  g "test -r '$GUEST_HOME/.local/state/quickshell/user/generated/colors.json'" || die "guest colors.json missing"
   # Preserve the live shell's environment so captures run exactly as the session does.
   if g "pgrep -fx 'qs -c ii' >/dev/null"; then
     LIVE_RUNNING=1
@@ -277,11 +333,15 @@ main() {
   g "test -s $GD/live.environ" || die "no live qs -c ii to copy the session environment from; start it first"
   trap restore_live EXIT
   stop_idle
-  case $SHELLS in
-    qs) capture_qs ;;
-    nitinol) capture_nitinol ;;
-    both) capture_qs; capture_nitinol ;;
-  esac
+  if [ "$SURFACE" = bar ]; then
+    capture_bar
+  else
+    case $SHELLS in
+      qs) capture_qs ;;
+      nitinol) capture_nitinol ;;
+      both) capture_qs; capture_nitinol ;;
+    esac
+  fi
   log "done: $OUT"
 }
 main
