@@ -1,0 +1,162 @@
+// ClockWidgetPopup: the header date, DateTime.qml's uptime text, the to-do file and section, the file path, reading
+// the data off the environment, and the content laid out and drawn for real.
+
+#include "ii/bar/clock_format.h"
+#include "ii/bar/clock_popup.h"
+#include "ii/kit/appearance.h"
+#include "ii/kit/popup_rows.h"
+#include "ii/kit/styled_text.h"
+#include "tests/ii_popup_test_support.h"
+#include "tests/test_check.h"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+
+  using ii::bar::ClockPopupData;
+  using ii::kit::Appearance;
+
+  void dateCase() {
+    const ii::bar::DateTimeParts parts{.year = 2026, .month = 12, .day = 3, .weekday = 4, .hour = 9, .minute = 5};
+    TEST_CHECK(ii::bar::clockPopupDate(parts, ii::bar::CalendarNames::english()) == "Thursday, December 03, 2026");
+  }
+
+  void uptimeCase() {
+    using ii::bar::uptimeText;
+    TEST_CHECK(uptimeText(0.0) == "0m");
+    TEST_CHECK(uptimeText(59.9) == "0m");
+    TEST_CHECK(uptimeText(61.0) == "1m");
+    TEST_CHECK(uptimeText(3600.0) == "1h");
+    TEST_CHECK(uptimeText(3660.0) == "1h, 1m");
+    TEST_CHECK(uptimeText(86400.0) == "1d");
+    TEST_CHECK(uptimeText(86400.0 + 120.0) == "1d, 2m");
+    TEST_CHECK(uptimeText(2 * 86400.0 + 3 * 3600.0 + 4 * 60.0 + 5.5) == "2d, 3h, 4m");
+    TEST_CHECK(uptimeText(-5.0) == "0m");
+
+    using ii::bar::parseUptime;
+    TEST_NEAR(parseUptime("12345.67 98765.43\n"), 12345.67, 1e-9);
+    TEST_NEAR(parseUptime("42\n"), 42.0, 0.0);
+    TEST_CHECK(!parseUptime("").has_value());
+    TEST_CHECK(!parseUptime("abc 1").has_value());
+    TEST_CHECK(!parseUptime("-1 2").has_value());
+  }
+
+  void todoCase() {
+    using ii::bar::unfinishedTodos;
+    using Items = std::vector<std::string>;
+    TEST_CHECK(
+        unfinishedTodos(R"([{"content": "a", "done": false}, {"content": "b", "done": true},
+                                   {"content": "c"}, {"content": "d", "done": 0}, {"content": "e", "done": "x"}])")
+        == (Items{"a", "c", "d"})
+    );
+    // Values that are not strings print as JavaScript's template literal prints them.
+    TEST_CHECK(
+        unfinishedTodos(R"([{"done": false}, {"content": 7}, {"content": null}, {"content": {"x": 1}}, "bare"])")
+        == (Items{"undefined", "7", "null", "[object Object]", "undefined"})
+    );
+    // Not a list, or not JSON: nothing.
+    TEST_CHECK(unfinishedTodos(R"({"content": "a"})").empty());
+    TEST_CHECK(unfinishedTodos("not json").empty());
+    TEST_CHECK(unfinishedTodos("").empty());
+
+    using ii::bar::todoSectionText;
+    TEST_CHECK(todoSectionText({}) == "No pending tasks");
+    TEST_CHECK(todoSectionText({"Buy milk", "Call mom"}) == "  1. Buy milk\n  2. Call mom");
+    TEST_CHECK(todoSectionText({"a", "b", "c", "d", "e"}) == "  1. a\n  2. b\n  3. c\n  4. d\n  5. e");
+    TEST_CHECK(
+        todoSectionText({"a", "b", "c", "d", "e", "f", "g"})
+        == "  1. a\n  2. b\n  3. c\n  4. d\n  5. e\n  ... and 2 more"
+    );
+
+    using ii::bar::todoFilePath;
+    TEST_CHECK(todoFilePath("/state", "/home/u") == std::filesystem::path("/state/quickshell/user/todo.json"));
+    TEST_CHECK(
+        todoFilePath(nullptr, "/home/u") == std::filesystem::path("/home/u/.local/state/quickshell/user/todo.json")
+    );
+    TEST_CHECK(
+        todoFilePath("relative", "/home/u") == std::filesystem::path("/home/u/.local/state/quickshell/user/todo.json")
+    );
+    TEST_CHECK(todoFilePath("", "").empty());
+    TEST_CHECK(todoFilePath(nullptr, nullptr).empty());
+  }
+
+  void environmentCase() {
+    // A private state directory with a to-do file.
+    std::string pattern = (std::filesystem::temp_directory_path() / "ii-clock-popup-XXXXXX").string();
+    TEST_CHECK(mkdtemp(pattern.data()) != nullptr);
+    const std::filesystem::path state(pattern);
+    std::filesystem::create_directories(state / "quickshell" / "user");
+    {
+      std::ofstream file(state / "quickshell" / "user" / "todo.json");
+      file << R"([{"content": "Write tests", "done": false}, {"content": "Old", "done": true}])";
+    }
+    TEST_CHECK(setenv("XDG_STATE_HOME", state.c_str(), 1) == 0);
+    const ClockPopupData data = ii::bar::readClockPopupData(ii::bar::CalendarNames::english());
+    TEST_CHECK(data.todos == "  1. Write tests");
+    TEST_CHECK(!data.uptime.empty());
+    TEST_CHECK(data.date.find(", ") != std::string::npos);
+
+    // No file: nothing pending.
+    std::filesystem::remove(state / "quickshell" / "user" / "todo.json");
+    TEST_CHECK(ii::bar::readClockPopupData(ii::bar::CalendarNames::english()).todos == "No pending tasks");
+    std::filesystem::remove_all(state);
+    unsetenv("XDG_STATE_HOME");
+  }
+
+  void pixelCase(gl_test::Harness& harness) {
+    const Appearance appearance;
+    const ClockPopupData data{
+        .date = "Saturday, December 13, 2026",
+        .uptime = "2d, 3h, 4m",
+        .todos = "  1. Write tests\n  2. Review",
+    };
+    auto content = ii::bar::makeClockPopup(appearance, data);
+    const gl_test::Image image = ii_popup_test::layoutAndRender(harness, *content);
+    const auto& children = content->children();
+    TEST_CHECK(children.size() == 3);
+    auto* header = dynamic_cast<ii::kit::PopupHeaderRow*>(children[0].get());
+    auto* uptime = dynamic_cast<ii::kit::PopupValueRow*>(children[1].get());
+    TEST_CHECK(header != nullptr && header->labelText() == data.date);
+    TEST_CHECK(uptime != nullptr && uptime->labelText() == "System uptime:" && uptime->valueText() == data.uptime);
+    // The uptime row fills the column, 4 px under the header; the tasks follow 4 px lower.
+    TEST_NEAR(uptime->width(), content->width(), 0.01F);
+    TEST_NEAR(uptime->y(), header->height() + 4.0F, 0.01F);
+    TEST_NEAR(children[2]->y(), uptime->y() + uptime->height() + 4.0F, 0.01F);
+
+    // The "To Do:" row keeps its width, the two-line text right under it.
+    const auto& tasks = children[2]->children();
+    TEST_CHECK(tasks.size() == 2);
+    auto* todoRow = dynamic_cast<ii::kit::PopupValueRow*>(tasks[0].get());
+    auto* text = dynamic_cast<ii::kit::StyledText*>(tasks[1].get());
+    TEST_CHECK(todoRow != nullptr && todoRow->labelText() == "To Do:" && !todoRow->value().visible());
+    TEST_NEAR(todoRow->width(), todoRow->implicitWidth(), 0.01F);
+    TEST_CHECK(text != nullptr && text->text() == data.todos);
+    TEST_NEAR(text->y(), todoRow->height(), 0.01F);
+    // Two lines are taller than the one-line row.
+    TEST_CHECK(text->height() > todoRow->height());
+
+    TEST_CHECK(ii_popup_test::alphaOver(image, *header) > 30.0F);
+    TEST_CHECK(ii_popup_test::alphaOver(image, *uptime) > 30.0F);
+    TEST_CHECK(ii_popup_test::alphaOver(image, *text) > 30.0F);
+  }
+
+} // namespace
+
+int main() {
+  dateCase();
+  uptimeCase();
+  todoCase();
+  environmentCase();
+  gl_test::Harness harness;
+  if (!harness.init()) {
+    return gl_test::unavailable();
+  }
+  pixelCase(harness);
+  return 0;
+}
